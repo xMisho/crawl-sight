@@ -1,0 +1,75 @@
+package com.crawlsight.export;
+
+import com.crawlsight.crawler.CrawlUrls;
+import com.crawlsight.crawler.SiteCrawler.CrawlResult;
+import com.crawlsight.model.PageInspection;
+import com.crawlsight.model.SeoFinding;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public final class AuditJson {
+    private static final ObjectWriter WRITER = JsonMapper.builder().build().writerWithDefaultPrettyPrinter();
+    private static final int SCHEMA_VERSION = 1;
+
+    private AuditJson() {}
+
+    public static void write(Path destination, URI startUrl, CrawlResult crawl, List<SeoFinding> findings)
+            throws IOException {
+        var coverage = new Coverage(crawl.discoveredUrls(), crawl.discoveryTruncated(),
+                crawl.queueTruncated(), crawl.robotsError(), urls(crawl));
+        var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl), coverage,
+                findings.stream().map(AuditJson::finding).toList());
+        try (var output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            WRITER.writeValue(output, report);
+        }
+    }
+
+    private static List<UrlCoverage> urls(CrawlResult crawl) {
+        List<UrlCoverage> urls = new ArrayList<>();
+        for (var entry : crawl.entries()) {
+            var page = entry.page();
+            if (page == null) {
+                urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null));
+            } else {
+                var observation = page.html()
+                        ? new PageObservation(page.title(), page.internalLinks(), page.hreflang(), page.invalidHreflang())
+                        : null;
+                urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation));
+            }
+        }
+        for (URI url : crawl.robotsSkipped()) {
+            urls.add(new UrlCoverage(url, State.SKIPPED_ROBOTS, null, null, null));
+        }
+        for (URI url : crawl.unvisitedUrls()) {
+            urls.add(new UrlCoverage(url, State.UNVISITED, null, null, null));
+        }
+        return urls;
+    }
+
+    private static Finding finding(SeoFinding finding) {
+        return new Finding(finding.key(), finding.message(), finding.evidence());
+    }
+
+    private record Report(int schemaVersion, URI startUrl, Coverage coverage, List<Finding> findings) {}
+
+    private record Coverage(int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
+                            String robotsError, List<UrlCoverage> urls) {}
+
+    private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html) {}
+
+    private record PageObservation(String title, List<String> internalLinks, List<PageInspection.Hreflang> hreflang,
+                                   List<PageInspection.InvalidHreflang> invalidHreflang) {}
+
+    private record Finding(SeoFinding.Key key, String message, Map<String, ?> evidence) {}
+
+    private enum State { FETCHED, FETCH_ERROR, SKIPPED_ROBOTS, UNVISITED }
+}

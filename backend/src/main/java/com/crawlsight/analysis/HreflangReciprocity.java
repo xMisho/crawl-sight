@@ -80,6 +80,11 @@ public class HreflangReciprocity implements SeoRule {
         public String message() {
             return declaration.reason();
         }
+
+        @Override
+        public Map<String, ?> evidence() {
+            return Map.of("language", declaration.language(), "href", declaration.href(), "reason", declaration.reason());
+        }
     }
 
     public record Finding(Outcome outcome, URI source, URI target, String language) implements SeoFinding {
@@ -92,6 +97,11 @@ public class HreflangReciprocity implements SeoRule {
         @Override
         public String message() {
             return outcome.label();
+        }
+
+        @Override
+        public Map<String, ?> evidence() {
+            return Map.of("outcome", outcome.name(), "language", language);
         }
     }
 

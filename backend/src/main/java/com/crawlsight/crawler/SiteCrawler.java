@@ -111,16 +111,17 @@ public class SiteCrawler {
         }
 
         return new CrawlResult(List.copyOf(entries), pending.size(), List.copyOf(robotsSkipped),
-                robots.error(), discovered.size(), discoveryTruncated, queueTruncated);
+                robots.error(), discovered.size(), discoveryTruncated, queueTruncated, List.copyOf(pending));
     }
 
     public record CrawlResult(List<CrawlEntry> entries, int remainingUrls,
                               List<URI> robotsSkipped, String robotsError,
-                              int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated) {
+                              int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
+                              List<URI> unvisitedUrls) {
         public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped,
                            String robotsError) {
             this(entries, remainingUrls, robotsSkipped, robotsError,
-                    entries.size() + remainingUrls + robotsSkipped.size(), false, false);
+                    entries.size() + remainingUrls + robotsSkipped.size(), false, false, List.of());
         }
     }
 

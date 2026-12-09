@@ -111,6 +111,28 @@ own, or both with different filenames. Each source page gets its own row for
 a confirmed broken target. With zero broken links, the report contains only
 the header.
 
+### JSON audit report
+
+Add `--json <path>` to write a versioned report with all audit findings
+and crawl coverage.
+
+```sh
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+```
+
+Version 1 contains `startUrl`, `coverage`, and `findings`. Each finding carries a
+stable key (rule, source, target, and qualifier), a message, and any rule-specific
+evidence. Coverage lists admitted URLs as `FETCHED`, `FETCH_ERROR`,
+`SKIPPED_ROBOTS`, or `UNVISITED`. HTTP error responses have state `FETCHED` and
+their actual status code. HTML responses include the title, internal links, and
+hreflang declarations used by the current rules. Discovery and queue truncation
+flags indicate when the URL list is incomplete.
+
+Use a new filename for each report. JSON can be exported alongside either CSV.
+When a robots.txt retrieval error blocks the crawl, JSON captures the error and
+coverage, and the command exits with code 1. Both CSV exports require a crawl
+that proceeds past robots.txt retrieval.
+
 ## Backend layout
 
 The Java packages separate crawling, HTTP, HTML inspection, shared models,

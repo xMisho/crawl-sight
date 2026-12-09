@@ -4,6 +4,7 @@ import com.crawlsight.analysis.BrokenLinks;
 import com.crawlsight.analysis.HreflangReciprocity;
 import com.crawlsight.analysis.SeoAuditEngine;
 import com.crawlsight.crawler.SiteCrawler;
+import com.crawlsight.export.AuditJson;
 import com.crawlsight.export.BrokenLinksCsv;
 import com.crawlsight.export.HreflangCsv;
 import com.crawlsight.inspection.PageInspector;
@@ -18,7 +19,9 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @SpringBootApplication
 public class CrawlSightApplication {
@@ -26,7 +29,7 @@ public class CrawlSightApplication {
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>]");
             System.exit(2);
         }
 
@@ -47,6 +50,10 @@ public class CrawlSightApplication {
                 var hreflangFindings = findingsOfType(audit, HreflangReciprocity.Finding.class);
                 var brokenLinks = findingsOfType(audit, BrokenLinks.Finding.class);
                 printCrawl(result, hreflangFindings, brokenLinks, audit);
+                if (options.jsonPath() != null) {
+                    AuditJson.write(options.jsonPath(), startUrl, result, audit);
+                    System.out.println("JSON written to " + options.jsonPath());
+                }
                 if (result.robotsError() != null) {
                     throw new IOException("Could not load the robots policy.");
                 }
@@ -77,6 +84,7 @@ public class CrawlSightApplication {
         Integer maxPending = null;
         Path csvPath = null;
         Path brokenLinksCsvPath = null;
+        Path jsonPath = null;
         for (int i = 3; i < args.length; i += 2) {
             String option = args[i];
             String value = args[i + 1];
@@ -91,14 +99,17 @@ public class CrawlSightApplication {
                 case "--max-pending" -> maxPending = parseCrawlBound(option, value, maxPending);
                 case "--csv" -> csvPath = parseOutputPath(option, value, csvPath);
                 case "--broken-links-csv" -> brokenLinksCsvPath = parseOutputPath(option, value, brokenLinksCsvPath);
+                case "--json" -> jsonPath = parseOutputPath(option, value, jsonPath);
                 default -> throw new IllegalArgumentException("Unknown crawl option: " + option);
             }
         }
-        if (csvPath != null && brokenLinksCsvPath != null
-                && csvPath.toAbsolutePath().normalize().equals(brokenLinksCsvPath.toAbsolutePath().normalize())) {
-            throw new IllegalArgumentException("The two CSV reports need different output paths.");
+        Set<Path> destinations = new HashSet<>();
+        for (Path path : new Path[] {csvPath, brokenLinksCsvPath, jsonPath}) {
+            if (path != null && !destinations.add(path.toAbsolutePath().normalize())) {
+                throw new IllegalArgumentException("Reports need different output paths.");
+            }
         }
-        return new CrawlOptions(delay, maxDiscovered, maxPending, csvPath, brokenLinksCsvPath);
+        return new CrawlOptions(delay, maxDiscovered, maxPending, csvPath, brokenLinksCsvPath, jsonPath);
     }
 
     private static Path parseOutputPath(String option, String value, Path previous) {
@@ -120,7 +131,7 @@ public class CrawlSightApplication {
     }
 
     private record CrawlOptions(Duration delay, Integer maxDiscovered, Integer maxPending,
-                                Path csvPath, Path brokenLinksCsvPath) {}
+                                Path csvPath, Path brokenLinksCsvPath, Path jsonPath) {}
 
     private static int parseLimit(String argument) {
         try {

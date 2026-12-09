@@ -55,6 +55,7 @@ class SiteCrawlerTest {
             assertEquals(List.of("/robots.txt", "/", "/a"), List.copyOf(site.requests));
             assertEquals(2, result.entries().size());
             assertEquals(2, result.remainingUrls());
+            assertEquals(List.of(site.root.resolve("/b"), site.root.resolve("/missing")), result.unvisitedUrls());
             assertTrue(new SeoAuditEngine(List.of(new BrokenLinks())).audit(result).isEmpty());
         }
     }

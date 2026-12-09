@@ -53,5 +53,10 @@ public final class BrokenLinks implements SeoRule {
         public String message() {
             return "Broken internal link";
         }
+
+        @Override
+        public Map<String, ?> evidence() {
+            return Map.of("statusCode", statusCode);
+        }
     }
 }
