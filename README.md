@@ -78,8 +78,12 @@ for that target. This includes pages beyond the crawl limit, other origins,
 redirects, and failed requests. Link the language pages with ordinary navigation
 links so the crawler can discover them within its existing crawl scope.
 Missing or malformed hreflang language tags and unusable HTTP(S) targets are
-reported separately with the original declaration. Language validation checks
-syntax. The hreflang CSV retains its reciprocity-only schema.
+reported separately with the original declaration. Language validation follows
+[Google's documented code formats](https://developers.google.com/search/docs/specialty/international/localized-versions#supported-language-and-region-codes):
+an assigned ISO 639-1 language, an optional assigned ISO 15924 script, an
+optional assigned ISO 3166-1 alpha-2 region, or `x-default`. Codes are matched
+case-insensitively. These checks validate declared codes and do not infer the
+language or indexability of the target page.
 
 Try the [local three-language demo](docs/hreflang-demo.md) to reproduce a missing
 return link and verify the fix.
@@ -111,6 +115,15 @@ own, or both with different filenames. Each source page gets its own row for
 a confirmed broken target. With zero broken links, the report contains only
 the header.
 
+### Invalid hreflang CSV
+
+Add `--invalid-hreflang-csv invalid-hreflang.csv` to export the source URL,
+declared language, raw target, and reason for each invalid declaration.
+Use a new filename. A crawl without invalid declarations writes only the
+header. Formula-like language and target values get a leading apostrophe
+so spreadsheet apps can display them as text. The `--csv` report still
+contains reciprocity findings.
+
 ### JSON audit report
 
 Add `--json <path>` to write a versioned report with all audit findings
@@ -128,9 +141,9 @@ their actual status code. HTML responses include the title, internal links, and
 hreflang declarations used by the current rules. Discovery and queue truncation
 flags indicate when the URL list is incomplete.
 
-Use a new filename for each report. JSON can be exported alongside either CSV.
+Use a new filename for each report. JSON can be exported alongside the CSVs.
 When a robots.txt retrieval error blocks the crawl, JSON captures the error and
-coverage, and the command exits with code 1. Both CSV exports require a crawl
+coverage, and the command exits with code 1. CSV exports require a crawl
 that proceeds past robots.txt retrieval.
 
 ## Backend layout

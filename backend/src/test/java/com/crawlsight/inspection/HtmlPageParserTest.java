@@ -40,7 +40,7 @@ class HtmlPageParserTest {
         assertEquals(List.of(new PageInspection.Hreflang("tr", origin.resolve("tr")),
                 new PageInspection.Hreflang("x-default", origin.resolve("en"))), page.hreflang());
         assertEquals(List.of(
-                new PageInspection.InvalidHreflang("en_US", "/en-us", "Missing or malformed language tag"),
+                new PageInspection.InvalidHreflang("en_US", "/en-us", "Expected language, optional script, and optional region in that order"),
                 new PageInspection.InvalidHreflang("de", "http://[invalid", "Missing or invalid HTTP(S) target"),
                 new PageInspection.InvalidHreflang("it", "", "Missing or invalid HTTP(S) target")
         ), page.invalidHreflang());

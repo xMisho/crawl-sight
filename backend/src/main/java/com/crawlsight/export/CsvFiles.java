@@ -24,4 +24,13 @@ final class CsvFiles {
         }
         writer.write("\r\n");
     }
+
+    static String spreadsheetText(String value) {
+        String trimmed = value.stripLeading();
+        if (value.startsWith("\t") || value.startsWith("\r") || value.startsWith("\n")
+                || (!trimmed.isEmpty() && "=+-@＝＋－＠".indexOf(trimmed.charAt(0)) >= 0)) {
+            return "'" + value;
+        }
+        return value;
+    }
 }

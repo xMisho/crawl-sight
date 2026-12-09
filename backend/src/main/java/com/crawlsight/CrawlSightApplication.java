@@ -7,6 +7,7 @@ import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.AuditJson;
 import com.crawlsight.export.BrokenLinksCsv;
 import com.crawlsight.export.HreflangCsv;
+import com.crawlsight.export.InvalidHreflangCsv;
 import com.crawlsight.inspection.PageInspector;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
@@ -29,7 +30,7 @@ public class CrawlSightApplication {
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
             System.exit(2);
         }
 
@@ -49,7 +50,8 @@ public class CrawlSightApplication {
                 var audit = context.getBean(SeoAuditEngine.class).audit(result);
                 var hreflangFindings = findingsOfType(audit, HreflangReciprocity.Finding.class);
                 var brokenLinks = findingsOfType(audit, BrokenLinks.Finding.class);
-                printCrawl(result, hreflangFindings, brokenLinks, audit);
+                var invalidHreflang = findingsOfType(audit, HreflangReciprocity.InvalidDeclaration.class);
+                printCrawl(result, hreflangFindings, brokenLinks, invalidHreflang, audit);
                 if (options.jsonPath() != null) {
                     AuditJson.write(options.jsonPath(), startUrl, result, audit);
                     System.out.println("JSON written to " + options.jsonPath());
@@ -64,6 +66,10 @@ public class CrawlSightApplication {
                 if (options.brokenLinksCsvPath() != null) {
                     BrokenLinksCsv.write(options.brokenLinksCsvPath(), brokenLinks);
                     System.out.println("Broken links CSV written to " + options.brokenLinksCsvPath());
+                }
+                if (options.invalidHreflangCsvPath() != null) {
+                    InvalidHreflangCsv.write(options.invalidHreflangCsvPath(), invalidHreflang);
+                    System.out.println("Invalid hreflang CSV written to " + options.invalidHreflangCsvPath());
                 }
             } else {
                 printInspection(context.getBean(PageInspector.class).inspect(URI.create(args[0])));
@@ -85,6 +91,7 @@ public class CrawlSightApplication {
         Path csvPath = null;
         Path brokenLinksCsvPath = null;
         Path jsonPath = null;
+        Path invalidHreflangCsvPath = null;
         for (int i = 3; i < args.length; i += 2) {
             String option = args[i];
             String value = args[i + 1];
@@ -99,17 +106,19 @@ public class CrawlSightApplication {
                 case "--max-pending" -> maxPending = parseCrawlBound(option, value, maxPending);
                 case "--csv" -> csvPath = parseOutputPath(option, value, csvPath);
                 case "--broken-links-csv" -> brokenLinksCsvPath = parseOutputPath(option, value, brokenLinksCsvPath);
+                case "--invalid-hreflang-csv" ->
+                        invalidHreflangCsvPath = parseOutputPath(option, value, invalidHreflangCsvPath);
                 case "--json" -> jsonPath = parseOutputPath(option, value, jsonPath);
                 default -> throw new IllegalArgumentException("Unknown crawl option: " + option);
             }
         }
         Set<Path> destinations = new HashSet<>();
-        for (Path path : new Path[] {csvPath, brokenLinksCsvPath, jsonPath}) {
+        for (Path path : new Path[] {csvPath, brokenLinksCsvPath, jsonPath, invalidHreflangCsvPath}) {
             if (path != null && !destinations.add(path.toAbsolutePath().normalize())) {
                 throw new IllegalArgumentException("Reports need different output paths.");
             }
         }
-        return new CrawlOptions(delay, maxDiscovered, maxPending, csvPath, brokenLinksCsvPath, jsonPath);
+        return new CrawlOptions(delay, maxDiscovered, maxPending, csvPath, brokenLinksCsvPath, jsonPath, invalidHreflangCsvPath);
     }
 
     private static Path parseOutputPath(String option, String value, Path previous) {
@@ -131,7 +140,7 @@ public class CrawlSightApplication {
     }
 
     private record CrawlOptions(Duration delay, Integer maxDiscovered, Integer maxPending,
-                                Path csvPath, Path brokenLinksCsvPath, Path jsonPath) {}
+                                Path csvPath, Path brokenLinksCsvPath, Path jsonPath, Path invalidHreflangCsvPath) {}
 
     private static int parseLimit(String argument) {
         try {
@@ -151,6 +160,7 @@ public class CrawlSightApplication {
 
     private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings,
                                    List<BrokenLinks.Finding> brokenLinks,
+                                   List<HreflangReciprocity.InvalidDeclaration> invalidHreflang,
                                    List<SeoFinding> audit) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
@@ -186,7 +196,6 @@ public class CrawlSightApplication {
             System.out.printf("  %s [%s] %s -> %s%n",
                     finding.outcome().label(), finding.language(), finding.source(), finding.target());
         }
-        var invalidHreflang = findingsOfType(audit, HreflangReciprocity.InvalidDeclaration.class);
         System.out.println("Invalid hreflang declarations: " + invalidHreflang.size());
         for (var finding : invalidHreflang) {
             printInvalidHreflang(finding.source() + " ", finding.declaration());

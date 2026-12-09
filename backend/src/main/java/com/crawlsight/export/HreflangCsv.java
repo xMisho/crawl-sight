@@ -13,17 +13,9 @@ public final class HreflangCsv {
         try (var writer = CsvFiles.create(destination)) {
             writer.write("outcome,language,source_url,target_url\r\n");
             for (var finding : findings) {
-                CsvFiles.writeRow(writer, finding.outcome().label(), spreadsheetText(finding.language()),
+                CsvFiles.writeRow(writer, finding.outcome().label(), CsvFiles.spreadsheetText(finding.language()),
                         finding.source().toString(), finding.target().toString());
             }
         }
-    }
-
-    private static String spreadsheetText(String value) {
-        String trimmed = value.stripLeading();
-        if (!trimmed.isEmpty() && "=+-@＝＋－＠".indexOf(trimmed.charAt(0)) >= 0) {
-            return "'" + value;
-        }
-        return value;
     }
 }

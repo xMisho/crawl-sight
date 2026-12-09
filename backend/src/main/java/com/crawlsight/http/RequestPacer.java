@@ -8,13 +8,24 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 
 final class RequestPacer {
     private final Map<URI, OriginState> origins = new HashMap<>();
 
+    private final LongSupplier nanoTime;
+
+    RequestPacer() {
+        this(System::nanoTime);
+    }
+
+    RequestPacer(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
+
     synchronized Session open(URI origin, Duration delay) {
         long delayNanos = delay.toNanos();
-        long now = System.nanoTime();
+        long now = nanoTime.getAsLong();
         origins.values().removeIf(state -> state.delays.isEmpty()
                 && (state.previousDelay == 0 || now - state.completedAt >= state.previousDelay));
         OriginState state = origins.computeIfAbsent(origin, ignored -> new OriginState());
@@ -53,7 +64,7 @@ final class RequestPacer {
                 try {
                     return action.execute();
                 } finally {
-                    state.completedAt = System.nanoTime();
+                    state.completedAt = nanoTime.getAsLong();
                     state.previousDelay = state.activeDelay;
                 }
             } finally {
@@ -63,7 +74,7 @@ final class RequestPacer {
 
         private long remainingDelay() {
             long gap = Math.max(state.previousDelay, state.activeDelay);
-            return gap - (System.nanoTime() - state.completedAt);
+            return gap - (nanoTime.getAsLong() - state.completedAt);
         }
 
         @Override

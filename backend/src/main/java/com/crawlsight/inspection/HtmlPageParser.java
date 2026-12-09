@@ -15,8 +15,6 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.IllformedLocaleException;
 import java.util.regex.Pattern;
 
 @Component
@@ -75,9 +73,9 @@ public class HtmlPageParser {
             String rawLanguage = element.attr("hreflang");
             String language = rawLanguage.strip();
             URI target = resolveLink(element);
-            if (!validLanguageTag(language)) {
-                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"),
-                        "Missing or malformed language tag"));
+            String problem = HreflangLanguageCodes.problem(language);
+            if (problem != null) {
+                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"), problem));
             } else if (target == null) {
                 invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"),
                         "Missing or invalid HTTP(S) target"));
@@ -90,18 +88,6 @@ public class HtmlPageParser {
                 description == null ? "" : description.attr("content"), headings,
                 canonical, links, true, List.copyOf(alternates), canonicals, List.copyOf(invalidAlternates),
                 metaRobots, xRobotsTags, redirectLocation);
-    }
-
-    private static boolean validLanguageTag(String language) {
-        if (language.isEmpty()) {
-            return false;
-        }
-        try {
-            new Locale.Builder().setLanguageTag(language);
-            return true;
-        } catch (IllformedLocaleException ignored) {
-            return false;
-        }
     }
 
     private static URI resolveLink(Element element) {
