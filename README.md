@@ -17,18 +17,27 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 
 ## Bounded site crawl
 
-Run this against a local test site from the repository root after building the JAR.
+Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://localhost:8000/ 20
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
 It removes fragments, normalizes dot segments and default ports, and preserves query strings.
 Each URL attempt counts toward the limit, including HTTP errors and network failures.
 The summary lists each attempted URL and how many discovered URLs remain unvisited.
-Redirect destinations are not followed. Use local sites for now while robots.txt handling
-and rate limiting are pending.
+Redirect destinations are not followed.
+
+Each crawl fetches the starting origin’s `/robots.txt` once and applies the
+rules for `CrawlSight`. A 404 or 410 allows crawling. Other unexpected statuses,
+including redirects, and connection failures stop the crawl. Robots skips are
+reported separately and do not count toward the page limit.
+
+Crawl mode waits after each response or failed attempt before making another
+request, including after the robots.txt fetch. The default is 1,000 milliseconds.
+Override it with `--delay-ms` and a positive integer. This delay is per crawl,
+which visits a single origin. Single-page inspection still makes one request.
 
 ### Hreflang reciprocity
 

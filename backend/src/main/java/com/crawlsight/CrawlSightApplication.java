@@ -6,14 +6,16 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 
 @SpringBootApplication
 public class CrawlSightApplication {
     public static void main(String[] args) {
-        boolean crawl = args.length == 3 && args[0].equals("crawl");
+        boolean crawl = (args.length == 3 || (args.length == 5 && args[3].equals("--delay-ms")))
+                && args[0].equals("crawl");
         if (args.length != 1 && !crawl) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages>");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>]");
             System.exit(2);
         }
 
@@ -23,7 +25,10 @@ public class CrawlSightApplication {
                 .run()) {
             if (crawl) {
                 int maxPages = parseLimit(args[2]);
-                printCrawl(context.getBean(SiteCrawler.class).crawl(URI.create(args[1]), maxPages));
+                URI startUrl = URI.create(args[1]);
+                SiteCrawler crawler = context.getBean(SiteCrawler.class);
+                printCrawl(args.length == 3 ? crawler.crawl(startUrl, maxPages)
+                        : crawler.crawl(startUrl, maxPages, parseDelay(args[4])));
             } else {
                 printInspection(context.getBean(PageInspector.class).inspect(URI.create(args[0])));
             }
@@ -45,6 +50,14 @@ public class CrawlSightApplication {
         }
     }
 
+    private static Duration parseDelay(String argument) {
+        try {
+            return Duration.ofMillis(Integer.parseInt(argument));
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("The request delay must be a positive integer in milliseconds.");
+        }
+    }
+
     private static void printCrawl(SiteCrawler.CrawlResult result) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
@@ -57,6 +70,11 @@ public class CrawlSightApplication {
         }
         System.out.println("URLs attempted: " + result.entries().size());
         System.out.println("Fetch errors: " + fetchErrors);
+        if (result.robotsError() != null) {
+            System.out.println("Robots policy unavailable (" + result.robotsError() + "). Crawl blocked.");
+        }
+        System.out.println("URLs skipped by robots policy: " + result.robotsSkipped().size());
+        result.robotsSkipped().forEach(url -> System.out.println("  " + url));
         System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
         var findings = new HreflangReciprocity().analyze(result);
         System.out.println("Hreflang reciprocity findings: " + findings.size());

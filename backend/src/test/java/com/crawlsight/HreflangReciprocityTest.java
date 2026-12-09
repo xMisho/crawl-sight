@@ -20,9 +20,9 @@ class HreflangReciprocityTest {
 
         assertEquals(List.of(new HreflangReciprocity.Finding(
                 HreflangReciprocity.Outcome.MISSING_RETURN_LINK, ENGLISH, TURKISH, "tr")),
-                new HreflangReciprocity().analyze(new SiteCrawler.CrawlResult(List.of(english, broken), 0)));
+                new HreflangReciprocity().analyze(new SiteCrawler.CrawlResult(List.of(english, broken), 0, List.of(), null)));
         assertEquals(List.of(),
-                new HreflangReciprocity().analyze(new SiteCrawler.CrawlResult(List.of(english, fixed), 0)));
+                new HreflangReciprocity().analyze(new SiteCrawler.CrawlResult(List.of(english, fixed), 0, List.of(), null)));
     }
 
     @Test
@@ -32,10 +32,10 @@ class HreflangReciprocityTest {
                 HreflangReciprocity.Outcome.UNVERIFIED, ENGLISH, TURKISH, "tr"));
         var rule = new HreflangReciprocity();
 
-        assertEquals(expected, rule.analyze(new SiteCrawler.CrawlResult(List.of(english), 1)));
+        assertEquals(expected, rule.analyze(new SiteCrawler.CrawlResult(List.of(english), 1, List.of(), null)));
         for (var unavailable : List.of(page(TURKISH, 200, false), page(TURKISH, 404, true),
                 new SiteCrawler.CrawlEntry(TURKISH, null, "Connection failed"))) {
-            assertEquals(expected, rule.analyze(new SiteCrawler.CrawlResult(List.of(english, unavailable), 0)));
+            assertEquals(expected, rule.analyze(new SiteCrawler.CrawlResult(List.of(english, unavailable), 0, List.of(), null)));
         }
     }
 

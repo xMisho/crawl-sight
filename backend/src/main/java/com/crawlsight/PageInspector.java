@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 
 @Component
 public class PageInspector {
+    static final String PRODUCT_TOKEN = "CrawlSight";
+
     private static final Pattern CHARSET = Pattern.compile(
             "(?:^|;)\\s*charset\\s*=\\s*\"?([^;\"\\s]+)", Pattern.CASE_INSENSITIVE);
 
@@ -36,12 +38,7 @@ public class PageInspector {
             throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
         }
 
-        HttpRequest request = HttpRequest.newBuilder(url)
-                .timeout(Duration.ofSeconds(15))
-                .header("User-Agent", "CrawlSight/0.1")
-                .GET()
-                .build();
-        HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> response = fetch(url);
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         String mediaType = contentType.split(";", 2)[0].strip();
 
@@ -93,6 +90,15 @@ public class PageInspector {
             // A malformed declaration cannot identify a target page.
         }
         return null;
+    }
+
+    HttpResponse<byte[]> fetch(URI url) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(url)
+                .timeout(Duration.ofSeconds(15))
+                .header("User-Agent", PRODUCT_TOKEN + "/0.1")
+                .GET()
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
     }
 
     private static String charset(String contentType) {
