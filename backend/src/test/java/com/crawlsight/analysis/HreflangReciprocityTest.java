@@ -1,4 +1,7 @@
-package com.crawlsight;
+package com.crawlsight.analysis;
+
+import com.crawlsight.crawler.SiteCrawler;
+import com.crawlsight.model.PageInspection;
 
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +40,32 @@ class HreflangReciprocityTest {
                 new SiteCrawler.CrawlEntry(TURKISH, null, "Connection failed"))) {
             assertEquals(expected, rule.analyze(new SiteCrawler.CrawlResult(List.of(english, unavailable), 0, List.of(), null)));
         }
+    }
+
+    @Test
+    void findingKeysStayStableWhenEvidenceChanges() {
+        var missing = new HreflangReciprocity.Finding(
+                HreflangReciprocity.Outcome.MISSING_RETURN_LINK, ENGLISH, TURKISH, "TR");
+        var unverified = new HreflangReciprocity.Finding(
+                HreflangReciprocity.Outcome.UNVERIFIED, ENGLISH, TURKISH, "tr");
+
+        assertEquals(missing.key(), unverified.key());
+        assertEquals(new BrokenLinks.Finding(ENGLISH, TURKISH, 404).key(),
+                new BrokenLinks.Finding(ENGLISH, TURKISH, 410).key());
+    }
+
+    @Test
+    void exposesMalformedDeclarationsWithTheirSourceAsSeparateFindings() {
+        var invalid = new PageInspection.InvalidHreflang("en_US", "/en", "Missing or malformed language tag");
+        var html = new PageInspection(200, "", "", List.of(), "", List.of(), true, List.of(),
+                List.of(), List.of(invalid), List.of(), List.of(), null);
+        var crawl = new SiteCrawler.CrawlResult(
+                List.of(new SiteCrawler.CrawlEntry(ENGLISH, html, null)), 0, List.of(), null);
+        var rule = new HreflangReciprocity();
+
+        assertEquals(List.of(new HreflangReciprocity.InvalidDeclaration(ENGLISH, invalid)),
+                rule.invalidDeclarations(crawl));
+        assertEquals(List.of(), rule.analyze(crawl));
     }
 
     private static SiteCrawler.CrawlEntry page(URI url, int status, boolean html,

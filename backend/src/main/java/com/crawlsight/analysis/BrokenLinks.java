@@ -1,4 +1,8 @@
-package com.crawlsight;
+package com.crawlsight.analysis;
+
+import com.crawlsight.crawler.CrawlUrls;
+import com.crawlsight.crawler.SiteCrawler;
+import com.crawlsight.model.SeoFinding;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -8,8 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-final class BrokenLinks {
-    static List<Finding> analyze(SiteCrawler.CrawlResult crawl) {
+public final class BrokenLinks {
+    public static List<Finding> analyze(SiteCrawler.CrawlResult crawl) {
         Map<URI, Integer> brokenTargets = new HashMap<>();
         for (var entry : crawl.entries()) {
             if (entry.page() != null && (entry.page().statusCode() == 404 || entry.page().statusCode() == 410)) {
@@ -38,5 +42,10 @@ final class BrokenLinks {
         return List.copyOf(findings);
     }
 
-    record Finding(URI source, URI target, int statusCode) {}
+    public record Finding(URI source, URI target, int statusCode) implements SeoFinding {
+        @Override
+        public Key key() {
+            return new Key(Rule.BROKEN_INTERNAL_LINK, source, target.toASCIIString(), "");
+        }
+    }
 }

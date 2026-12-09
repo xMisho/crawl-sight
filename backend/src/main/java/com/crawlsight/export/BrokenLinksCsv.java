@@ -1,13 +1,15 @@
-package com.crawlsight;
+package com.crawlsight.export;
+
+import com.crawlsight.analysis.BrokenLinks;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-final class BrokenLinksCsv {
+public final class BrokenLinksCsv {
     private BrokenLinksCsv() {}
 
-    static void write(Path destination, List<BrokenLinks.Finding> findings) throws IOException {
+    public static void write(Path destination, List<BrokenLinks.Finding> findings) throws IOException {
         try (var writer = CsvFiles.create(destination)) {
             writer.write("source_url,target_url,status_code\r\n");
             for (var finding : findings) {

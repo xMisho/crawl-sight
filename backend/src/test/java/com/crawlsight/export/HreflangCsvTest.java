@@ -1,4 +1,6 @@
-package com.crawlsight;
+package com.crawlsight.export;
+
+import com.crawlsight.analysis.HreflangReciprocity;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

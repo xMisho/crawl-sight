@@ -1,4 +1,7 @@
-package com.crawlsight;
+package com.crawlsight.inspection;
+
+import com.crawlsight.crawler.CrawlUrls;
+import com.crawlsight.model.PageInspection;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -9,8 +12,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.IllformedLocaleException;
 import java.util.regex.Pattern;
 
 @Component
@@ -23,19 +29,32 @@ public class HtmlPageParser {
     private static final Pattern ALTERNATE_REL = Pattern.compile("(?i)(?:^|\\s)alternate(?:$|\\s)");
 
     public PageInspection parse(URI url, int statusCode, String contentType, byte[] body) throws IOException {
+        return parse(url, statusCode, contentType, body, List.of(), null);
+    }
+
+    PageInspection parse(URI url, int statusCode, String contentType, byte[] body,
+                         List<String> xRobotsTags, PageInspection.UrlDeclaration redirectLocation) throws IOException {
         String mediaType = contentType.split(";", 2)[0].strip();
 
         if (!mediaType.equalsIgnoreCase("text/html") && !mediaType.equalsIgnoreCase("application/xhtml+xml")) {
-            return new PageInspection(statusCode, "", "", List.of(), "", List.of(), false, List.of());
+            return new PageInspection(statusCode, "", "", List.of(), "", List.of(), false, List.of(),
+                    List.of(), List.of(), List.of(), xRobotsTags, redirectLocation);
         }
 
         Document page = Jsoup.parse(new ByteArrayInputStream(body), charset(contentType), url.toString());
         Element description = page.selectFirst("head meta[name=description]");
-        Element canonical = page.select("head link[rel][href]").stream()
-                .filter(element -> !element.attr("href").isBlank())
+        List<PageInspection.UrlDeclaration> canonicals = page.select("head link[rel]").stream()
                 .filter(element -> CANONICAL_REL.matcher(element.attr("rel")).find())
+                .map(element -> new PageInspection.UrlDeclaration(element.attr("href"), resolveLink(element)))
+                .toList();
+        String canonical = canonicals.stream()
+                .filter(declaration -> declaration.resolvedUrl() != null)
+                .map(declaration -> declaration.resolvedUrl().toString())
                 .findFirst()
-                .orElse(null);
+                .orElse("");
+        List<String> metaRobots = page.select("head meta[name=robots]").stream()
+                .map(element -> element.attr("content"))
+                .toList();
 
         List<PageInspection.Heading> headings = page.select("h1, h2, h3, h4, h5, h6").stream()
                 .map(element -> new PageInspection.Heading(element.normalName(), element.text()))
@@ -47,32 +66,54 @@ public class HtmlPageParser {
                 .distinct()
                 .toList();
 
-        List<PageInspection.Hreflang> alternates = page.select("head link[rel][hreflang][href]").stream()
-                .filter(element -> ALTERNATE_REL.matcher(element.attr("rel")).find())
-                .map(HtmlPageParser::readHreflang)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
+        var alternates = new LinkedHashSet<PageInspection.Hreflang>();
+        List<PageInspection.InvalidHreflang> invalidAlternates = new ArrayList<>();
+        for (Element element : page.select("head link[rel][hreflang]")) {
+            if (!ALTERNATE_REL.matcher(element.attr("rel")).find()) {
+                continue;
+            }
+            String rawLanguage = element.attr("hreflang");
+            String language = rawLanguage.strip();
+            URI target = resolveLink(element);
+            if (!validLanguageTag(language)) {
+                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"),
+                        "Missing or malformed language tag"));
+            } else if (target == null) {
+                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"),
+                        "Missing or invalid HTTP(S) target"));
+            } else {
+                alternates.add(new PageInspection.Hreflang(language, target));
+            }
+        }
 
         return new PageInspection(statusCode, page.title(),
                 description == null ? "" : description.attr("content"), headings,
-                canonical == null ? "" : canonical.absUrl("href"), links, true, alternates);
+                canonical, links, true, List.copyOf(alternates), canonicals, List.copyOf(invalidAlternates),
+                metaRobots, xRobotsTags, redirectLocation);
     }
 
-    private static PageInspection.Hreflang readHreflang(Element element) {
-        String language = element.attr("hreflang").strip();
-        if (language.isEmpty() || element.attr("href").isBlank()) {
+    private static boolean validLanguageTag(String language) {
+        if (language.isEmpty()) {
+            return false;
+        }
+        try {
+            new Locale.Builder().setLanguageTag(language);
+            return true;
+        } catch (IllformedLocaleException ignored) {
+            return false;
+        }
+    }
+
+    private static URI resolveLink(Element element) {
+        if (element.attr("href").isBlank()) {
             return null;
         }
         try {
             URI target = URI.create(element.absUrl("href"));
-            if (CrawlUrls.isHttpUrlWithoutCredentials(target)) {
-                return new PageInspection.Hreflang(language, target);
-            }
+            return CrawlUrls.isHttpUrlWithoutCredentials(target) ? target : null;
         } catch (IllegalArgumentException ignored) {
-            // A malformed declaration cannot identify a target page.
+            return null;
         }
-        return null;
     }
 
     private static String charset(String contentType) {

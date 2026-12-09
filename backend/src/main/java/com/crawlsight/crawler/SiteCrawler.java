@@ -1,0 +1,131 @@
+package com.crawlsight.crawler;
+
+import com.crawlsight.http.HttpFetcher;
+import com.crawlsight.inspection.PageInspector;
+import com.crawlsight.model.PageInspection;
+
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
+
+@Component
+public class SiteCrawler {
+    public static final int DEFAULT_DISCOVERY_LIMIT = 10_000;
+    public static final int DEFAULT_QUEUE_LIMIT = 2_000;
+    public static final Duration DEFAULT_DELAY = Duration.ofSeconds(1);
+
+    private final PageInspector inspector;
+
+    private final HttpFetcher fetcher;
+
+    private final RequestPacer pacer;
+
+    public SiteCrawler(PageInspector inspector, HttpFetcher fetcher, RequestPacer pacer) {
+        this.inspector = inspector;
+        this.fetcher = fetcher;
+        this.pacer = pacer;
+    }
+
+    public CrawlResult crawl(URI startUrl, int maxPages) throws InterruptedException {
+        return crawl(startUrl, maxPages, DEFAULT_DELAY);
+    }
+
+    public CrawlResult crawl(URI startUrl, int maxPages, Duration delay) throws InterruptedException {
+        return crawl(startUrl, maxPages, delay, DEFAULT_DISCOVERY_LIMIT, DEFAULT_QUEUE_LIMIT);
+    }
+
+    public CrawlResult crawl(URI startUrl, int maxPages, Duration delay, int maxDiscovered, int maxPending)
+            throws InterruptedException {
+        if (maxDiscovered < 1) {
+            throw new IllegalArgumentException("The discovery limit must be a positive integer.");
+        }
+        if (maxPending < 1) {
+            throw new IllegalArgumentException("The pending queue limit must be a positive integer.");
+        }
+        if (delay.isZero() || delay.isNegative()) {
+            throw new IllegalArgumentException("The request delay must be positive.");
+        }
+        if (maxPages < 1) {
+            throw new IllegalArgumentException("The page limit must be a positive integer.");
+        }
+        if (!CrawlUrls.isHttpUrlWithoutCredentials(startUrl)) {
+            throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
+        }
+
+        URI seed = CrawlUrls.normalize(startUrl);
+        try (var requests = pacer.open(seed, delay)) {
+            return crawl(seed, maxPages, maxDiscovered, maxPending, requests);
+        }
+    }
+
+    private CrawlResult crawl(URI seed, int maxPages, int maxDiscovered, int maxPending,
+                              RequestPacer.Session requests)
+            throws InterruptedException {
+        RobotsPolicy robots = RobotsPolicy.load(fetcher, seed, requests);
+        Queue<URI> pending = new ArrayDeque<>();
+        Set<URI> discovered = new HashSet<>();
+        List<CrawlEntry> entries = new ArrayList<>();
+        List<URI> robotsSkipped = new ArrayList<>();
+        boolean discoveryTruncated = false;
+        boolean queueTruncated = false;
+        pending.add(seed);
+        discovered.add(seed);
+
+        while (!pending.isEmpty() && entries.size() < maxPages) {
+            URI url = pending.remove();
+            if (!robots.allows(url)) {
+                robotsSkipped.add(url);
+                continue;
+            }
+            try {
+                PageInspection page = requests.request(() -> inspector.inspect(url));
+                entries.add(new CrawlEntry(url, page, null));
+                if (page.statusCode() >= 200 && page.statusCode() < 300) {
+                    for (String link : page.internalLinks()) {
+                        URI target = CrawlUrls.normalize(URI.create(link));
+                        if (discovered.contains(target)) {
+                            continue;
+                        }
+                        if (discovered.size() == maxDiscovered) {
+                            discoveryTruncated = true;
+                            break;
+                        }
+                        if (pending.size() == maxPending) {
+                            queueTruncated = true;
+                            break;
+                        }
+                        discovered.add(target);
+                        pending.add(target);
+                    }
+                }
+            } catch (IOException exception) {
+                String message = exception.getMessage();
+                entries.add(new CrawlEntry(url, null, message == null
+                        ? exception.getClass().getSimpleName() : message));
+            }
+        }
+
+        return new CrawlResult(List.copyOf(entries), pending.size(), List.copyOf(robotsSkipped),
+                robots.error(), discovered.size(), discoveryTruncated, queueTruncated);
+    }
+
+    public record CrawlResult(List<CrawlEntry> entries, int remainingUrls,
+                              List<URI> robotsSkipped, String robotsError,
+                              int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated) {
+        public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped,
+                           String robotsError) {
+            this(entries, remainingUrls, robotsSkipped, robotsError,
+                    entries.size() + remainingUrls + robotsSkipped.size(), false, false);
+        }
+    }
+
+    public record CrawlEntry(URI url, PageInspection page, String fetchError) {}
+}

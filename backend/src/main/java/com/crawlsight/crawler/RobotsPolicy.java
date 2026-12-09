@@ -1,4 +1,6 @@
-package com.crawlsight;
+package com.crawlsight.crawler;
+
+import com.crawlsight.http.HttpFetcher;
 
 import crawlercommons.robots.SimpleRobotRules;
 import crawlercommons.robots.SimpleRobotRulesParser;
@@ -11,10 +13,10 @@ import java.util.Locale;
 record RobotsPolicy(SimpleRobotRules rules, String error) {
     private static final int ROBOTS_BODY_LIMIT_BYTES = 512 * 1024;
 
-    static RobotsPolicy load(HttpFetcher fetcher, URI seed) throws InterruptedException {
+    static RobotsPolicy load(HttpFetcher fetcher, URI seed, RequestPacer.Session requests) throws InterruptedException {
         URI robotsUrl = seed.resolve("/robots.txt");
         try {
-            var response = fetcher.fetch(robotsUrl, ROBOTS_BODY_LIMIT_BYTES);
+            var response = requests.request(() -> fetcher.fetch(robotsUrl, ROBOTS_BODY_LIMIT_BYTES));
             int status = response.statusCode();
             if (status == 404 || status == 410) {
                 return new RobotsPolicy(new SimpleRobotRules(SimpleRobotRules.RobotRulesMode.ALLOW_ALL), null);

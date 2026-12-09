@@ -1,4 +1,10 @@
-package com.crawlsight;
+package com.crawlsight.crawler;
+
+import com.crawlsight.analysis.BrokenLinks;
+import com.crawlsight.http.HttpFetcher;
+import com.crawlsight.inspection.HtmlPageParser;
+import com.crawlsight.inspection.PageInspector;
+import com.crawlsight.model.PageInspection;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -10,20 +16,25 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SiteCrawlerTest {
     private final HttpFetcher fetcher = new HttpFetcher();
+    private final RequestPacer pacer = new RequestPacer();
 
     private static final Duration TEST_DELAY = Duration.ofMillis(1);
 
     @Test
     void visitsEachUrlOnceInBreadthFirstOrderAndReports404() throws Exception {
         try (TestSite site = new TestSite()) {
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root.resolve("#top"), 10, TEST_DELAY);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root.resolve("#top"), 10, TEST_DELAY);
 
             assertEquals(List.of("/robots.txt", "/", "/a", "/b", "/missing"), List.copyOf(site.requests));
             assertEquals(List.of(200, 200, 200, 404),
@@ -39,7 +50,7 @@ class SiteCrawlerTest {
     @Test
     void stopsAtPageLimitAndCountsPendingUrls() throws Exception {
         try (TestSite site = new TestSite()) {
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root, 2, TEST_DELAY);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root, 2, TEST_DELAY);
 
             assertEquals(List.of("/robots.txt", "/", "/a"), List.copyOf(site.requests));
             assertEquals(2, result.entries().size());
@@ -60,7 +71,7 @@ class SiteCrawlerTest {
                     return super.inspect(url);
                 }
             };
-            var result = new SiteCrawler(inspector, fetcher).crawl(site.root, 3, TEST_DELAY);
+            var result = new SiteCrawler(inspector, fetcher, pacer).crawl(site.root, 3, TEST_DELAY);
 
             assertEquals(List.of("/robots.txt", "/", "/b"), List.copyOf(site.requests));
             assertEquals("Test connection failure", result.entries().get(1).fetchError());
@@ -71,7 +82,7 @@ class SiteCrawlerTest {
 
     @Test
     void rejectsZeroPageLimit() {
-        var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher);
+        var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer);
         assertThrows(IllegalArgumentException.class, () -> crawler.crawl(URI.create("http://localhost/"), 0));
     }
 
@@ -88,7 +99,7 @@ class SiteCrawlerTest {
                 """;
         try (TestSite site = new TestSite(200, robots)) {
             Duration delay = Duration.ofMillis(75);
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root, 2, delay);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root, 2, delay);
 
             assertEquals(List.of("/robots.txt", "/", "/b"), List.copyOf(site.requests));
             assertEquals(List.of(site.root.resolve("/a")), result.robotsSkipped());
@@ -103,7 +114,7 @@ class SiteCrawlerTest {
     @Test
     void blocksPageRequestsWhenRobotsPolicyCannotBeRetrieved() throws Exception {
         try (TestSite site = new TestSite(503, "")) {
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root, 10, TEST_DELAY);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root, 10, TEST_DELAY);
 
             assertEquals(List.of("/robots.txt"), List.copyOf(site.requests));
             assertEquals(List.of(), result.entries());
@@ -123,7 +134,7 @@ class SiteCrawlerTest {
                     exchange.getResponseBody().write(new byte[PageInspector.PAGE_BODY_LIMIT_BYTES + 1]);
                 }
             });
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root, 3, TEST_DELAY);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root, 3, TEST_DELAY);
 
             assertTrue(result.entries().get(1).fetchError().contains("exceeds 2097152 bytes"));
             assertEquals(200, result.entries().get(2).page().statusCode());
@@ -133,11 +144,65 @@ class SiteCrawlerTest {
     @Test
     void rejectsOversizedRobotsPolicyBeforeFetchingPages() throws Exception {
         try (TestSite site = new TestSite(200, "#".repeat(512 * 1024 + 1))) {
-            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher).crawl(site.root, 3, TEST_DELAY);
+            var result = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer).crawl(site.root, 3, TEST_DELAY);
 
             assertEquals(List.of("/robots.txt"), List.copyOf(site.requests));
             assertTrue(result.entries().isEmpty());
             assertTrue(result.robotsError().contains("exceeds 524288 bytes"));
+        }
+    }
+
+    @Test
+    void boundsTotalDiscoveryIndependentlyOfFetchAttempts() throws Exception {
+        try (TestSite site = new TestSite()) {
+            var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer);
+            var result = crawler.crawl(site.root, 10, TEST_DELAY, 2, 10);
+
+            assertEquals(List.of("/robots.txt", "/", "/a"), List.copyOf(site.requests));
+            assertEquals(2, result.discoveredUrls());
+            assertTrue(result.discoveryTruncated());
+            assertFalse(result.queueTruncated());
+            assertEquals(0, result.remainingUrls());
+        }
+    }
+
+    @Test
+    void boundsPendingQueueButContinuesDiscoveringAfterItDrains() throws Exception {
+        try (TestSite site = new TestSite()) {
+            var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer);
+            var result = crawler.crawl(site.root, 10, TEST_DELAY, 10, 1);
+
+            assertEquals(List.of("/robots.txt", "/", "/a", "/missing"), List.copyOf(site.requests));
+            assertEquals(3, result.discoveredUrls());
+            assertFalse(result.discoveryTruncated());
+            assertTrue(result.queueTruncated());
+        }
+    }
+
+    @Test
+    void simultaneousCrawlsShareHttpPacingIncludingRobotsRequests() throws Exception {
+        try (TestSite site = new TestSite(); var workers = Executors.newFixedThreadPool(2)) {
+            Duration delay = Duration.ofMillis(60);
+            var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher, pacer);
+            var start = new CountDownLatch(1);
+            var a = workers.submit(() -> {
+                start.await();
+                return crawler.crawl(site.root, 2, delay);
+            });
+            var b = workers.submit(() -> {
+                start.await();
+                return crawler.crawl(site.root, 2, delay);
+            });
+            start.countDown();
+
+            assertEquals(2, a.get(5, TimeUnit.SECONDS).entries().size());
+            assertEquals(2, b.get(5, TimeUnit.SECONDS).entries().size());
+            assertEquals(2L, site.requests.stream().filter("/robots.txt"::equals).count());
+            var times = List.copyOf(site.requestTimes);
+            assertEquals(6, times.size());
+            for (int i = 1; i < times.size(); i++) {
+                assertTrue(times.get(i) - times.get(i - 1) >= delay.toNanos());
+            }
         }
     }
 

@@ -1,4 +1,6 @@
-package com.crawlsight;
+package com.crawlsight.http;
+
+import com.crawlsight.crawler.CrawlUrls;
 
 import org.springframework.stereotype.Component;
 
@@ -11,14 +13,14 @@ import java.time.Duration;
 
 @Component
 public class HttpFetcher {
-    static final String PRODUCT_TOKEN = "CrawlSight";
+    public static final String PRODUCT_TOKEN = "CrawlSight";
 
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    HttpResponse<byte[]> fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
+    public HttpResponse<byte[]> fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
         if (!CrawlUrls.isHttpUrlWithoutCredentials(url)) {
             throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
         }

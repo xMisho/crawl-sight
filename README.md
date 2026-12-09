@@ -26,8 +26,16 @@ java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://localhost:8
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
 It removes fragments, normalizes dot segments and default ports, and preserves query strings.
 Each URL attempt counts toward the limit, including HTTP errors and network failures.
-The summary lists each attempted URL and how many discovered URLs remain unvisited.
-Redirect destinations are not followed.
+The summary lists each attempted URL and how many admitted URLs remain unvisited.
+Redirect responses show their `Location` value and resolved destination when available.
+The crawler reports redirects without following them.
+
+The page limit counts fetch attempts. Two independent limits bound discovery:
+`--max-discovered` caps the total unique URLs admitted, including the starting
+URL (default 10,000), and `--max-pending` caps the number waiting in the queue
+(default 2,000). The report names each limit that truncated discovery. A URL
+omitted when the queue is full can be admitted if another page links to it
+after space opens up.
 
 Each crawl fetches the starting origin’s `/robots.txt` once and applies the
 rules for `CrawlSight`. A 404 or 410 allows crawling. Other unexpected statuses,
@@ -36,8 +44,16 @@ reported separately and do not count toward the page limit.
 
 Crawl mode waits after each response or failed attempt before making another
 request, including after the robots.txt fetch. The default is 1,000 milliseconds.
-Override it with `--delay-ms` and a positive integer. This delay is per crawl,
-which visits a single origin. Single-page inspection still makes one request.
+Override it with `--delay-ms` and a positive integer. Overlapping crawls using
+the same application process share an origin’s request schedule and honor the
+longest active delay. Separate CLI processes have their own schedules.
+Single-page inspection makes a direct request.
+
+### SEO evidence
+
+The terminal shows every HTML canonical declaration, all `meta name="robots"`
+values found in the HTML head, and all `X-Robots-Tag` response header values.
+These signals are captured as evidence for later indexability analysis.
 
 HTTP response bodies are limited to 2 MiB for pages and 512 KiB for
 `robots.txt`. An oversized page counts as a fetch error. An oversized robots
@@ -59,6 +75,9 @@ target as successful HTML and found no hreflang link back to the source URL.
 for that target. This includes pages beyond the crawl limit, other origins,
 redirects, and failed requests. Link the language pages with ordinary navigation
 links so the crawler can discover them within its existing crawl scope.
+Missing or malformed hreflang language tags and unusable HTTP(S) targets are
+reported separately with the original declaration. Language validation checks
+syntax. The hreflang CSV retains its reciprocity-only schema.
 
 Try the [local three-language demo](docs/hreflang-demo.md) to reproduce a missing
 return link and verify the fix.
@@ -83,6 +102,17 @@ Add `--broken-links-csv <path>` for a separate report with the columns
 own, or both with different filenames. Each source page gets its own row for
 a confirmed broken target. With zero broken links, the report contains only
 the header.
+
+## Backend layout
+
+The Java packages separate crawling, HTTP, HTML inspection, shared models,
+analysis rules, and CSV export. Broken-link and hreflang findings implement
+`SeoFinding`, whose key identifies the issue independently of the current
+HTTP status or reciprocity outcome.
+
+CrawlSight is a local CLI. Public use with untrusted URLs requires destination
+controls and network egress restrictions. Pacing coordination currently works
+within one process.
 
 ## Automated builds
 

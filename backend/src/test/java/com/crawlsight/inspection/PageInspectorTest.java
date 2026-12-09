@@ -1,4 +1,7 @@
-package com.crawlsight;
+package com.crawlsight.inspection;
+
+import com.crawlsight.http.HttpFetcher;
+import com.crawlsight.model.PageInspection;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -48,7 +51,9 @@ class PageInspectorTest {
             assertEquals(new PageInspection(200, "Café CrawlSight", "Sample page", List.of(
                     new PageInspection.Heading("h1", "Welcome"),
                     new PageInspection.Heading("h2", "Details")
-            ), origin + "/canonical", List.of(origin + "/guide"), true, List.of()), page);
+            ), origin + "/canonical", List.of(origin + "/guide"), true, List.of(),
+                    List.of(new PageInspection.UrlDeclaration("/canonical", URI.create(origin + "/canonical"))),
+                    List.of(), List.of(), List.of(), null), page);
         } finally {
             server.stop(0);
         }
@@ -61,13 +66,17 @@ class PageInspectorTest {
             server.createContext("/redirect", exchange -> {
                 try (exchange) {
                     exchange.getResponseHeaders().set("Location", "/destination");
+                    exchange.getResponseHeaders().add("X-Robots-Tag", "noindex");
+                    exchange.getResponseHeaders().add("X-Robots-Tag", "googlebot: nofollow");
                     exchange.sendResponseHeaders(302, -1);
                 }
             });
             server.start();
             URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/redirect");
 
-            assertEquals(new PageInspection(302, "", "", List.of(), "", List.of(), false, List.of()),
+            assertEquals(new PageInspection(302, "", "", List.of(), "", List.of(), false, List.of(),
+                            List.of(), List.of(), List.of(), List.of("noindex", "googlebot: nofollow"),
+                            new PageInspection.UrlDeclaration("/destination", url.resolve("/destination"))),
                     new PageInspector(fetcher, new HtmlPageParser()).inspect(url));
         } finally {
             server.stop(0);

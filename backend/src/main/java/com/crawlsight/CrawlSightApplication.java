@@ -1,5 +1,13 @@
 package com.crawlsight;
 
+import com.crawlsight.analysis.BrokenLinks;
+import com.crawlsight.analysis.HreflangReciprocity;
+import com.crawlsight.crawler.SiteCrawler;
+import com.crawlsight.export.BrokenLinksCsv;
+import com.crawlsight.export.HreflangCsv;
+import com.crawlsight.inspection.PageInspector;
+import com.crawlsight.model.PageInspection;
+
 import org.springframework.boot.Banner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -16,7 +24,7 @@ public class CrawlSightApplication {
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>]");
             System.exit(2);
         }
 
@@ -29,11 +37,14 @@ public class CrawlSightApplication {
                 URI startUrl = URI.create(args[1]);
                 CrawlOptions options = parseCrawlOptions(args);
                 SiteCrawler crawler = context.getBean(SiteCrawler.class);
-                var result = options.delay() == null ? crawler.crawl(startUrl, maxPages)
-                        : crawler.crawl(startUrl, maxPages, options.delay());
-                var findings = new HreflangReciprocity().analyze(result);
+                var result = crawler.crawl(startUrl, maxPages,
+                        options.delay() == null ? SiteCrawler.DEFAULT_DELAY : options.delay(),
+                        options.maxDiscovered() == null ? SiteCrawler.DEFAULT_DISCOVERY_LIMIT : options.maxDiscovered(),
+                        options.maxPending() == null ? SiteCrawler.DEFAULT_QUEUE_LIMIT : options.maxPending());
+                var hreflang = new HreflangReciprocity();
+                var findings = hreflang.analyze(result);
                 var brokenLinks = BrokenLinks.analyze(result);
-                printCrawl(result, findings, brokenLinks);
+                printCrawl(result, findings, brokenLinks, hreflang.invalidDeclarations(result));
                 if (result.robotsError() != null) {
                     throw new IOException("Could not load the robots policy.");
                 }
@@ -60,6 +71,8 @@ public class CrawlSightApplication {
 
     private static CrawlOptions parseCrawlOptions(String[] args) {
         Duration delay = null;
+        Integer maxDiscovered = null;
+        Integer maxPending = null;
         Path csvPath = null;
         Path brokenLinksCsvPath = null;
         for (int i = 3; i < args.length; i += 2) {
@@ -72,6 +85,8 @@ public class CrawlSightApplication {
                     }
                     delay = parseDelay(value);
                 }
+                case "--max-discovered" -> maxDiscovered = parseCrawlBound(option, value, maxDiscovered);
+                case "--max-pending" -> maxPending = parseCrawlBound(option, value, maxPending);
                 case "--csv" -> csvPath = parseOutputPath(option, value, csvPath);
                 case "--broken-links-csv" -> brokenLinksCsvPath = parseOutputPath(option, value, brokenLinksCsvPath);
                 default -> throw new IllegalArgumentException("Unknown crawl option: " + option);
@@ -81,7 +96,7 @@ public class CrawlSightApplication {
                 && csvPath.toAbsolutePath().normalize().equals(brokenLinksCsvPath.toAbsolutePath().normalize())) {
             throw new IllegalArgumentException("The two CSV reports need different output paths.");
         }
-        return new CrawlOptions(delay, csvPath, brokenLinksCsvPath);
+        return new CrawlOptions(delay, maxDiscovered, maxPending, csvPath, brokenLinksCsvPath);
     }
 
     private static Path parseOutputPath(String option, String value, Path previous) {
@@ -91,7 +106,19 @@ public class CrawlSightApplication {
         return Path.of(value);
     }
 
-    private record CrawlOptions(Duration delay, Path csvPath, Path brokenLinksCsvPath) {}
+    private static int parseCrawlBound(String option, String value, Integer previous) {
+        if (previous != null) {
+            throw new IllegalArgumentException(option + " can only be specified once.");
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(option + " requires a positive integer.");
+        }
+    }
+
+    private record CrawlOptions(Duration delay, Integer maxDiscovered, Integer maxPending,
+                                Path csvPath, Path brokenLinksCsvPath) {}
 
     private static int parseLimit(String argument) {
         try {
@@ -110,7 +137,8 @@ public class CrawlSightApplication {
     }
 
     private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings,
-                                   List<BrokenLinks.Finding> brokenLinks) {
+                                   List<BrokenLinks.Finding> brokenLinks,
+                                   List<HreflangReciprocity.InvalidDeclaration> invalidHreflang) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
             if (entry.page() == null) {
@@ -118,6 +146,7 @@ public class CrawlSightApplication {
                 System.out.println("ERROR " + entry.url() + " (" + entry.fetchError() + ")");
             } else {
                 System.out.println(entry.page().statusCode() + " " + entry.url());
+                printSeoEvidence(entry.page());
             }
         }
         System.out.println("URLs attempted: " + result.entries().size());
@@ -127,6 +156,13 @@ public class CrawlSightApplication {
         }
         System.out.println("URLs skipped by robots policy: " + result.robotsSkipped().size());
         result.robotsSkipped().forEach(url -> System.out.println("  " + url));
+        System.out.println("Unique URLs discovered: " + result.discoveredUrls());
+        if (result.discoveryTruncated()) {
+            System.out.println("Discovery truncated by the unique URL limit.");
+        }
+        if (result.queueTruncated()) {
+            System.out.println("Discovery truncated by the pending queue limit.");
+        }
         System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
         System.out.println("Broken internal links: " + brokenLinks.size());
         for (var finding : brokenLinks) {
@@ -137,6 +173,30 @@ public class CrawlSightApplication {
             System.out.printf("  %s [%s] %s -> %s%n",
                     finding.outcome().label(), finding.language(), finding.source(), finding.target());
         }
+        System.out.println("Invalid hreflang declarations: " + invalidHreflang.size());
+        for (var finding : invalidHreflang) {
+            printInvalidHreflang(finding.source() + " ", finding.declaration());
+        }
+    }
+
+    private static void printSeoEvidence(PageInspection page) {
+        if (page.redirectLocation() != null) {
+            System.out.println("  Redirect Location: " + formatUrl(page.redirectLocation()));
+        }
+        page.metaRobots().forEach(value -> System.out.println("  Meta robots: " + value));
+        page.xRobotsTags().forEach(value -> System.out.println("  X-Robots-Tag: " + value));
+        page.canonicalDeclarations().forEach(value -> System.out.println("  Canonical declaration: " + formatUrl(value)));
+    }
+
+    private static String formatUrl(PageInspection.UrlDeclaration declaration) {
+        if (declaration.resolvedUrl() == null || declaration.rawValue().equals(declaration.resolvedUrl().toString())) {
+            return declaration.rawValue();
+        }
+        return declaration.rawValue() + " -> " + declaration.resolvedUrl();
+    }
+
+    private static void printInvalidHreflang(String source, PageInspection.InvalidHreflang declaration) {
+        System.out.printf("  %s[%s] %s (%s)%n", source, declaration.language(), declaration.href(), declaration.reason());
     }
 
     private static void printInspection(PageInspection page) {
@@ -144,6 +204,8 @@ public class CrawlSightApplication {
         System.out.println("Title: " + page.title());
         System.out.println("Meta description: " + page.metaDescription());
         System.out.println("Canonical URL: " + page.canonicalUrl());
+        printSeoEvidence(page);
+        page.invalidHreflang().forEach(declaration -> printInvalidHreflang("", declaration));
         System.out.println("Headings:");
         page.headings().forEach(heading -> System.out.println("  " + heading.tag() + " " + heading.text()));
         System.out.println("Internal links:");

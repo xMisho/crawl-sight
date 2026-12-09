@@ -1,13 +1,15 @@
-package com.crawlsight;
+package com.crawlsight.export;
+
+import com.crawlsight.analysis.HreflangReciprocity;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-final class HreflangCsv {
+public final class HreflangCsv {
     private HreflangCsv() {}
 
-    static void write(Path destination, List<HreflangReciprocity.Finding> findings) throws IOException {
+    public static void write(Path destination, List<HreflangReciprocity.Finding> findings) throws IOException {
         try (var writer = CsvFiles.create(destination)) {
             writer.write("outcome,language,source_url,target_url\r\n");
             for (var finding : findings) {

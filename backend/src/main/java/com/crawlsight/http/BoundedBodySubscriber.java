@@ -1,4 +1,4 @@
-package com.crawlsight;
+package com.crawlsight.http;
 
 import java.io.IOException;
 import java.net.http.HttpResponse;
