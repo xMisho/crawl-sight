@@ -51,3 +51,18 @@ links so the crawler can discover them within its existing crawl scope.
 
 Try the [local three-language demo](docs/hreflang-demo.md) to reproduce a missing
 return link and verify the fix.
+
+### CSV export
+
+Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
+columns `outcome`, `language`, `source_url`, and `target_url`.
+
+```sh
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+```
+
+The terminal still shows the crawl summary. With zero findings the CSV contains
+only the header. Use a new filename for each run. If robots.txt could not be
+retrieved and blocked the crawl, the command exits with an error without creating
+the report. Language values that look like spreadsheet formulas receive a leading
+apostrophe in the CSV.

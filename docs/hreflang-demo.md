@@ -47,3 +47,10 @@ line inside its `<head>` and save the file.
 
 Rerun the Java command in Terminal 2. The report should now show
 `Hreflang reciprocity findings: 0`. Press **Ctrl+C** in Terminal 1 when you’re done.
+
+## Export the before-and-after reports
+
+Add `--csv before.csv` to the crawl command in step 2, then use
+`--csv after.csv` when you rerun it in step 3. The first file should contain one
+finding beneath the header. The second should contain only the header. Use new
+filenames if you’ve already created those reports.

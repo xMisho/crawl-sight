@@ -6,16 +6,17 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 @SpringBootApplication
 public class CrawlSightApplication {
     public static void main(String[] args) {
-        boolean crawl = (args.length == 3 || (args.length == 5 && args[3].equals("--delay-ms")))
-                && args[0].equals("crawl");
-        if (args.length != 1 && !crawl) {
+        boolean crawl = args.length > 0 && args[0].equals("crawl");
+        if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>]");
             System.exit(2);
         }
 
@@ -26,9 +27,19 @@ public class CrawlSightApplication {
             if (crawl) {
                 int maxPages = parseLimit(args[2]);
                 URI startUrl = URI.create(args[1]);
+                CrawlOptions options = parseCrawlOptions(args);
                 SiteCrawler crawler = context.getBean(SiteCrawler.class);
-                printCrawl(args.length == 3 ? crawler.crawl(startUrl, maxPages)
-                        : crawler.crawl(startUrl, maxPages, parseDelay(args[4])));
+                var result = options.delay() == null ? crawler.crawl(startUrl, maxPages)
+                        : crawler.crawl(startUrl, maxPages, options.delay());
+                var findings = new HreflangReciprocity().analyze(result);
+                printCrawl(result, findings);
+                if (options.csvPath() != null) {
+                    if (result.robotsError() != null) {
+                        throw new IOException("CSV was not written because the crawl was blocked.");
+                    }
+                    HreflangCsv.write(options.csvPath(), findings);
+                    System.out.println("CSV written to " + options.csvPath());
+                }
             } else {
                 printInspection(context.getBean(PageInspector.class).inspect(URI.create(args[0])));
             }
@@ -41,6 +52,33 @@ public class CrawlSightApplication {
             System.exit(1);
         }
     }
+
+    private static CrawlOptions parseCrawlOptions(String[] args) {
+        Duration delay = null;
+        Path csvPath = null;
+        for (int i = 3; i < args.length; i += 2) {
+            String option = args[i];
+            String value = args[i + 1];
+            switch (option) {
+                case "--delay-ms" -> {
+                    if (delay != null) {
+                        throw new IllegalArgumentException("--delay-ms can only be specified once.");
+                    }
+                    delay = parseDelay(value);
+                }
+                case "--csv" -> {
+                    if (csvPath != null || value.isBlank() || value.startsWith("--")) {
+                        throw new IllegalArgumentException("--csv requires one output path.");
+                    }
+                    csvPath = Path.of(value);
+                }
+                default -> throw new IllegalArgumentException("Unknown crawl option: " + option);
+            }
+        }
+        return new CrawlOptions(delay, csvPath);
+    }
+
+    private record CrawlOptions(Duration delay, Path csvPath) {}
 
     private static int parseLimit(String argument) {
         try {
@@ -58,7 +96,7 @@ public class CrawlSightApplication {
         }
     }
 
-    private static void printCrawl(SiteCrawler.CrawlResult result) {
+    private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
             if (entry.page() == null) {
@@ -76,7 +114,6 @@ public class CrawlSightApplication {
         System.out.println("URLs skipped by robots policy: " + result.robotsSkipped().size());
         result.robotsSkipped().forEach(url -> System.out.println("  " + url));
         System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
-        var findings = new HreflangReciprocity().analyze(result);
         System.out.println("Hreflang reciprocity findings: " + findings.size());
         for (var finding : findings) {
             System.out.printf("  %s [%s] %s -> %s%n",
