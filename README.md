@@ -44,10 +44,12 @@ reported separately and do not count toward the page limit.
 
 Crawl mode waits after each response or failed attempt before making another
 request, including after the robots.txt fetch. The default is 1,000 milliseconds.
-Override it with `--delay-ms` and a positive integer. Overlapping crawls using
-the same application process share an origin’s request schedule and honor the
-longest active delay. Separate CLI processes have their own schedules.
-Single-page inspection makes a direct request.
+Override the crawl delay with `--delay-ms` and a positive integer. Site crawls,
+robots.txt requests, and single-page inspections share an origin’s request
+schedule within the application. Single-page inspections use the default delay.
+Overlapping sessions honor the longest active delay, and an origin’s cooldown
+survives the last session closing. Expired idle origins are removed when a new
+session opens. Separate CLI processes have their own schedules.
 
 ### SEO evidence
 

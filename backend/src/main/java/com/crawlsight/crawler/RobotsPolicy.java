@@ -13,10 +13,10 @@ import java.util.Locale;
 record RobotsPolicy(SimpleRobotRules rules, String error) {
     private static final int ROBOTS_BODY_LIMIT_BYTES = 512 * 1024;
 
-    static RobotsPolicy load(HttpFetcher fetcher, URI seed, RequestPacer.Session requests) throws InterruptedException {
+    static RobotsPolicy load(URI seed, HttpFetcher.RequestSession requests) throws InterruptedException {
         URI robotsUrl = seed.resolve("/robots.txt");
         try {
-            var response = requests.request(() -> fetcher.fetch(robotsUrl, ROBOTS_BODY_LIMIT_BYTES));
+            var response = requests.fetch(robotsUrl, ROBOTS_BODY_LIMIT_BYTES);
             int status = response.statusCode();
             if (status == 404 || status == 410) {
                 return new RobotsPolicy(new SimpleRobotRules(SimpleRobotRules.RobotRulesMode.ALLOW_ALL), null);

@@ -1,6 +1,4 @@
-package com.crawlsight.crawler;
-
-import org.springframework.stereotype.Component;
+package com.crawlsight.http;
 
 import java.io.IOException;
 import java.net.URI;
@@ -11,17 +9,18 @@ import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
 
-@Component
-public class RequestPacer {
+final class RequestPacer {
     private final Map<URI, OriginState> origins = new HashMap<>();
 
-    synchronized Session open(URI startUrl, Duration delay) {
+    synchronized Session open(URI origin, Duration delay) {
         long delayNanos = delay.toNanos();
-        URI origin = startUrl.resolve("/");
+        long now = System.nanoTime();
+        origins.values().removeIf(state -> state.delays.isEmpty()
+                && (state.previousDelay == 0 || now - state.completedAt >= state.previousDelay));
         OriginState state = origins.computeIfAbsent(origin, ignored -> new OriginState());
         state.delays.merge(delayNanos, 1, Integer::sum);
         state.activeDelay = state.delays.lastKey();
-        return new Session(origin, state, delayNanos);
+        return new Session(state, delayNanos);
     }
 
     private static final class OriginState {
@@ -33,12 +32,10 @@ public class RequestPacer {
     }
 
     final class Session implements AutoCloseable {
-        private final URI origin;
         private final OriginState state;
         private final long delay;
 
-        private Session(URI origin, OriginState state, long delay) {
-            this.origin = origin;
+        private Session(OriginState state, long delay) {
             this.state = state;
             this.delay = delay;
         }
@@ -73,11 +70,7 @@ public class RequestPacer {
         public void close() {
             synchronized (RequestPacer.this) {
                 state.delays.computeIfPresent(delay, (ignored, count) -> count == 1 ? null : count - 1);
-                if (state.delays.isEmpty()) {
-                    origins.remove(origin);
-                } else {
-                    state.activeDelay = state.delays.lastKey();
-                }
+                state.activeDelay = state.delays.isEmpty() ? 0 : state.delays.lastKey();
             }
         }
     }

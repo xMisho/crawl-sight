@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpResponse;
 
 @Component
 public class PageInspector {
@@ -21,7 +22,15 @@ public class PageInspector {
     }
 
     public PageInspection inspect(URI url) throws IOException, InterruptedException {
-        var response = fetcher.fetch(url, PAGE_BODY_LIMIT_BYTES);
+        return inspectResponse(url, fetcher.fetch(url, PAGE_BODY_LIMIT_BYTES));
+    }
+
+    public PageInspection inspect(URI url, HttpFetcher.RequestSession requests)
+            throws IOException, InterruptedException {
+        return inspectResponse(url, requests.fetch(url, PAGE_BODY_LIMIT_BYTES));
+    }
+
+    private PageInspection inspectResponse(URI url, HttpResponse<byte[]> response) throws IOException {
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         int status = response.statusCode();
         var redirect = status >= 300 && status < 400

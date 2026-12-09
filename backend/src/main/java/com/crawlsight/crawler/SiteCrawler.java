@@ -20,18 +20,15 @@ import java.util.Set;
 public class SiteCrawler {
     public static final int DEFAULT_DISCOVERY_LIMIT = 10_000;
     public static final int DEFAULT_QUEUE_LIMIT = 2_000;
-    public static final Duration DEFAULT_DELAY = Duration.ofSeconds(1);
+    public static final Duration DEFAULT_DELAY = HttpFetcher.DEFAULT_DELAY;
 
     private final PageInspector inspector;
 
     private final HttpFetcher fetcher;
 
-    private final RequestPacer pacer;
-
-    public SiteCrawler(PageInspector inspector, HttpFetcher fetcher, RequestPacer pacer) {
+    public SiteCrawler(PageInspector inspector, HttpFetcher fetcher) {
         this.inspector = inspector;
         this.fetcher = fetcher;
-        this.pacer = pacer;
     }
 
     public CrawlResult crawl(URI startUrl, int maxPages) throws InterruptedException {
@@ -61,15 +58,15 @@ public class SiteCrawler {
         }
 
         URI seed = CrawlUrls.normalize(startUrl);
-        try (var requests = pacer.open(seed, delay)) {
+        try (var requests = fetcher.openSession(seed, delay)) {
             return crawl(seed, maxPages, maxDiscovered, maxPending, requests);
         }
     }
 
     private CrawlResult crawl(URI seed, int maxPages, int maxDiscovered, int maxPending,
-                              RequestPacer.Session requests)
+                              HttpFetcher.RequestSession requests)
             throws InterruptedException {
-        RobotsPolicy robots = RobotsPolicy.load(fetcher, seed, requests);
+        RobotsPolicy robots = RobotsPolicy.load(seed, requests);
         Queue<URI> pending = new ArrayDeque<>();
         Set<URI> discovered = new HashSet<>();
         List<CrawlEntry> entries = new ArrayList<>();
@@ -86,7 +83,7 @@ public class SiteCrawler {
                 continue;
             }
             try {
-                PageInspection page = requests.request(() -> inspector.inspect(url));
+                PageInspection page = inspector.inspect(url, requests);
                 entries.add(new CrawlEntry(url, page, null));
                 if (page.statusCode() >= 200 && page.statusCode() < 300) {
                     for (String link : page.internalLinks()) {
