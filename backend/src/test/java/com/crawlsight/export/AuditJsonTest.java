@@ -14,6 +14,7 @@ import java.net.URI;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,6 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuditJsonTest {
     private static final URI ROOT = URI.create("https://example.test/");
+
+    private static final AuditJson.CrawlMetadata METADATA = new AuditJson.CrawlMetadata(
+            Instant.parse("2026-12-09T10:00:00Z"), Instant.parse("2026-12-09T10:00:01Z"),
+            new AuditJson.Configuration(10, 50, 20, 100));
 
     @TempDir
     Path directory;
@@ -41,11 +46,17 @@ class AuditJsonTest {
 
         Path output = directory.resolve("audit.json");
         AuditJson.write(output, ROOT, crawl, List.of(new MissingPageTitle.Finding(ROOT),
-                new BrokenLinks.Finding(ROOT, missing, 404), new HreflangReciprocity.InvalidDeclaration(ROOT, invalid)));
+                new BrokenLinks.Finding(ROOT, missing, 404), new HreflangReciprocity.InvalidDeclaration(ROOT, invalid)), METADATA);
         var report = JsonMapper.builder().build().readTree(Files.readString(output));
 
         assertEquals(1, report.path("schemaVersion").asInt());
         assertEquals(ROOT.toString(), report.path("startUrl").asString());
+        assertEquals("2026-12-09T10:00:00Z", report.path("startedAt").asString());
+        assertEquals("2026-12-09T10:00:01Z", report.path("finishedAt").asString());
+        assertEquals(10, report.at("/configuration/maxPages").asInt());
+        assertEquals(50, report.at("/configuration/maxDiscoveredUrls").asInt());
+        assertEquals(20, report.at("/configuration/maxPendingUrls").asInt());
+        assertEquals(100, report.at("/configuration/delayMillis").asInt());
         assertEquals("MISSING_PAGE_TITLE", report.at("/findings/0/key/rule").asString());
         assertEquals(missing.toString(), report.at("/findings/1/key/target").asString());
         assertEquals(404, report.at("/findings/1/evidence/statusCode").asInt());
@@ -67,7 +78,7 @@ class AuditJsonTest {
     void preservesExistingReport() throws Exception {
         Path output = Files.writeString(directory.resolve("audit.json"), "existing report");
         var crawl = new CrawlResult(List.of(), 0, List.of(ROOT), "HTTP 503");
-        assertThrows(FileAlreadyExistsException.class, () -> AuditJson.write(output, ROOT, crawl, List.of()));
+        assertThrows(FileAlreadyExistsException.class, () -> AuditJson.write(output, ROOT, crawl, List.of(), METADATA));
         assertEquals("existing report", Files.readString(output));
     }
 }

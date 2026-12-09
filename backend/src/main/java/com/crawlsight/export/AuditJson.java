@@ -5,6 +5,7 @@ import com.crawlsight.crawler.SiteCrawler.CrawlResult;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
 import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -12,21 +13,26 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 public final class AuditJson {
-    private static final ObjectWriter WRITER = JsonMapper.builder().build().writerWithDefaultPrettyPrinter();
+    private static final ObjectWriter WRITER = JsonMapper.builder()
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build().writerWithDefaultPrettyPrinter();
     private static final int SCHEMA_VERSION = 1;
 
     private AuditJson() {}
 
-    public static void write(Path destination, URI startUrl, CrawlResult crawl, List<SeoFinding> findings)
+    public static void write(Path destination, URI startUrl, CrawlResult crawl, List<SeoFinding> findings,
+                             CrawlMetadata metadata)
             throws IOException {
         var coverage = new Coverage(crawl.discoveredUrls(), crawl.discoveryTruncated(),
                 crawl.queueTruncated(), crawl.robotsError(), urls(crawl));
-        var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl), coverage,
+        var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl),
+                metadata.startedAt().toString(), metadata.finishedAt().toString(), metadata.configuration(), coverage,
                 findings.stream().map(AuditJson::finding).toList());
         try (var output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             WRITER.writeValue(output, report);
@@ -59,7 +65,12 @@ public final class AuditJson {
         return new Finding(finding.key(), finding.message(), finding.evidence());
     }
 
-    private record Report(int schemaVersion, URI startUrl, Coverage coverage, List<Finding> findings) {}
+    public record CrawlMetadata(Instant startedAt, Instant finishedAt, Configuration configuration) {}
+
+    public record Configuration(int maxPages, int maxDiscoveredUrls, int maxPendingUrls, long delayMillis) {}
+
+    private record Report(int schemaVersion, URI startUrl, String startedAt, String finishedAt,
+                          Configuration configuration, Coverage coverage, List<Finding> findings) {}
 
     private record Coverage(int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
                             String robotsError, List<UrlCoverage> urls) {}

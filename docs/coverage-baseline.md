@@ -12,7 +12,7 @@ Maven compiling for Java 21. GitHub Actions runs the build on Java 21.
 | `com.crawlsight.export` | 26/27 (96.3%) | 10/12 (83.3%) |
 | `com.crawlsight.analysis` | 71/73 (97.3%) | 46/56 (82.1%) |
 | `com.crawlsight` | 0/135 (0.0%) | 0/72 (0.0%) |
-| `com.crawlsight.http` | 88/95 (92.6%) | 95/99 (96.0%) | 26/36 (72.2%) | 32/36 (88.9%) |
+| `com.crawlsight.http` | 88/95 (92.6%) | 26/36 (72.2%) |
 | **Total** | **372/531 (70.1%)** | **166/290 (57.2%)** |
 
 Run `mvn -f backend/pom.xml clean verify` to generate a fresh report at

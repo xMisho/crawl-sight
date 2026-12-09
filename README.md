@@ -133,7 +133,11 @@ and crawl coverage.
 java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
-Version 1 contains `startUrl`, `coverage`, and `findings`. Each finding carries a
+Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
+`startedAt` and `finishedAt` as UTC timestamps covering the crawl, including
+robots.txt retrieval. The `configuration` object records the effective
+`maxPages`, `maxDiscoveredUrls`, `maxPendingUrls`, and `delayMillis`, including
+defaults. Each finding carries a
 stable key (rule, source, target, and qualifier), a message, and any rule-specific
 evidence. Coverage lists admitted URLs as `FETCHED`, `FETCH_ERROR`,
 `SKIPPED_ROBOTS`, or `UNVISITED`. HTTP error responses have state `FETCHED` and
@@ -145,6 +149,22 @@ Use a new filename for each report. JSON can be exported alongside the CSVs.
 When a robots.txt retrieval error blocks the crawl, JSON captures the error and
 coverage, and the command exits with code 1. CSV exports require a crawl
 that proceeds past robots.txt retrieval.
+
+### Report schema compatibility
+
+The JSON `schemaVersion` identifies the format. Within a version, existing
+field names, types, meanings, and finding key structure are kept stable.
+Readers should accept unknown fields and new rule IDs. New optional fields,
+including timestamps and configuration added to version 1, can be absent in
+older reports. Changes that break existing readers require a new version.
+
+Findings are sorted by rule ID, source URL, target, and qualifier, with
+message and evidence used for ties. URL coverage reflects crawl order within
+each coverage state. Compare exports using the finding keys and observations,
+since timestamps vary between runs.
+
+The existing CSV options each define their own header and column order. A
+breaking CSV change will use a new export option with its own format.
 
 ## Backend layout
 
@@ -162,8 +182,9 @@ within one process.
 
 ## Automated builds
 
-GitHub Actions builds the backend and runs the Maven test suite on Java 21
-for pushes to `main` and pull requests targeting `main`.
+GitHub Actions runs Maven `verify` on Java 21 for pushes to `main` and pull
+requests targeting `main`. Locally, run `mvn -f backend/pom.xml clean verify`
+to run the unit tests and launch the packaged JAR against a localhost fixture.
 
 Maven’s `verify` phase generates the JaCoCo report at
 `backend/target/site/jacoco/index.html`. Each successful CI run publishes a

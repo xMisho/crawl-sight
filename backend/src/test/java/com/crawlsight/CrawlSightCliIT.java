@@ -1,0 +1,170 @@
+package com.crawlsight;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CrawlSightCliIT {
+    @TempDir
+    Path directory;
+
+    @Test
+    void packagedCrawlWritesJsonAndAllCsvReports() throws Exception {
+        try (Fixture site = new Fixture(200)) {
+            Path json = directory.resolve("report.json");
+            Path hreflang = directory.resolve("hreflang.csv");
+            Path broken = directory.resolve("broken links.csv");
+            Path invalid = directory.resolve("invalid-hreflang.csv");
+            var result = run("crawl", site.url("/"), "4", "--delay-ms", "1", "--max-discovered", "20",
+                    "--max-pending", "10", "--json", json.toString(), "--csv", hreflang.toString(),
+                    "--broken-links-csv", broken.toString(), "--invalid-hreflang-csv", invalid.toString());
+
+            assertEquals(0, result.exitCode(), result.output());
+            assertTrue(result.output().contains("Missing page title: " + site.url("/untitled")), result.output());
+
+            JsonNode report = readJson(json);
+            assertEquals(1, report.path("schemaVersion").asInt());
+            assertEquals(site.url("/"), report.path("startUrl").asString());
+            var startedAt = Instant.parse(report.path("startedAt").asString());
+            var finishedAt = Instant.parse(report.path("finishedAt").asString());
+            assertFalse(finishedAt.isBefore(startedAt));
+            assertEquals(4, report.at("/configuration/maxPages").asInt());
+            assertEquals(20, report.at("/configuration/maxDiscoveredUrls").asInt());
+            assertEquals(10, report.at("/configuration/maxPendingUrls").asInt());
+            assertEquals(1, report.at("/configuration/delayMillis").asInt());
+            assertEquals("UNVISITED", report.at("/coverage/urls/4/state").asString());
+            assertEquals(site.url("/later"), report.at("/coverage/urls/4/url").asString());
+
+            var rules = new ArrayList<String>();
+            report.path("findings").forEach(finding -> rules.add(finding.at("/key/rule").asString()));
+            assertEquals(List.of("BROKEN_INTERNAL_LINK", "BROKEN_INTERNAL_LINK", "HREFLANG_RECIPROCITY",
+                    "INVALID_HREFLANG", "MISSING_PAGE_TITLE"), rules);
+            assertEquals(List.of("outcome,language,source_url,target_url",
+                    quotedRow("missing return link", "tr", site.url("/"), site.url("/tr"))), Files.readAllLines(hreflang));
+            assertEquals(List.of("source_url,target_url,status_code",
+                    quotedRow(site.url("/"), site.url("/gone"), "404"),
+                    quotedRow(site.url("/untitled"), site.url("/gone"), "404")), Files.readAllLines(broken));
+            assertEquals(List.of("source_url,language,raw_target,reason",
+                    quotedRow(site.url("/"), "en-UK", "/", "Unknown or reserved ISO 3166-1 alpha-2 region code")),
+                    Files.readAllLines(invalid));
+        }
+    }
+
+    @Test
+    void robotsFailureReturnsOneAndStillWritesDiagnosticJson() throws Exception {
+        try (Fixture site = new Fixture(503)) {
+            Path json = directory.resolve("blocked.json");
+            Path csv = directory.resolve("blocked.csv");
+            var result = run("crawl", site.url("/"), "4", "--json", json.toString(), "--csv", csv.toString());
+
+            assertEquals(1, result.exitCode(), result.output());
+            assertTrue(result.output().contains("Crawl blocked."), result.output());
+            assertFalse(Files.exists(csv));
+            JsonNode report = readJson(json);
+            assertEquals("HTTP 503", report.at("/coverage/robotsError").asString());
+            assertEquals(10_000, report.at("/configuration/maxDiscoveredUrls").asInt());
+            assertEquals(2_000, report.at("/configuration/maxPendingUrls").asInt());
+            assertEquals(1_000, report.at("/configuration/delayMillis").asInt());
+        }
+    }
+
+    @Test
+    void packagedSinglePageInspectionAndUsageErrorsHaveExpectedExitCodes() throws Exception {
+        try (Fixture site = new Fixture(200)) {
+            var inspection = run(site.url("/"));
+            assertEquals(0, inspection.exitCode(), inspection.output());
+            assertTrue(inspection.output().contains("Title: Home"), inspection.output());
+        }
+
+        var usage = run("crawl");
+        assertEquals(2, usage.exitCode(), usage.output());
+        assertTrue(usage.output().contains("Usage:"), usage.output());
+    }
+
+    private ProcessResult run(String... args) throws Exception {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        Path jar = Path.of(System.getProperty("crawlsight.jar"));
+        var command = new ArrayList<>(List.of(java.toString(), "-jar", jar.toString()));
+        command.addAll(List.of(args));
+        Path log = Files.createTempFile(directory, "cli-", ".log");
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), () -> "Packaged CLI timed out: " + command);
+            return new ProcessResult(process.exitValue(), Files.readString(log));
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    private static JsonNode readJson(Path path) throws IOException {
+        return JsonMapper.builder().build().readTree(Files.readString(path));
+    }
+
+    private static String quotedRow(String... fields) {
+        return "\"" + String.join("\",\"", fields) + "\"";
+    }
+
+    private record ProcessResult(int exitCode, String output) {}
+
+    private static final class Fixture implements AutoCloseable {
+        private final HttpServer server;
+
+        Fixture(int robotsStatus) throws IOException {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            respond("/robots.txt", robotsStatus, "text/plain", "User-agent: *\nDisallow:\n");
+            respond("/", 200, "text/html", """
+                    <html><head>
+                      <title>Home</title>
+                      <link rel="alternate" hreflang="tr" href="/tr">
+                      <link rel="alternate" hreflang="en-UK" href="/">
+                    </head><body>
+                      <a href="/tr">Turkish</a><a href="/gone">Gone</a>
+                      <a href="/untitled">Untitled</a><a href="/later">Later</a>
+                    </body></html>
+                    """);
+            respond("/tr", 200, "text/html", "<title>Türkçe</title>");
+            respond("/gone", 404, "text/html", "Not found");
+            respond("/untitled", 200, "text/html", "<a href='/gone'>Also gone</a>");
+            respond("/later", 200, "text/html", "<title>Later</title>");
+            server.start();
+        }
+
+        private void respond(String path, int status, String contentType, String body) {
+            server.createContext(path, exchange -> {
+                try (exchange) {
+                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", contentType + "; charset=UTF-8");
+                    exchange.sendResponseHeaders(status, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                }
+            });
+        }
+
+        String url(String path) {
+            return "http://127.0.0.1:" + server.getAddress().getPort() + path;
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+}

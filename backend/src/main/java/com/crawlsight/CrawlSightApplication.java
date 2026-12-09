@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,17 +44,23 @@ public class CrawlSightApplication {
                 URI startUrl = URI.create(args[1]);
                 CrawlOptions options = parseCrawlOptions(args);
                 SiteCrawler crawler = context.getBean(SiteCrawler.class);
-                var result = crawler.crawl(startUrl, maxPages,
-                        options.delay() == null ? SiteCrawler.DEFAULT_DELAY : options.delay(),
-                        options.maxDiscovered() == null ? SiteCrawler.DEFAULT_DISCOVERY_LIMIT : options.maxDiscovered(),
-                        options.maxPending() == null ? SiteCrawler.DEFAULT_QUEUE_LIMIT : options.maxPending());
+                Duration delay = options.delay() == null ? SiteCrawler.DEFAULT_DELAY : options.delay();
+                int maxDiscovered = options.maxDiscovered() == null
+                        ? SiteCrawler.DEFAULT_DISCOVERY_LIMIT : options.maxDiscovered();
+                int maxPending = options.maxPending() == null
+                        ? SiteCrawler.DEFAULT_QUEUE_LIMIT : options.maxPending();
+                Instant startedAt = Instant.now();
+                var result = crawler.crawl(startUrl, maxPages, delay, maxDiscovered, maxPending);
+                Instant finishedAt = Instant.now();
                 var audit = context.getBean(SeoAuditEngine.class).audit(result);
                 var hreflangFindings = findingsOfType(audit, HreflangReciprocity.Finding.class);
                 var brokenLinks = findingsOfType(audit, BrokenLinks.Finding.class);
                 var invalidHreflang = findingsOfType(audit, HreflangReciprocity.InvalidDeclaration.class);
                 printCrawl(result, hreflangFindings, brokenLinks, invalidHreflang, audit);
                 if (options.jsonPath() != null) {
-                    AuditJson.write(options.jsonPath(), startUrl, result, audit);
+                    var configuration = new AuditJson.Configuration(maxPages, maxDiscovered, maxPending, delay.toMillis());
+                    var metadata = new AuditJson.CrawlMetadata(startedAt, finishedAt, configuration);
+                    AuditJson.write(options.jsonPath(), startUrl, result, audit, metadata);
                     System.out.println("JSON written to " + options.jsonPath());
                 }
                 if (result.robotsError() != null) {
