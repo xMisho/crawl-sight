@@ -2,11 +2,13 @@ package com.crawlsight;
 
 import com.crawlsight.analysis.BrokenLinks;
 import com.crawlsight.analysis.HreflangReciprocity;
+import com.crawlsight.analysis.SeoAuditEngine;
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.BrokenLinksCsv;
 import com.crawlsight.export.HreflangCsv;
 import com.crawlsight.inspection.PageInspector;
 import com.crawlsight.model.PageInspection;
+import com.crawlsight.model.SeoFinding;
 
 import org.springframework.boot.Banner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -41,15 +43,15 @@ public class CrawlSightApplication {
                         options.delay() == null ? SiteCrawler.DEFAULT_DELAY : options.delay(),
                         options.maxDiscovered() == null ? SiteCrawler.DEFAULT_DISCOVERY_LIMIT : options.maxDiscovered(),
                         options.maxPending() == null ? SiteCrawler.DEFAULT_QUEUE_LIMIT : options.maxPending());
-                var hreflang = new HreflangReciprocity();
-                var findings = hreflang.analyze(result);
-                var brokenLinks = BrokenLinks.analyze(result);
-                printCrawl(result, findings, brokenLinks, hreflang.invalidDeclarations(result));
+                var audit = context.getBean(SeoAuditEngine.class).audit(result);
+                var hreflangFindings = findingsOfType(audit, HreflangReciprocity.Finding.class);
+                var brokenLinks = findingsOfType(audit, BrokenLinks.Finding.class);
+                printCrawl(result, hreflangFindings, brokenLinks, audit);
                 if (result.robotsError() != null) {
                     throw new IOException("Could not load the robots policy.");
                 }
                 if (options.csvPath() != null) {
-                    HreflangCsv.write(options.csvPath(), findings);
+                    HreflangCsv.write(options.csvPath(), hreflangFindings);
                     System.out.println("CSV written to " + options.csvPath());
                 }
                 if (options.brokenLinksCsvPath() != null) {
@@ -138,7 +140,7 @@ public class CrawlSightApplication {
 
     private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings,
                                    List<BrokenLinks.Finding> brokenLinks,
-                                   List<HreflangReciprocity.InvalidDeclaration> invalidHreflang) {
+                                   List<SeoFinding> audit) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
             if (entry.page() == null) {
@@ -173,10 +175,26 @@ public class CrawlSightApplication {
             System.out.printf("  %s [%s] %s -> %s%n",
                     finding.outcome().label(), finding.language(), finding.source(), finding.target());
         }
+        var invalidHreflang = findingsOfType(audit, HreflangReciprocity.InvalidDeclaration.class);
         System.out.println("Invalid hreflang declarations: " + invalidHreflang.size());
         for (var finding : invalidHreflang) {
             printInvalidHreflang(finding.source() + " ", finding.declaration());
         }
+        var additionalFindings = audit.stream()
+                .filter(finding -> !(finding instanceof BrokenLinks.Finding
+                        || finding instanceof HreflangReciprocity.Finding
+                        || finding instanceof HreflangReciprocity.InvalidDeclaration))
+                .toList();
+        if (!additionalFindings.isEmpty()) {
+            System.out.println("Additional SEO findings: " + additionalFindings.size());
+            for (var finding : additionalFindings) {
+                System.out.printf("  %s: %s%n", finding.message(), finding.source());
+            }
+        }
+    }
+
+    private static <T extends SeoFinding> List<T> findingsOfType(List<SeoFinding> findings, Class<T> type) {
+        return findings.stream().filter(type::isInstance).map(type::cast).toList();
     }
 
     private static void printSeoEvidence(PageInspection page) {

@@ -1,6 +1,7 @@
 package com.crawlsight.crawler;
 
 import com.crawlsight.analysis.BrokenLinks;
+import com.crawlsight.analysis.SeoAuditEngine;
 import com.crawlsight.http.HttpFetcher;
 import com.crawlsight.inspection.HtmlPageParser;
 import com.crawlsight.inspection.PageInspector;
@@ -42,7 +43,7 @@ class SiteCrawlerTest {
             assertEquals(List.of(
                     new BrokenLinks.Finding(site.root.resolve("/a"), site.root.resolve("/missing"), 404),
                     new BrokenLinks.Finding(site.root.resolve("/b"), site.root.resolve("/missing"), 404)
-            ), BrokenLinks.analyze(result));
+            ), new SeoAuditEngine(List.of(new BrokenLinks())).audit(result));
         }
     }
 
@@ -54,7 +55,7 @@ class SiteCrawlerTest {
             assertEquals(List.of("/robots.txt", "/", "/a"), List.copyOf(site.requests));
             assertEquals(2, result.entries().size());
             assertEquals(2, result.remainingUrls());
-            assertTrue(BrokenLinks.analyze(result).isEmpty());
+            assertTrue(new SeoAuditEngine(List.of(new BrokenLinks())).audit(result).isEmpty());
         }
     }
 

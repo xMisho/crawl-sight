@@ -7,14 +7,10 @@ public interface SeoFinding {
 
     Key key();
 
-    enum Rule {
-        BROKEN_INTERNAL_LINK,
-        HREFLANG_RECIPROCITY,
-        INVALID_HREFLANG
-    }
+    String message();
 
     /**
      * Identifies a finding across crawls independently of its current outcome or HTTP status.
      */
-    record Key(Rule rule, URI source, String target, String qualifier) {}
+    record Key(String rule, URI source, String target, String qualifier) {}
 }

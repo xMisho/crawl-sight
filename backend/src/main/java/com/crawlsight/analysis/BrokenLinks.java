@@ -1,8 +1,8 @@
 package com.crawlsight.analysis;
 
 import com.crawlsight.crawler.CrawlUrls;
-import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.model.SeoFinding;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -12,24 +12,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public final class BrokenLinks {
-    public static List<Finding> analyze(SiteCrawler.CrawlResult crawl) {
+@Component
+public final class BrokenLinks implements SeoRule {
+    @Override
+    public List<Finding> evaluate(List<AuditPage> pages) {
         Map<URI, Integer> brokenTargets = new HashMap<>();
-        for (var entry : crawl.entries()) {
-            if (entry.page() != null && (entry.page().statusCode() == 404 || entry.page().statusCode() == 410)) {
-                brokenTargets.put(entry.url(), entry.page().statusCode());
+        for (AuditPage entry : pages) {
+            if (entry.inspection().statusCode() == 404 || entry.inspection().statusCode() == 410) {
+                brokenTargets.put(entry.url(), entry.inspection().statusCode());
             }
         }
 
         List<Finding> findings = new ArrayList<>();
-        for (var entry : crawl.entries()) {
-            var page = entry.page();
-            if (page == null || !page.html() || page.statusCode() < 200 || page.statusCode() >= 300) {
+        for (AuditPage entry : pages) {
+            if (!entry.successfulHtml()) {
                 continue;
             }
 
             Set<URI> targets = new LinkedHashSet<>();
-            for (String link : page.internalLinks()) {
+            for (String link : entry.inspection().internalLinks()) {
                 URI target = CrawlUrls.normalize(URI.create(link));
                 if (brokenTargets.containsKey(target)) {
                     targets.add(target);
@@ -45,7 +46,12 @@ public final class BrokenLinks {
     public record Finding(URI source, URI target, int statusCode) implements SeoFinding {
         @Override
         public Key key() {
-            return new Key(Rule.BROKEN_INTERNAL_LINK, source, target.toASCIIString(), "");
+            return new Key("BROKEN_INTERNAL_LINK", source, target.toASCIIString(), "");
+        }
+
+        @Override
+        public String message() {
+            return "Broken internal link";
         }
     }
 }

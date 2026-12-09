@@ -84,6 +84,12 @@ syntax. The hreflang CSV retains its reciprocity-only schema.
 Try the [local three-language demo](docs/hreflang-demo.md) to reproduce a missing
 return link and verify the fix.
 
+### Missing page titles
+
+Crawl mode reports successfully fetched HTML pages whose title is absent,
+empty, or whitespace-only. This check is limited to title presence. Findings
+appear in the terminal under **Additional SEO findings**.
+
 ### CSV export
 
 Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
@@ -110,7 +116,10 @@ the header.
 The Java packages separate crawling, HTTP, HTML inspection, shared models,
 analysis rules, and CSV export. Broken-link and hreflang findings implement
 `SeoFinding`, whose key identifies the issue independently of the current
-HTTP status or reciprocity outcome.
+HTTP status or reciprocity outcome. To add a rule, implement `SeoRule` and
+register it as a Spring component. The engine gives rules read-only page
+observations after the crawl and displays new findings in the terminal.
+Rules with exports can supply a dedicated CSV format.
 
 CrawlSight is a local CLI. Public use with untrusted URLs requires destination
 controls and network egress restrictions. Pacing coordination currently works
@@ -120,3 +129,8 @@ within one process.
 
 GitHub Actions builds the backend and runs the Maven test suite on Java 21
 for pushes to `main` and pull requests targeting `main`.
+
+Maven’s `verify` phase generates the JaCoCo report at
+`backend/target/site/jacoco/index.html`. Each successful CI run publishes a
+`backend-coverage` artifact. See the [pre-engine coverage baseline](docs/coverage-baseline.md)
+for line and branch coverage by package.

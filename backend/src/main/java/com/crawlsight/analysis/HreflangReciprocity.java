@@ -1,9 +1,9 @@
 package com.crawlsight.analysis;
 
 import com.crawlsight.crawler.CrawlUrls;
-import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -15,13 +15,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-public class HreflangReciprocity {
-    public List<Finding> analyze(SiteCrawler.CrawlResult crawl) {
+@Component
+public class HreflangReciprocity implements SeoRule {
+    @Override
+    public List<SeoFinding> evaluate(List<AuditPage> pages) {
+        List<SeoFinding> findings = new ArrayList<>(analyze(pages));
+        findings.addAll(invalidDeclarations(pages));
+        return List.copyOf(findings);
+    }
+
+    private List<Finding> analyze(List<AuditPage> pages) {
         Map<URI, List<PageInspection.Hreflang>> declarations = new LinkedHashMap<>();
         Map<URI, Set<URI>> targetsByPage = new HashMap<>();
-        for (var entry : crawl.entries()) {
-            PageInspection page = entry.page();
-            if (page == null || !page.html() || page.statusCode() < 200 || page.statusCode() >= 300) {
+        for (AuditPage entry : pages) {
+            PageInspection page = entry.inspection();
+            if (!entry.successfulHtml()) {
                 continue;
             }
             URI source = CrawlUrls.normalize(entry.url());
@@ -49,11 +57,11 @@ public class HreflangReciprocity {
         return List.copyOf(findings);
     }
 
-    public List<InvalidDeclaration> invalidDeclarations(SiteCrawler.CrawlResult crawl) {
+    private List<InvalidDeclaration> invalidDeclarations(List<AuditPage> pages) {
         List<InvalidDeclaration> findings = new ArrayList<>();
-        for (var entry : crawl.entries()) {
-            var page = entry.page();
-            if (page != null && page.html() && page.statusCode() >= 200 && page.statusCode() < 300) {
+        for (AuditPage entry : pages) {
+            var page = entry.inspection();
+            if (entry.successfulHtml()) {
                 for (var declaration : page.invalidHreflang()) {
                     findings.add(new InvalidDeclaration(entry.url(), declaration));
                 }
@@ -65,15 +73,25 @@ public class HreflangReciprocity {
     public record InvalidDeclaration(URI source, PageInspection.InvalidHreflang declaration) implements SeoFinding {
         @Override
         public Key key() {
-            return new Key(Rule.INVALID_HREFLANG, source, declaration.href(), declaration.language());
+            return new Key("INVALID_HREFLANG", source, declaration.href(), declaration.language());
+        }
+
+        @Override
+        public String message() {
+            return declaration.reason();
         }
     }
 
     public record Finding(Outcome outcome, URI source, URI target, String language) implements SeoFinding {
         @Override
         public Key key() {
-            return new Key(Rule.HREFLANG_RECIPROCITY, source, target.toASCIIString(),
+            return new Key("HREFLANG_RECIPROCITY", source, target.toASCIIString(),
                     language.toLowerCase(Locale.ROOT));
+        }
+
+        @Override
+        public String message() {
+            return outcome.label();
         }
     }
 
