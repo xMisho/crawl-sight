@@ -18,8 +18,11 @@ public class SiteCrawler {
 
     private final PageInspector inspector;
 
-    public SiteCrawler(PageInspector inspector) {
+    private final HttpFetcher fetcher;
+
+    public SiteCrawler(PageInspector inspector, HttpFetcher fetcher) {
         this.inspector = inspector;
+        this.fetcher = fetcher;
     }
 
     public CrawlResult crawl(URI startUrl, int maxPages) throws InterruptedException {
@@ -33,12 +36,12 @@ public class SiteCrawler {
         if (maxPages < 1) {
             throw new IllegalArgumentException("The page limit must be a positive integer.");
         }
-        if (!PageInspector.isHttpUrl(startUrl) || startUrl.getUserInfo() != null) {
+        if (!CrawlUrls.isHttpUrlWithoutCredentials(startUrl)) {
             throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
         }
 
         URI seed = CrawlUrls.normalize(startUrl);
-        RobotsPolicy robots = RobotsPolicy.load(inspector, seed);
+        RobotsPolicy robots = RobotsPolicy.load(fetcher, seed);
         RequestPacer pacer = new RequestPacer(delay);
         pacer.requestCompleted();
 

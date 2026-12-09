@@ -78,6 +78,12 @@ retrieved and blocked the crawl, the command exits with an error without creatin
 the report. Language values that look like spreadsheet formulas receive a leading
 apostrophe in the CSV.
 
+Add `--broken-links-csv <path>` for a separate report with the columns
+`source_url`, `target_url`, and `status_code`. Use either export flag on its
+own, or both with different filenames. Each source page gets its own row for
+a confirmed broken target. With zero broken links, the report contains only
+the header.
+
 ## Automated builds
 
 GitHub Actions builds the backend and runs the Maven test suite on Java 21

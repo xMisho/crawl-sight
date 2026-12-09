@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PageInspectorTest {
+    private final HttpFetcher fetcher = new HttpFetcher();
+
     @Test
     void readsHtmlMetadataAndKeepsUniqueSameOriginLinks() throws Exception {
         String html = """
@@ -41,7 +43,7 @@ class PageInspectorTest {
             server.start();
             String origin = "http://127.0.0.1:" + server.getAddress().getPort();
 
-            PageInspection page = new PageInspector().inspect(URI.create(origin + "/nested/page"));
+            PageInspection page = new PageInspector(fetcher, new HtmlPageParser()).inspect(URI.create(origin + "/nested/page"));
 
             assertEquals(new PageInspection(200, "Café CrawlSight", "Sample page", List.of(
                     new PageInspection.Heading("h1", "Welcome"),
@@ -66,7 +68,7 @@ class PageInspectorTest {
             URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/redirect");
 
             assertEquals(new PageInspection(302, "", "", List.of(), "", List.of(), false, List.of()),
-                    new PageInspector().inspect(url));
+                    new PageInspector(fetcher, new HtmlPageParser()).inspect(url));
         } finally {
             server.stop(0);
         }
@@ -75,6 +77,6 @@ class PageInspectorTest {
     @Test
     void rejectsNonHttpUrls() {
         assertThrows(IllegalArgumentException.class,
-                () -> new PageInspector().inspect(URI.create("file:///tmp/page.html")));
+                () -> new PageInspector(fetcher, new HtmlPageParser()).inspect(URI.create("file:///tmp/page.html")));
     }
 }

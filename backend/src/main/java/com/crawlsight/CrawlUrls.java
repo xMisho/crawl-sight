@@ -6,6 +6,11 @@ import java.util.Locale;
 final class CrawlUrls {
     private CrawlUrls() {}
 
+    static boolean isHttpUrlWithoutCredentials(URI url) {
+        return url.getHost() != null && url.getPort() <= 65535 && url.getUserInfo() == null
+                && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()));
+    }
+
     static URI normalize(URI url) {
         String scheme = url.getScheme().toLowerCase(Locale.ROOT);
         String host = url.getHost().toLowerCase(Locale.ROOT);

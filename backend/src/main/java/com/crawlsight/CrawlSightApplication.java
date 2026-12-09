@@ -16,7 +16,7 @@ public class CrawlSightApplication {
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>]");
             System.exit(2);
         }
 
@@ -32,13 +32,18 @@ public class CrawlSightApplication {
                 var result = options.delay() == null ? crawler.crawl(startUrl, maxPages)
                         : crawler.crawl(startUrl, maxPages, options.delay());
                 var findings = new HreflangReciprocity().analyze(result);
-                printCrawl(result, findings);
+                var brokenLinks = BrokenLinks.analyze(result);
+                printCrawl(result, findings, brokenLinks);
                 if (result.robotsError() != null) {
                     throw new IOException("Could not load the robots policy.");
                 }
                 if (options.csvPath() != null) {
                     HreflangCsv.write(options.csvPath(), findings);
                     System.out.println("CSV written to " + options.csvPath());
+                }
+                if (options.brokenLinksCsvPath() != null) {
+                    BrokenLinksCsv.write(options.brokenLinksCsvPath(), brokenLinks);
+                    System.out.println("Broken links CSV written to " + options.brokenLinksCsvPath());
                 }
             } else {
                 printInspection(context.getBean(PageInspector.class).inspect(URI.create(args[0])));
@@ -56,6 +61,7 @@ public class CrawlSightApplication {
     private static CrawlOptions parseCrawlOptions(String[] args) {
         Duration delay = null;
         Path csvPath = null;
+        Path brokenLinksCsvPath = null;
         for (int i = 3; i < args.length; i += 2) {
             String option = args[i];
             String value = args[i + 1];
@@ -66,19 +72,26 @@ public class CrawlSightApplication {
                     }
                     delay = parseDelay(value);
                 }
-                case "--csv" -> {
-                    if (csvPath != null || value.isBlank() || value.startsWith("--")) {
-                        throw new IllegalArgumentException("--csv requires one output path.");
-                    }
-                    csvPath = Path.of(value);
-                }
+                case "--csv" -> csvPath = parseOutputPath(option, value, csvPath);
+                case "--broken-links-csv" -> brokenLinksCsvPath = parseOutputPath(option, value, brokenLinksCsvPath);
                 default -> throw new IllegalArgumentException("Unknown crawl option: " + option);
             }
         }
-        return new CrawlOptions(delay, csvPath);
+        if (csvPath != null && brokenLinksCsvPath != null
+                && csvPath.toAbsolutePath().normalize().equals(brokenLinksCsvPath.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException("The two CSV reports need different output paths.");
+        }
+        return new CrawlOptions(delay, csvPath, brokenLinksCsvPath);
     }
 
-    private record CrawlOptions(Duration delay, Path csvPath) {}
+    private static Path parseOutputPath(String option, String value, Path previous) {
+        if (previous != null || value.isBlank() || value.startsWith("--")) {
+            throw new IllegalArgumentException(option + " requires one output path.");
+        }
+        return Path.of(value);
+    }
+
+    private record CrawlOptions(Duration delay, Path csvPath, Path brokenLinksCsvPath) {}
 
     private static int parseLimit(String argument) {
         try {
@@ -96,7 +109,8 @@ public class CrawlSightApplication {
         }
     }
 
-    private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings) {
+    private static void printCrawl(SiteCrawler.CrawlResult result, List<HreflangReciprocity.Finding> findings,
+                                   List<BrokenLinks.Finding> brokenLinks) {
         int fetchErrors = 0;
         for (SiteCrawler.CrawlEntry entry : result.entries()) {
             if (entry.page() == null) {
@@ -114,7 +128,6 @@ public class CrawlSightApplication {
         System.out.println("URLs skipped by robots policy: " + result.robotsSkipped().size());
         result.robotsSkipped().forEach(url -> System.out.println("  " + url));
         System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
-        var brokenLinks = BrokenLinks.analyze(result);
         System.out.println("Broken internal links: " + brokenLinks.size());
         for (var finding : brokenLinks) {
             System.out.printf("  %d %s -> %s%n", finding.statusCode(), finding.source(), finding.target());
