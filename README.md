@@ -31,13 +31,24 @@ Redirect destinations are not followed.
 
 Each crawl fetches the starting origin’s `/robots.txt` once and applies the
 rules for `CrawlSight`. A 404 or 410 allows crawling. Other unexpected statuses,
-including redirects, and connection failures stop the crawl. Robots skips are
+including redirects, and connection failures stop the crawl with exit code 1. Robots skips are
 reported separately and do not count toward the page limit.
 
 Crawl mode waits after each response or failed attempt before making another
 request, including after the robots.txt fetch. The default is 1,000 milliseconds.
 Override it with `--delay-ms` and a positive integer. This delay is per crawl,
 which visits a single origin. Single-page inspection still makes one request.
+
+HTTP response bodies are limited to 2 MiB for pages and 512 KiB for
+`robots.txt`. An oversized page counts as a fetch error. An oversized robots
+response blocks the crawl.
+
+### Broken internal links
+
+The terminal report lists the source URL, target URL, and status for each
+internal link whose target returned HTTP 404 or 410. If two pages point to
+the same broken URL, the crawler fetches it once and reports both sources.
+The report uses confirmed HTTP responses from this crawl.
 
 ### Hreflang reciprocity
 
@@ -66,3 +77,8 @@ only the header. Use a new filename for each run. If robots.txt could not be
 retrieved and blocked the crawl, the command exits with an error without creating
 the report. Language values that look like spreadsheet formulas receive a leading
 apostrophe in the CSV.
+
+## Automated builds
+
+GitHub Actions builds the backend and runs the Maven test suite on Java 21
+for pushes to `main` and pull requests targeting `main`.

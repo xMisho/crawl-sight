@@ -27,6 +27,10 @@ class SiteCrawlerTest {
             assertEquals(List.of(200, 200, 200, 404),
                     result.entries().stream().map(entry -> entry.page().statusCode()).toList());
             assertEquals(0, result.remainingUrls());
+            assertEquals(List.of(
+                    new BrokenLinks.Finding(site.root.resolve("/a"), site.root.resolve("/missing"), 404),
+                    new BrokenLinks.Finding(site.root.resolve("/b"), site.root.resolve("/missing"), 404)
+            ), BrokenLinks.analyze(result));
         }
     }
 
@@ -38,6 +42,7 @@ class SiteCrawlerTest {
             assertEquals(List.of("/robots.txt", "/", "/a"), List.copyOf(site.requests));
             assertEquals(2, result.entries().size());
             assertEquals(2, result.remainingUrls());
+            assertTrue(BrokenLinks.analyze(result).isEmpty());
         }
     }
 
@@ -102,6 +107,35 @@ class SiteCrawlerTest {
             assertEquals(List.of(), result.entries());
             assertEquals(List.of(site.root), result.robotsSkipped());
             assertEquals("HTTP 503", result.robotsError());
+        }
+    }
+
+    @Test
+    void rejectsOversizedChunkedPageAndContinuesCrawl() throws Exception {
+        try (TestSite site = new TestSite()) {
+            site.server.removeContext("/a");
+            site.server.createContext("/a", exchange -> {
+                try (exchange) {
+                    exchange.getResponseHeaders().set("Content-Type", "text/html");
+                    exchange.sendResponseHeaders(200, 0);
+                    exchange.getResponseBody().write(new byte[PageInspector.PAGE_BODY_LIMIT_BYTES + 1]);
+                }
+            });
+            var result = new SiteCrawler(new PageInspector()).crawl(site.root, 3, TEST_DELAY);
+
+            assertTrue(result.entries().get(1).fetchError().contains("exceeds 2097152 bytes"));
+            assertEquals(200, result.entries().get(2).page().statusCode());
+        }
+    }
+
+    @Test
+    void rejectsOversizedRobotsPolicyBeforeFetchingPages() throws Exception {
+        try (TestSite site = new TestSite(200, "#".repeat(512 * 1024 + 1))) {
+            var result = new SiteCrawler(new PageInspector()).crawl(site.root, 3, TEST_DELAY);
+
+            assertEquals(List.of("/robots.txt"), List.copyOf(site.requests));
+            assertTrue(result.entries().isEmpty());
+            assertTrue(result.robotsError().contains("exceeds 524288 bytes"));
         }
     }
 

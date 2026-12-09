@@ -9,10 +9,12 @@ import java.util.List;
 import java.util.Locale;
 
 record RobotsPolicy(SimpleRobotRules rules, String error) {
+    private static final int ROBOTS_BODY_LIMIT_BYTES = 512 * 1024;
+
     static RobotsPolicy load(PageInspector inspector, URI seed) throws InterruptedException {
         URI robotsUrl = seed.resolve("/robots.txt");
         try {
-            var response = inspector.fetch(robotsUrl);
+            var response = inspector.fetch(robotsUrl, ROBOTS_BODY_LIMIT_BYTES);
             int status = response.statusCode();
             if (status == 404 || status == 410) {
                 return new RobotsPolicy(new SimpleRobotRules(SimpleRobotRules.RobotRulesMode.ALLOW_ALL), null);
@@ -29,7 +31,8 @@ record RobotsPolicy(SimpleRobotRules rules, String error) {
             return new RobotsPolicy(parser.parseContent(robotsUrl.toString(), response.body(),
                     contentType, List.of(PageInspector.PRODUCT_TOKEN.toLowerCase(Locale.ROOT))), null);
         } catch (IOException exception) {
-            return new RobotsPolicy(null, exception.getClass().getSimpleName());
+            String message = exception.getMessage();
+            return new RobotsPolicy(null, message == null ? exception.getClass().getSimpleName() : message);
         }
     }
 

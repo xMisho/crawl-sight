@@ -33,10 +33,10 @@ public class CrawlSightApplication {
                         : crawler.crawl(startUrl, maxPages, options.delay());
                 var findings = new HreflangReciprocity().analyze(result);
                 printCrawl(result, findings);
+                if (result.robotsError() != null) {
+                    throw new IOException("Could not load the robots policy.");
+                }
                 if (options.csvPath() != null) {
-                    if (result.robotsError() != null) {
-                        throw new IOException("CSV was not written because the crawl was blocked.");
-                    }
                     HreflangCsv.write(options.csvPath(), findings);
                     System.out.println("CSV written to " + options.csvPath());
                 }
@@ -114,6 +114,11 @@ public class CrawlSightApplication {
         System.out.println("URLs skipped by robots policy: " + result.robotsSkipped().size());
         result.robotsSkipped().forEach(url -> System.out.println("  " + url));
         System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
+        var brokenLinks = BrokenLinks.analyze(result);
+        System.out.println("Broken internal links: " + brokenLinks.size());
+        for (var finding : brokenLinks) {
+            System.out.printf("  %d %s -> %s%n", finding.statusCode(), finding.source(), finding.target());
+        }
         System.out.println("Hreflang reciprocity findings: " + findings.size());
         for (var finding : findings) {
             System.out.printf("  %s [%s] %s -> %s%n",

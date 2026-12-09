@@ -21,6 +21,8 @@ import java.util.regex.Pattern;
 public class PageInspector {
     static final String PRODUCT_TOKEN = "CrawlSight";
 
+    static final int PAGE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+
     private static final Pattern CHARSET = Pattern.compile(
             "(?:^|;)\\s*charset\\s*=\\s*\"?([^;\"\\s]+)", Pattern.CASE_INSENSITIVE);
 
@@ -38,7 +40,7 @@ public class PageInspector {
             throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
         }
 
-        HttpResponse<byte[]> response = fetch(url);
+        HttpResponse<byte[]> response = fetch(url, PAGE_BODY_LIMIT_BYTES);
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         String mediaType = contentType.split(";", 2)[0].strip();
 
@@ -92,13 +94,13 @@ public class PageInspector {
         return null;
     }
 
-    HttpResponse<byte[]> fetch(URI url) throws IOException, InterruptedException {
+    HttpResponse<byte[]> fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(url)
                 .timeout(Duration.ofSeconds(15))
                 .header("User-Agent", PRODUCT_TOKEN + "/0.1")
                 .GET()
                 .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return client.send(request, info -> new BoundedBodySubscriber(maxBodyBytes));
     }
 
     private static String charset(String contentType) {
