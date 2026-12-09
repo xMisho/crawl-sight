@@ -1,0 +1,49 @@
+# Local hreflang demo
+
+The English, Turkish, and German pages link to one another in their navigation.
+The Turkish page is deliberately missing the hreflang declaration back to
+the English page.
+
+You’ll need Python 3, Maven, and Java 21 or newer. Run the commands from the
+repository root.
+
+## 1. Start the site in Terminal 1
+
+Use a temporary copy so you can fix the demo without editing the tracked fixture.
+Leave the server running.
+
+```sh
+demo_site=$(mktemp -d)
+cp demo/hreflang/* "$demo_site/"
+printf 'Demo files: %s\n' "$demo_site"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$demo_site"
+```
+
+## 2. Run the crawl in Terminal 2
+
+```sh
+mvn -f backend/pom.xml clean package
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10
+```
+
+The report should show three successful page requests and one finding.
+
+```text
+Hreflang reciprocity findings: 1
+  missing return link [tr] http://127.0.0.1:8000/en.html -> http://127.0.0.1:8000/tr.html
+```
+
+The arrow shows the existing English-to-Turkish declaration. The missing
+declaration goes in the opposite direction.
+
+## 3. Add the return link and rerun
+
+Open `tr.html` from the temporary directory printed in Terminal 1. Add this
+line inside its `<head>` and save the file.
+
+```html
+<link rel="alternate" hreflang="en" href="/en.html">
+```
+
+Rerun the Java command in Terminal 2. The report should now show
+`Hreflang reciprocity findings: 0`. Press **Ctrl+C** in Terminal 1 when you’re done.

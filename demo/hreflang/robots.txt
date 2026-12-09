@@ -1,0 +1,2 @@
+User-agent: CrawlSight
+Disallow:

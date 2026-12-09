@@ -48,3 +48,6 @@ target as successful HTML and found no hreflang link back to the source URL.
 for that target. This includes pages beyond the crawl limit, other origins,
 redirects, and failed requests. Link the language pages with ordinary navigation
 links so the crawler can discover them within its existing crawl scope.
+
+Try the [local three-language demo](docs/hreflang-demo.md) to reproduce a missing
+return link and verify the fix.
