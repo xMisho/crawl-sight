@@ -1,0 +1,79 @@
+package com.crawlsight;
+
+import org.springframework.boot.Banner;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+
+import java.io.IOException;
+import java.net.URI;
+
+@SpringBootApplication
+public class CrawlSightApplication {
+    public static void main(String[] args) {
+        boolean crawl = args.length == 3 && args[0].equals("crawl");
+        if (args.length != 1 && !crawl) {
+            System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages>");
+            System.exit(2);
+        }
+
+        try (var context = new SpringApplicationBuilder(CrawlSightApplication.class)
+                .bannerMode(Banner.Mode.OFF)
+                .properties("logging.level.root=ERROR")
+                .run()) {
+            if (crawl) {
+                int maxPages = parseLimit(args[2]);
+                printCrawl(context.getBean(SiteCrawler.class).crawl(URI.create(args[1]), maxPages));
+            } else {
+                printInspection(context.getBean(PageInspector.class).inspect(URI.create(args[0])));
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            System.err.println("CrawlSight interrupted.");
+            System.exit(1);
+        } catch (IOException | IllegalArgumentException exception) {
+            System.err.println("CrawlSight failed: " + exception.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static int parseLimit(String argument) {
+        try {
+            return Integer.parseInt(argument);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("The page limit must be a positive integer.");
+        }
+    }
+
+    private static void printCrawl(SiteCrawler.CrawlResult result) {
+        int fetchErrors = 0;
+        for (SiteCrawler.CrawlEntry entry : result.entries()) {
+            if (entry.page() == null) {
+                fetchErrors++;
+                System.out.println("ERROR " + entry.url() + " (" + entry.fetchError() + ")");
+            } else {
+                System.out.println(entry.page().statusCode() + " " + entry.url());
+            }
+        }
+        System.out.println("URLs attempted: " + result.entries().size());
+        System.out.println("Fetch errors: " + fetchErrors);
+        System.out.println("Discovered URLs left unvisited: " + result.remainingUrls());
+        var findings = new HreflangReciprocity().analyze(result);
+        System.out.println("Hreflang reciprocity findings: " + findings.size());
+        for (var finding : findings) {
+            System.out.printf("  %s [%s] %s -> %s%n",
+                    finding.outcome().label(), finding.language(), finding.source(), finding.target());
+        }
+    }
+
+    private static void printInspection(PageInspection page) {
+        System.out.println("HTTP status: " + page.statusCode());
+        System.out.println("Title: " + page.title());
+        System.out.println("Meta description: " + page.metaDescription());
+        System.out.println("Canonical URL: " + page.canonicalUrl());
+        System.out.println("Headings:");
+        page.headings().forEach(heading -> System.out.println("  " + heading.tag() + " " + heading.text()));
+        System.out.println("Internal links:");
+        page.internalLinks().forEach(link -> System.out.println("  " + link));
+    }
+}

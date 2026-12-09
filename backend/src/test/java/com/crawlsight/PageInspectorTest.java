@@ -1,0 +1,80 @@
+package com.crawlsight;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class PageInspectorTest {
+    @Test
+    void readsHtmlMetadataAndKeepsUniqueSameOriginLinks() throws Exception {
+        String html = """
+                <!doctype html>
+                <html><head>
+                  <title>Café CrawlSight</title>
+                  <meta name="Description" content="Sample page">
+                  <link rel="alternate CANONICAL" href="/canonical">
+                </head><body>
+                  <h1>Welcome</h1><h2>Details</h2>
+                  <a href="../guide#intro">Guide</a>
+                  <a href="/guide#details">Guide again</a>
+                  <a href="#intro">This section</a>
+                  <a href="https://example.org/guide">External guide</a>
+                </body></html>
+                """;
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/nested/page", exchange -> {
+                try (exchange) {
+                    byte[] body = html.getBytes(StandardCharsets.ISO_8859_1);
+                    exchange.getResponseHeaders().set("Content-Type", "text/html; charset=ISO-8859-1");
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                }
+            });
+            server.start();
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort();
+
+            PageInspection page = new PageInspector().inspect(URI.create(origin + "/nested/page"));
+
+            assertEquals(new PageInspection(200, "Café CrawlSight", "Sample page", List.of(
+                    new PageInspection.Heading("h1", "Welcome"),
+                    new PageInspection.Heading("h2", "Details")
+            ), origin + "/canonical", List.of(origin + "/guide"), true, List.of()), page);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void reportsRedirectWithoutFetchingItsDestination() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/redirect", exchange -> {
+                try (exchange) {
+                    exchange.getResponseHeaders().set("Location", "/destination");
+                    exchange.sendResponseHeaders(302, -1);
+                }
+            });
+            server.start();
+            URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/redirect");
+
+            assertEquals(new PageInspection(302, "", "", List.of(), "", List.of(), false, List.of()),
+                    new PageInspector().inspect(url));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rejectsNonHttpUrls() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new PageInspector().inspect(URI.create("file:///tmp/page.html")));
+    }
+}
