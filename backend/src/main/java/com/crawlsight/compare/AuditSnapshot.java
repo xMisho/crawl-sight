@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage) {
+record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage, URI startOrigin) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
@@ -53,7 +53,18 @@ record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage) {
                 throw new IllegalArgumentException("Duplicate coverage URL: " + url);
             }
         }
-        return new AuditSnapshot(findings, coverage);
+        return new AuditSnapshot(findings, coverage, startOrigin(report.path("startUrl")));
+    }
+
+    private static URI startOrigin(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        try {
+            return url(value.asString()).resolve("/");
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private static Iterable<JsonNode> array(JsonNode node, String field) {

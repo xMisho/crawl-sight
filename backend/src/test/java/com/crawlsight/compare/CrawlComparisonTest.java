@@ -25,6 +25,7 @@ import static com.crawlsight.compare.CrawlComparison.Status.RESOLVED;
 import static com.crawlsight.compare.CrawlComparison.Status.STILL_PRESENT;
 import static com.crawlsight.compare.CrawlComparison.Status.UNVERIFIED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -103,8 +104,27 @@ class CrawlComparisonTest {
         assertEquals(UNVERIFIED, statuses(before, after).get(original.key()));
     }
 
+    @Test
+    void warnsForDifferentOriginsButAcceptsDifferentPathsOnTheSameOrigin() throws IOException {
+        Path before = originReport("before.json", "https://example.test/en");
+        Path sameOrigin = originReport("same.json", "https://EXAMPLE.test:443/tr");
+        Path otherOrigin = originReport("other.json", "https://staging.example.test/en");
+
+        assertNull(CrawlComparison.compare(before, sameOrigin).originMismatch());
+        var result = CrawlComparison.compare(before, otherOrigin);
+        assertEquals(new CrawlComparison.OriginMismatch(ROOT, URI.create("https://staging.example.test/")),
+                result.originMismatch());
+        assertTrue(result.changes().isEmpty());
+    }
+
+    private Path originReport(String name, String startUrl) throws IOException {
+        return Files.writeString(directory.resolve(name), """
+                {"schemaVersion":1, "startUrl":"%s", "findings":[], "coverage":{"urls":[]}}
+                """.formatted(startUrl));
+    }
+
     private Map<SeoFinding.Key, CrawlComparison.Status> statuses(Path before, Path after) throws IOException {
-        return CrawlComparison.compare(before, after).stream()
+        return CrawlComparison.compare(before, after).changes().stream()
                 .collect(Collectors.toMap(CrawlComparison.Change::key, CrawlComparison.Change::status));
     }
 

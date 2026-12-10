@@ -16,15 +16,15 @@ import java.util.function.Predicate;
 public final class CrawlComparison {
     private CrawlComparison() {}
 
-    public static List<Change> compare(Path beforePath, Path afterPath) throws IOException {
+    public static Result compare(Path beforePath, Path afterPath) throws IOException {
         return compare(AuditSnapshot.read(beforePath), AuditSnapshot.read(afterPath));
     }
 
-    public static List<Change> compare(JsonNode before, JsonNode after) {
+    public static Result compare(JsonNode before, JsonNode after) {
         return compare(AuditSnapshot.fromJson(before), AuditSnapshot.fromJson(after));
     }
 
-    private static List<Change> compare(AuditSnapshot before, AuditSnapshot after) {
+    private static Result compare(AuditSnapshot before, AuditSnapshot after) {
         var keys = new LinkedHashSet<>(before.findings().keySet());
         keys.addAll(after.findings().keySet());
 
@@ -46,7 +46,10 @@ public final class CrawlComparison {
                 .thenComparing(change -> change.key().source().toASCIIString())
                 .thenComparing(change -> change.key().target())
                 .thenComparing(change -> change.key().qualifier()));
-        return List.copyOf(changes);
+        OriginMismatch mismatch = before.startOrigin() != null && after.startOrigin() != null
+                && !before.startOrigin().equals(after.startOrigin())
+                ? new OriginMismatch(before.startOrigin(), after.startOrigin()) : null;
+        return new Result(List.copyOf(changes), mismatch);
     }
 
     private static boolean resolutionVerified(Key key, AuditSnapshot after) {
@@ -128,4 +131,8 @@ public final class CrawlComparison {
     }
 
     public record Change(Status status, Key key, String message) {}
+
+    public record Result(List<Change> changes, OriginMismatch originMismatch) {}
+
+    public record OriginMismatch(URI before, URI after) {}
 }

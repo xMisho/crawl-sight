@@ -49,6 +49,7 @@ section[id="results"] { margin: 28px 0 46px; }
 h2 { font-size: 23px; letter-spacing: -.02em; }
 h3 { font-size: 17px; letter-spacing: -.015em; }
 .section-title span { color: var(--muted); font-size: 13px; }
+.origin-warning { margin-bottom: 12px; padding: 12px 14px; background: #fff4df; color: #743e0c; border: 1px solid #e7ca98; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .metric { text-align: left; padding: 13px 15px; background: white; border: 1px solid var(--line); border-radius: 10px; color: #243743; }
 .metric[aria-pressed="true"] { outline: 2px solid var(--teal); outline-offset: -2px; }

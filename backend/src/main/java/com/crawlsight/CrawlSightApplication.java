@@ -46,10 +46,10 @@ public class CrawlSightApplication {
         }
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
-            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
-            System.err.println("   or: java -jar crawl-sight-0.1.0.jar compare <before.json> <after.json>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0.jar view [port]");
+            System.err.println("Usage: java -jar crawl-sight-0.2.0.jar <url>");
+            System.err.println("   or: java -jar crawl-sight-0.2.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json>");
+            System.err.println("   or: java -jar crawl-sight-0.2.0.jar view [port]");
             System.exit(2);
         }
 
@@ -111,7 +111,7 @@ public class CrawlSightApplication {
 
     private static int startViewer(String[] args) {
         if (args.length > 2) {
-            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar view [port]");
+            System.err.println("Usage: java -jar crawl-sight-0.2.0.jar view [port]");
             return 2;
         }
         try {
@@ -128,13 +128,18 @@ public class CrawlSightApplication {
 
     private static int compareReports(String[] args) {
         if (args.length != 3) {
-            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar compare <before.json> <after.json>");
+            System.err.println("Usage: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json>");
             return 2;
         }
         try {
-            var changes = CrawlComparison.compare(Path.of(args[1]), Path.of(args[2]));
+            var comparison = CrawlComparison.compare(Path.of(args[1]), Path.of(args[2]));
+            if (comparison.originMismatch() != null) {
+                var mismatch = comparison.originMismatch();
+                System.err.printf("Warning: reports start on different origins. Before: %s After: %s%n",
+                        mismatch.before(), mismatch.after());
+            }
             for (var status : CrawlComparison.Status.values()) {
-                var matching = changes.stream().filter(change -> change.status() == status).toList();
+                var matching = comparison.changes().stream().filter(change -> change.status() == status).toList();
                 System.out.println(status.label() + ": " + matching.size());
                 for (var change : matching) {
                     var key = change.key();

@@ -3,10 +3,9 @@ An extensible Java-based website crawler and technical SEO auditing platform des
 
 ## Download
 
-The [v0.1.0 release](https://github.com/xMisho/crawl-sight/releases/tag/v0.1.0)
-includes the executable JAR, a local demo site, and a walkthrough recording.
-Running the release JAR requires Java 21 or newer. The demo site also uses
-Python 3.
+Find the executable JAR on [GitHub Releases](https://github.com/xMisho/crawl-sight/releases).
+Running it requires Java 21 or newer. The report viewer and sample reports are
+included starting with v0.2.0. You can compare the samples without running a crawl.
 
 ## Single-page inspection
 
@@ -15,7 +14,7 @@ Use a page on your own site or a local test server.
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.1.0.jar http://localhost:8000/
+java -jar backend/target/crawl-sight-0.2.0.jar http://localhost:8000/
 ```
 
 CrawlSight reports the HTTP status and extracts the title, meta description, headings,
@@ -27,7 +26,7 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
+java -jar backend/target/crawl-sight-0.2.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
@@ -107,7 +106,7 @@ Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
 columns `outcome`, `language`, `source_url`, and `target_url`.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+java -jar backend/target/crawl-sight-0.2.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
 ```
 
 The terminal still shows the crawl summary. With zero findings the CSV contains
@@ -137,7 +136,7 @@ Add `--json <path>` to write a versioned report with all audit findings
 and crawl coverage.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+java -jar backend/target/crawl-sight-0.2.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
 Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
@@ -179,7 +178,7 @@ Save a JSON report before making changes and another after recrawling. Compare
 them in that order. The command reads local files without making HTTP requests.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.2.0.jar compare before.json after.json
 ```
 
 Findings are matched by stable key and grouped as **New**, **Still present**,
@@ -201,14 +200,17 @@ code. An unreadable, invalid, or unsupported report exits with code 1.
 Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0.jar view
+java -jar backend/target/crawl-sight-0.2.0.jar view
 ```
 
 Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
-audit reports and select **Compare reports**. Search findings by URL or keyword,
+audit reports and select **Compare reports**. Try the included
+[sample before report](demo/reports/before.json) and [sample after report](demo/reports/after.json)
+for one example of each outcome. Search findings by URL or keyword,
 and filter by outcome or rule. The viewer selects the first visible finding and
 shows before-and-after evidence side by side on wider screens. It paginates
-large results and displays each report's crawl timing when available. Follow the
+large results and displays each report's crawl timing when available. When
+the starting origins differ, the viewer and CLI warn and continue comparing. Follow the
 [local hreflang demo](docs/hreflang-demo.md) to generate example reports.
 
 The viewer uses the same comparison logic as the CLI and listens only on

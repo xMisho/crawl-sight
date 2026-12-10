@@ -36,7 +36,7 @@ class ReportViewerTest {
             var response = compare(client, viewer, viewer.address().toString(), body);
             assertEquals(200, response.statusCode(), response.body());
             var changes = JsonMapper.builder().build().readTree(response.body());
-            assertEquals("RESOLVED", changes.at("/0/status").asString());
+            assertEquals("RESOLVED", changes.at("/changes/0/status").asString());
         }
     }
 

@@ -90,8 +90,8 @@ public final class ReportViewer implements AutoCloseable {
             if (request == null || !request.isObject()) {
                 throw new IllegalArgumentException("Choose two CrawlSight JSON reports.");
             }
-            var changes = CrawlComparison.compare(request.path("before"), request.path("after"));
-            respond(exchange, 200, "application/json", JSON.writeValueAsBytes(changes));
+            var comparison = CrawlComparison.compare(request.path("before"), request.path("after"));
+            respond(exchange, 200, "application/json", JSON.writeValueAsBytes(comparison));
         } catch (IllegalArgumentException | JacksonException exception) {
             error(exchange, 400, exception.getMessage());
         }

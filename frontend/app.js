@@ -90,7 +90,8 @@ byId("report-form").addEventListener("submit", async (event) => {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error ?? "Could not compare the reports.");
-    state.changes = payload;
+    state.changes = payload.changes;
+    showOriginWarning(payload.originMismatch);
     state.reports = [indexReport(before, beforeFile.name), indexReport(after, afterFile.name)];
     state.page = 0;
     state.selected = null;
@@ -126,6 +127,17 @@ for (const input of [byId("before"), byId("after")]) {
     byId("placeholder").hidden = false;
     setStatus("Choose Compare reports to run the comparison.");
   });
+}
+
+function showOriginWarning(mismatch) {
+  const warning = byId("origin-warning");
+  warning.hidden = !mismatch;
+  if (mismatch) {
+    warning.replaceChildren(element("strong", "These reports start on different origins. "),
+      element("span", "Before: " + mismatch.before + " · After: " + mismatch.after));
+  } else {
+    warning.replaceChildren();
+  }
 }
 
 function indexReport(report, filename) {

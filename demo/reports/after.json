@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "startUrl": "https://example.test/en",
+  "startedAt": "2026-12-10T09:00:00Z",
+  "finishedAt": "2026-12-10T09:00:04Z",
+  "configuration": {
+    "maxPages": 20,
+    "maxDiscoveredUrls": 10000,
+    "maxPendingUrls": 2000,
+    "delayMillis": 1000
+  },
+  "coverage": {
+    "discoveredUrls": 5,
+    "discoveryTruncated": false,
+    "queueTruncated": false,
+    "robotsError": null,
+    "urls": [
+      {
+        "url": "https://example.test/en",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Example | English",
+          "internalLinks": [
+            "https://example.test/tr",
+            "https://example.test/contact",
+            "https://example.test/pricing",
+            "https://example.test/old-guide"
+          ],
+          "hreflang": [
+            {
+              "language": "en",
+              "target": "https://example.test/en"
+            },
+            {
+              "language": "tr",
+              "target": "https://example.test/tr"
+            }
+          ],
+          "invalidHreflang": []
+        }
+      },
+      {
+        "url": "https://example.test/contact",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Contact us",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": []
+        }
+      },
+      {
+        "url": "https://example.test/pricing",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": []
+        }
+      },
+      {
+        "url": "https://example.test/old-guide",
+        "state": "FETCHED",
+        "statusCode": 404,
+        "fetchError": null,
+        "html": {
+          "title": "Page not found",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": []
+        }
+      },
+      {
+        "url": "https://example.test/tr",
+        "state": "SKIPPED_ROBOTS",
+        "statusCode": null,
+        "fetchError": null,
+        "html": null
+      }
+    ]
+  },
+  "findings": [
+    {
+      "key": {
+        "rule": "BROKEN_INTERNAL_LINK",
+        "source": "https://example.test/en",
+        "target": "https://example.test/old-guide",
+        "qualifier": ""
+      },
+      "message": "Broken internal link",
+      "evidence": {
+        "statusCode": 404
+      }
+    },
+    {
+      "key": {
+        "rule": "HREFLANG_RECIPROCITY",
+        "source": "https://example.test/en",
+        "target": "https://example.test/tr",
+        "qualifier": "tr"
+      },
+      "message": "target not verified",
+      "evidence": {
+        "outcome": "UNVERIFIED",
+        "language": "tr"
+      }
+    },
+    {
+      "key": {
+        "rule": "MISSING_PAGE_TITLE",
+        "source": "https://example.test/pricing",
+        "target": "",
+        "qualifier": ""
+      },
+      "message": "Missing page title",
+      "evidence": {}
+    }
+  ]
+}
