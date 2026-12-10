@@ -17,8 +17,14 @@ public final class CrawlComparison {
     private CrawlComparison() {}
 
     public static List<Change> compare(Path beforePath, Path afterPath) throws IOException {
-        AuditSnapshot before = AuditSnapshot.read(beforePath);
-        AuditSnapshot after = AuditSnapshot.read(afterPath);
+        return compare(AuditSnapshot.read(beforePath), AuditSnapshot.read(afterPath));
+    }
+
+    public static List<Change> compare(JsonNode before, JsonNode after) {
+        return compare(AuditSnapshot.fromJson(before), AuditSnapshot.fromJson(after));
+    }
+
+    private static List<Change> compare(AuditSnapshot before, AuditSnapshot after) {
         var keys = new LinkedHashSet<>(before.findings().keySet());
         keys.addAll(after.findings().keySet());
 

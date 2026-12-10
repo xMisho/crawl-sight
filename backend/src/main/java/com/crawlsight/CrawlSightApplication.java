@@ -12,6 +12,7 @@ import com.crawlsight.export.InvalidHreflangCsv;
 import com.crawlsight.inspection.PageInspector;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
+import com.crawlsight.viewer.ReportViewer;
 
 import org.springframework.boot.Banner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -29,6 +30,13 @@ import java.util.Set;
 @SpringBootApplication
 public class CrawlSightApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("view")) {
+            int exitCode = startViewer(args);
+            if (exitCode != 0) {
+                System.exit(exitCode);
+            }
+            return;
+        }
         if (args.length > 0 && args[0].equals("compare")) {
             int exitCode = compareReports(args);
             if (exitCode != 0) {
@@ -41,6 +49,7 @@ public class CrawlSightApplication {
             System.err.println("Usage: java -jar crawl-sight-0.1.0.jar <url>");
             System.err.println("   or: java -jar crawl-sight-0.1.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
             System.err.println("   or: java -jar crawl-sight-0.1.0.jar compare <before.json> <after.json>");
+            System.err.println("   or: java -jar crawl-sight-0.1.0.jar view [port]");
             System.exit(2);
         }
 
@@ -97,6 +106,23 @@ public class CrawlSightApplication {
         } catch (IOException | IllegalArgumentException exception) {
             System.err.println("CrawlSight failed: " + exception.getMessage());
             System.exit(1);
+        }
+    }
+
+    private static int startViewer(String[] args) {
+        if (args.length > 2) {
+            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar view [port]");
+            return 2;
+        }
+        try {
+            int port = args.length == 2 ? Integer.parseInt(args[1]) : 8765;
+            var viewer = ReportViewer.start(port);
+            System.out.println("CrawlSight report viewer: " + viewer.address());
+            System.out.println("Press Ctrl+C to stop.");
+            return 0;
+        } catch (IOException | IllegalArgumentException exception) {
+            System.err.println("Could not start the report viewer: " + exception.getMessage());
+            return 1;
         }
     }
 

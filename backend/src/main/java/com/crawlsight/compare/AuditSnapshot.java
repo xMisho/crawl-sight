@@ -22,35 +22,38 @@ record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage) {
 
     static AuditSnapshot read(Path path) throws IOException {
         try (var input = Files.newInputStream(path)) {
-            JsonNode report = JSON.readTree(input);
-            if (report == null || !report.isObject()) {
-                throw new IllegalArgumentException("Expected a JSON report object.");
-            }
-            JsonNode version = report.path("schemaVersion");
-            if (!version.isIntegralNumber() || version.asLong() != 1) {
-                throw new IllegalArgumentException("Expected a report with schemaVersion 1.");
-            }
-
-            Map<Key, Finding> findings = new LinkedHashMap<>();
-            for (JsonNode row : array(report.path("findings"), "findings")) {
-                JsonNode key = row.path("key");
-                var finding = new Finding(new Key(text(key, "rule"), url(text(key, "source")),
-                        text(key, "target"), text(key, "qualifier")), text(row, "message"),
-                        row.path("evidence").path("outcome").asString(""));
-                findings.merge(finding.key(), finding, (first, second) -> first.unverified() ? second : first);
-            }
-
-            Map<URI, JsonNode> coverage = new HashMap<>();
-            for (JsonNode row : array(report.path("coverage").path("urls"), "coverage.urls")) {
-                URI url = url(text(row, "url"));
-                if (coverage.putIfAbsent(url, row) != null) {
-                    throw new IllegalArgumentException("Duplicate coverage URL: " + url);
-                }
-            }
-            return new AuditSnapshot(findings, coverage);
+            return fromJson(JSON.readTree(input));
         } catch (IOException | JacksonException | IllegalArgumentException exception) {
             throw new IOException("Could not read audit report " + path + ": " + exception.getMessage(), exception);
         }
+    }
+
+    static AuditSnapshot fromJson(JsonNode report) {
+        if (report == null || !report.isObject()) {
+            throw new IllegalArgumentException("Expected a JSON report object.");
+        }
+        JsonNode version = report.path("schemaVersion");
+        if (!version.isIntegralNumber() || version.asLong() != 1) {
+            throw new IllegalArgumentException("Expected a report with schemaVersion 1.");
+        }
+
+        Map<Key, Finding> findings = new LinkedHashMap<>();
+        for (JsonNode row : array(report.path("findings"), "findings")) {
+            JsonNode key = row.path("key");
+            var finding = new Finding(new Key(text(key, "rule"), url(text(key, "source")),
+                    text(key, "target"), text(key, "qualifier")), text(row, "message"),
+                    row.path("evidence").path("outcome").asString(""));
+            findings.merge(finding.key(), finding, (first, second) -> first.unverified() ? second : first);
+        }
+
+        Map<URI, JsonNode> coverage = new HashMap<>();
+        for (JsonNode row : array(report.path("coverage").path("urls"), "coverage.urls")) {
+            URI url = url(text(row, "url"));
+            if (coverage.putIfAbsent(url, row) != null) {
+                throw new IllegalArgumentException("Duplicate coverage URL: " + url);
+            }
+        }
+        return new AuditSnapshot(findings, coverage);
     }
 
     private static Iterable<JsonNode> array(JsonNode node, String field) {

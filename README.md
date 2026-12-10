@@ -196,6 +196,26 @@ The command accepts schema version 1, including reports that predate the
 optional crawl timestamps and configuration. Findings do not affect the exit
 code. An unreadable, invalid, or unsupported report exits with code 1.
 
+## Local report viewer
+
+Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:
+
+```sh
+java -jar backend/target/crawl-sight-0.1.0.jar view
+```
+
+Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
+audit reports and select **Compare reports**. Search findings by URL or keyword,
+and filter by outcome or rule. The viewer selects the first visible finding and
+shows before-and-after evidence side by side on wider screens. It paginates
+large results and displays each report's crawl timing when available. Follow the
+[local hreflang demo](docs/hreflang-demo.md) to generate example reports.
+
+The viewer uses the same comparison logic as the CLI and listens only on
+loopback. Reports are compared in memory on this device. The viewer makes
+no outbound requests and accepts up to 32 MiB per comparison. Use `view <port>`
+if the default port is in use, and stop it with **Ctrl+C** when finished.
+
 ## Backend layout
 
 The Java packages separate crawling, HTTP, HTML inspection, shared models,
