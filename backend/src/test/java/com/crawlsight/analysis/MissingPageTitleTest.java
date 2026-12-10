@@ -35,7 +35,7 @@ class MissingPageTitleTest {
         var absent = html("/absent", 200, "");
         var error = html("/error", 503, "");
         var firstTitle = html("/first", 200, "<title>A</title>");
-        var secondTitle = html("/second", 200, "<title>A</title>");
+        var secondTitle = html("/second", 200, "<title>B</title>");
         URI pdfUrl = URI.create("https://example.test/document.pdf");
         var pdf = parser.parse(pdfUrl, 200, "application/pdf", "%PDF".getBytes(StandardCharsets.UTF_8));
 

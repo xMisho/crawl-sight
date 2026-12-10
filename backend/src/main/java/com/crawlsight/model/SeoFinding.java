@@ -10,6 +10,14 @@ public interface SeoFinding {
 
     String message();
 
+    Classification classification();
+
+    enum Severity { INFO, LOW, MEDIUM, HIGH }
+
+    enum Category { INTERNAL_LINKS, INTERNATIONAL_SEO, ON_PAGE }
+
+    record Classification(Severity severity, Category category) {}
+
     default Map<String, ?> evidence() {
         return Map.of();
     }

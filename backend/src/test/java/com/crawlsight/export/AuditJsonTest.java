@@ -59,6 +59,9 @@ class AuditJsonTest {
         assertEquals(100, report.at("/configuration/delayMillis").asInt());
         assertEquals("MISSING_PAGE_TITLE", report.at("/findings/0/key/rule").asString());
         assertEquals(missing.toString(), report.at("/findings/1/key/target").asString());
+        assertEquals("MEDIUM", report.at("/findings/0/severity").asString());
+        assertEquals("ON_PAGE", report.at("/findings/0/category").asString());
+        assertEquals("INTERNAL_LINKS", report.at("/findings/1/category").asString());
         assertEquals(404, report.at("/findings/1/evidence/statusCode").asInt());
         assertEquals("bad\"url", report.at("/findings/2/evidence/href").asString());
         assertEquals(5, report.at("/coverage/discoveredUrls").asInt());

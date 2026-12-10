@@ -1,6 +1,5 @@
 package com.crawlsight.compare;
 
-import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.SeoFinding.Key;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -15,7 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage, URI startOrigin) {
+record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
@@ -40,20 +39,21 @@ record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage, UR
         Map<Key, Finding> findings = new LinkedHashMap<>();
         for (JsonNode row : array(report.path("findings"), "findings")) {
             JsonNode key = row.path("key");
-            var finding = new Finding(new Key(text(key, "rule"), url(text(key, "source")),
+            var finding = new Finding(new Key(text(key, "rule"), CrawlEvidence.url(text(key, "source")),
                     text(key, "target"), text(key, "qualifier")), text(row, "message"),
-                    row.path("evidence").path("outcome").asString(""));
+                    row.path("severity").asString(null), row.path("category").asString(null),
+                    row.path("evidence"));
             findings.merge(finding.key(), finding, (first, second) -> first.unverified() ? second : first);
         }
 
         Map<URI, JsonNode> coverage = new HashMap<>();
         for (JsonNode row : array(report.path("coverage").path("urls"), "coverage.urls")) {
-            URI url = url(text(row, "url"));
+            URI url = CrawlEvidence.url(text(row, "url"));
             if (coverage.putIfAbsent(url, row) != null) {
                 throw new IllegalArgumentException("Duplicate coverage URL: " + url);
             }
         }
-        return new AuditSnapshot(findings, coverage, startOrigin(report.path("startUrl")));
+        return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")));
     }
 
     private static URI startOrigin(JsonNode value) {
@@ -61,7 +61,7 @@ record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage, UR
             return null;
         }
         try {
-            return url(value.asString()).resolve("/");
+            return CrawlEvidence.url(value.asString()).resolve("/");
         } catch (IllegalArgumentException ignored) {
             return null;
         }
@@ -82,32 +82,9 @@ record AuditSnapshot(Map<Key, Finding> findings, Map<URI, JsonNode> coverage, UR
         return value.asString();
     }
 
-    static URI url(String value) {
-        URI uri = URI.create(value);
-        if (!CrawlUrls.isHttpUrlWithoutCredentials(uri)) {
-            throw new IllegalArgumentException("Invalid HTTP(S) URL in report: " + value);
-        }
-        return CrawlUrls.normalize(uri);
-    }
-
-    JsonNode successfulHtml(URI url) {
-        JsonNode row = coverage.get(url);
-        if (!successfulResponse(url) || !row.path("html").isObject()) {
-            return null;
-        }
-        return row.path("html");
-    }
-
-    boolean successfulResponse(URI url) {
-        JsonNode row = coverage.get(url);
-        return row != null && row.path("state").asString("").equals("FETCHED")
-                && row.path("statusCode").isIntegralNumber()
-                && row.path("statusCode").asInt() >= 200 && row.path("statusCode").asInt() < 300;
-    }
-
-    record Finding(Key key, String message, String outcome) {
+    record Finding(Key key, String message, String severity, String category, JsonNode evidence) {
         boolean unverified() {
-            return key.rule().equals("HREFLANG_RECIPROCITY") && outcome.equals("UNVERIFIED");
+            return key.rule().equals("HREFLANG_RECIPROCITY") && evidence.path("outcome").asString("").equals("UNVERIFIED");
         }
     }
 }

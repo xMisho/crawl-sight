@@ -24,6 +24,11 @@ public class MissingPageTitle implements SeoRule {
         }
 
         @Override
+        public Classification classification() {
+            return new Classification(Severity.MEDIUM, Category.ON_PAGE);
+        }
+
+        @Override
         public String message() {
             return "Missing page title";
         }

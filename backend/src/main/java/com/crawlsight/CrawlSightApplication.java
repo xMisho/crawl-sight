@@ -132,7 +132,7 @@ public class CrawlSightApplication {
             return 2;
         }
         try {
-            var comparison = CrawlComparison.compare(Path.of(args[1]), Path.of(args[2]));
+            var comparison = CrawlComparison.standard().compare(Path.of(args[1]), Path.of(args[2]));
             if (comparison.originMismatch() != null) {
                 var mismatch = comparison.originMismatch();
                 System.err.printf("Warning: reports start on different origins. Before: %s After: %s%n",

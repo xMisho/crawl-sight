@@ -47,7 +47,8 @@ public final class AuditJson {
                 urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null));
             } else {
                 var observation = page.html()
-                        ? new PageObservation(page.title(), page.internalLinks(), page.hreflang(), page.invalidHreflang())
+                        ? new PageObservation(page.title(), page.internalLinks(), page.hreflang(),
+                                page.invalidHreflang(), page.canonicalDestinations())
                         : null;
                 urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation));
             }
@@ -62,7 +63,9 @@ public final class AuditJson {
     }
 
     private static Finding finding(SeoFinding finding) {
-        return new Finding(finding.key(), finding.message(), finding.evidence());
+        var classification = finding.classification();
+        return new Finding(finding.key(), finding.message(), classification.severity(),
+                classification.category(), finding.evidence());
     }
 
     public record CrawlMetadata(Instant startedAt, Instant finishedAt, Configuration configuration) {}
@@ -78,9 +81,11 @@ public final class AuditJson {
     private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html) {}
 
     private record PageObservation(String title, List<String> internalLinks, List<PageInspection.Hreflang> hreflang,
-                                   List<PageInspection.InvalidHreflang> invalidHreflang) {}
+                                   List<PageInspection.InvalidHreflang> invalidHreflang,
+                                   List<String> canonicalDestinations) {}
 
-    private record Finding(SeoFinding.Key key, String message, Map<String, ?> evidence) {}
+    private record Finding(SeoFinding.Key key, String message, SeoFinding.Severity severity,
+                           SeoFinding.Category category, Map<String, ?> evidence) {}
 
     private enum State { FETCHED, FETCH_ERROR, SKIPPED_ROBOTS, UNVISITED }
 }

@@ -2,6 +2,7 @@ package com.crawlsight.analysis;
 
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.model.PageInspection;
+import com.crawlsight.model.SeoFinding;
 
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +66,14 @@ class HreflangReciprocityTest {
 
         assertEquals(List.of(new HreflangReciprocity.InvalidDeclaration(ENGLISH, invalid)),
                 engine.audit(crawl));
+    }
+
+    @Test
+    void classifiesUnverifiedTargetsAsInformational() {
+        var finding = new HreflangReciprocity.Finding(
+                HreflangReciprocity.Outcome.UNVERIFIED, ENGLISH, TURKISH, "tr");
+        assertEquals(SeoFinding.Severity.INFO, finding.classification().severity());
+        assertEquals(SeoFinding.Category.INTERNATIONAL_SEO, finding.classification().category());
     }
 
     private static SeoAuditEngine engine() {

@@ -50,6 +50,11 @@ public final class BrokenLinks implements SeoRule {
         }
 
         @Override
+        public Classification classification() {
+            return new Classification(Severity.MEDIUM, Category.INTERNAL_LINKS);
+        }
+
+        @Override
         public String message() {
             return "Broken internal link";
         }

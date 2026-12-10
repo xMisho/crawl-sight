@@ -10,6 +10,7 @@ import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.URI;
@@ -87,7 +88,7 @@ class CrawlComparisonTest {
     void rejectsUnsupportedReportVersion() throws IOException {
         Path before = write("before.json", List.of(), List.of());
         Path other = Files.writeString(directory.resolve("other.json"), "{\"schemaVersion\":2}");
-        var failure = assertThrows(IOException.class, () -> CrawlComparison.compare(before, other));
+        var failure = assertThrows(IOException.class, () -> CrawlComparison.standard().compare(before, other));
         assertTrue(failure.getMessage().contains("schemaVersion 1"));
     }
 
@@ -110,11 +111,56 @@ class CrawlComparisonTest {
         Path sameOrigin = originReport("same.json", "https://EXAMPLE.test:443/tr");
         Path otherOrigin = originReport("other.json", "https://staging.example.test/en");
 
-        assertNull(CrawlComparison.compare(before, sameOrigin).originMismatch());
-        var result = CrawlComparison.compare(before, otherOrigin);
+        assertNull(CrawlComparison.standard().compare(before, sameOrigin).originMismatch());
+        var result = CrawlComparison.standard().compare(before, otherOrigin);
         assertEquals(new CrawlComparison.OriginMismatch(ROOT, URI.create("https://staging.example.test/")),
                 result.originMismatch());
         assertTrue(result.changes().isEmpty());
+    }
+
+    @Test
+    void registeredVerifierCanUsePriorFindingEvidence() {
+        var json = JsonMapper.builder().build();
+        var before = json.readTree("""
+                {"schemaVersion":1,"coverage":{"urls":[]},"findings":[{
+                  "key":{"rule":"CUSTOM","source":"https://example.test/","target":"","qualifier":""},
+                  "message":"Example finding","severity":"LOW","category":"ON_PAGE",
+                  "evidence":{"expectedTitle":"Updated title"}
+                }]}
+                """);
+        var after = json.readTree("""
+                {"schemaVersion":1,"findings":[],"coverage":{"urls":[{
+                  "url":"https://example.test/","state":"FETCHED","statusCode":200,
+                  "html":{"title":"Updated title"}
+                }]}}
+                """);
+        var comparison = new CrawlComparison(Map.of("CUSTOM", (finding, coverage) -> {
+            var html = coverage.successfulHtml(finding.key().source());
+            return html != null && html.path("title").asString().equals(finding.evidence().path("expectedTitle").asString());
+        }));
+
+        assertEquals(UNVERIFIED, CrawlComparison.standard().compare(before, after).changes().getFirst().status());
+        var resolved = comparison.compare(before, after).changes().getFirst();
+        assertEquals(RESOLVED, resolved.status());
+        assertEquals("LOW", resolved.severity());
+        assertEquals("ON_PAGE", resolved.category());
+    }
+
+    @Test
+    void olderFindingsWithoutClassificationRemainComparable() {
+        var json = JsonMapper.builder().build();
+        var older = json.readTree("""
+                {"schemaVersion":1,"coverage":{"urls":[]},"findings":[{
+                  "key":{"rule":"MISSING_PAGE_TITLE","source":"https://example.test/","target":"","qualifier":""},
+                  "message":"Missing page title","evidence":{}
+                }]}
+                """);
+
+        var unchanged = CrawlComparison.standard().compare(older, older).changes().getFirst();
+
+        assertEquals(STILL_PRESENT, unchanged.status());
+        assertNull(unchanged.severity());
+        assertNull(unchanged.category());
     }
 
     private Path originReport(String name, String startUrl) throws IOException {
@@ -124,7 +170,7 @@ class CrawlComparisonTest {
     }
 
     private Map<SeoFinding.Key, CrawlComparison.Status> statuses(Path before, Path after) throws IOException {
-        return CrawlComparison.compare(before, after).changes().stream()
+        return CrawlComparison.standard().compare(before, after).changes().stream()
                 .collect(Collectors.toMap(CrawlComparison.Change::key, CrawlComparison.Change::status));
     }
 

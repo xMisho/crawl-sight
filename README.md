@@ -145,16 +145,29 @@ robots.txt retrieval. The `configuration` object records the effective
 `maxPages`, `maxDiscoveredUrls`, `maxPendingUrls`, and `delayMillis`, including
 defaults. Each finding carries a
 stable key (rule, source, target, and qualifier), a message, and any rule-specific
-evidence. Coverage lists admitted URLs as `FETCHED`, `FETCH_ERROR`,
+evidence. New findings also include a `severity` and `category`. Severity is an
+audit priority. An unverified hreflang target is informational. Older reports
+may omit both classification fields. Coverage lists admitted URLs as `FETCHED`, `FETCH_ERROR`,
 `SKIPPED_ROBOTS`, or `UNVISITED`. HTTP error responses have state `FETCHED` and
-their actual status code. HTML responses include the title, internal links, and
-hreflang declarations used by the current rules. Discovery and queue truncation
+their actual status code. HTML responses include the title, internal links, hreflang
+declarations, and normalized canonical destinations used by the current rules. Discovery and queue truncation
 flags indicate when the URL list is incomplete.
 
 Use a new filename for each report. JSON can be exported alongside the CSVs.
 When a robots.txt retrieval error blocks the crawl, JSON captures the error and
 coverage, and the command exits with code 1. CSV exports require a crawl
 that proceeds past robots.txt retrieval.
+
+On-page checks evaluate successfully fetched HTML. Conflicting canonical
+findings list the distinct valid HTTP(S) destinations on each page. Repeated
+declarations of the same normalized URL count once. Duplicate title findings
+group pages within an origin by the exact parsed, nonblank title and list all
+affected URLs. Title matching is case-sensitive.
+
+Comparison verifies a canonical fix using the later page's canonical
+destinations. It verifies a duplicate title fix once every previously affected
+URL has a successful HTML observation with a known title and at most one
+still uses the original title. Missing evidence leaves the finding unverified.
 
 ### Report schema compatibility
 
@@ -226,7 +239,10 @@ analysis rules, and CSV export. Broken-link and hreflang findings implement
 HTTP status or reciprocity outcome. To add a rule, implement `SeoRule` and
 register it as a Spring component. The engine gives rules read-only page
 observations after the crawl and displays new findings in the terminal.
-Rules with exports can supply a dedicated CSV format.
+Rules with exports can supply a dedicated CSV format. To confirm that a
+finding disappeared, register a `ResolutionVerifier` for its rule ID. It receives
+the original finding's evidence and the later crawl's page observations.
+A missing verifier leaves the earlier finding unverified.
 
 CrawlSight is a local CLI. Public use with untrusted URLs requires destination
 controls and network egress restrictions. Pacing coordination currently works

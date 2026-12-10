@@ -77,6 +77,11 @@ public class HreflangReciprocity implements SeoRule {
         }
 
         @Override
+        public Classification classification() {
+            return new Classification(Severity.MEDIUM, Category.INTERNATIONAL_SEO);
+        }
+
+        @Override
         public String message() {
             return declaration.reason();
         }
@@ -92,6 +97,12 @@ public class HreflangReciprocity implements SeoRule {
         public Key key() {
             return new Key("HREFLANG_RECIPROCITY", source, target.toASCIIString(),
                     language.toLowerCase(Locale.ROOT));
+        }
+
+        @Override
+        public Classification classification() {
+            return new Classification(outcome == Outcome.UNVERIFIED ? Severity.INFO : Severity.MEDIUM,
+                    Category.INTERNATIONAL_SEO);
         }
 
         @Override

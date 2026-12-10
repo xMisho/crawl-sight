@@ -10,21 +10,30 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.function.Predicate;
+import java.util.Map;
 
 public final class CrawlComparison {
-    private CrawlComparison() {}
+    private static final CrawlComparison STANDARD = new CrawlComparison(BuiltInResolutionVerifiers.ALL);
 
-    public static Result compare(Path beforePath, Path afterPath) throws IOException {
+    private final Map<String, ResolutionVerifier> verifiers;
+
+    public CrawlComparison(Map<String, ResolutionVerifier> verifiers) {
+        this.verifiers = Map.copyOf(verifiers);
+    }
+
+    public static CrawlComparison standard() {
+        return STANDARD;
+    }
+
+    public Result compare(Path beforePath, Path afterPath) throws IOException {
         return compare(AuditSnapshot.read(beforePath), AuditSnapshot.read(afterPath));
     }
 
-    public static Result compare(JsonNode before, JsonNode after) {
+    public Result compare(JsonNode before, JsonNode after) {
         return compare(AuditSnapshot.fromJson(before), AuditSnapshot.fromJson(after));
     }
 
-    private static Result compare(AuditSnapshot before, AuditSnapshot after) {
+    private Result compare(AuditSnapshot before, AuditSnapshot after) {
         var keys = new LinkedHashSet<>(before.findings().keySet());
         keys.addAll(after.findings().keySet());
 
@@ -35,10 +44,12 @@ public final class CrawlComparison {
             if (later != null) {
                 Status status = later.unverified() ? Status.UNVERIFIED
                         : earlier == null ? Status.NEW : Status.STILL_PRESENT;
-                changes.add(new Change(status, key, later.message()));
+                changes.add(change(status, later));
             } else {
-                Status status = resolutionVerified(key, after) ? Status.RESOLVED : Status.UNVERIFIED;
-                changes.add(new Change(status, key, earlier.message()));
+                var verifier = verifiers.get(key.rule());
+                boolean resolved = verifier != null && verifier.confirmsResolution(
+                        new ResolutionVerifier.PriorFinding(key, earlier.evidence()), after.coverage());
+                changes.add(change(resolved ? Status.RESOLVED : Status.UNVERIFIED, earlier));
             }
         }
         changes.sort(Comparator.comparing(Change::status)
@@ -52,69 +63,9 @@ public final class CrawlComparison {
         return new Result(List.copyOf(changes), mismatch);
     }
 
-    private static boolean resolutionVerified(Key key, AuditSnapshot after) {
-        JsonNode source = after.successfulHtml(key.source());
-        if (source == null) {
-            return false;
-        }
-        return switch (key.rule()) {
-            case "MISSING_PAGE_TITLE" -> source.path("title").isString() && !source.path("title").asString().isBlank();
-            case "BROKEN_INTERNAL_LINK" -> brokenLinkResolved(source, AuditSnapshot.url(key.target()), after);
-            case "HREFLANG_RECIPROCITY" -> reciprocityResolved(key, source, AuditSnapshot.url(key.target()), after);
-            case "INVALID_HREFLANG" -> contains(source.path("invalidHreflang"), declaration -> {
-                if (!declaration.path("language").isString() || !declaration.path("href").isString()) {
-                    throw new IllegalArgumentException("Incomplete invalid hreflang evidence.");
-                }
-                return declaration.path("language").asString().equals(key.qualifier())
-                        && declaration.path("href").asString().equals(key.target());
-            }) == Match.ABSENT;
-            default -> false;
-        };
+    private static Change change(Status status, AuditSnapshot.Finding finding) {
+        return new Change(status, finding.key(), finding.message(), finding.severity(), finding.category());
     }
-
-    private static boolean brokenLinkResolved(JsonNode source, URI target, AuditSnapshot after) {
-        Match link = contains(source.path("internalLinks"), url -> AuditSnapshot.url(url.asString("")).equals(target));
-        return link == Match.ABSENT || (link == Match.PRESENT && after.successfulResponse(target));
-    }
-
-    private static boolean reciprocityResolved(Key key, JsonNode source, URI target, AuditSnapshot after) {
-        Match alternate = contains(source.path("hreflang"), declaration -> {
-            if (!declaration.path("language").isString()) {
-                throw new IllegalArgumentException("Incomplete hreflang evidence.");
-            }
-            return alternateTarget(declaration).equals(target)
-                    && declaration.path("language").asString().toLowerCase(Locale.ROOT).equals(key.qualifier());
-        });
-        if (alternate == Match.ABSENT) {
-            return true;
-        }
-        JsonNode targetHtml = after.successfulHtml(target);
-        return alternate == Match.PRESENT && targetHtml != null
-                && contains(targetHtml.path("hreflang"), declaration ->
-                        alternateTarget(declaration).equals(key.source())) == Match.PRESENT;
-    }
-
-    private static URI alternateTarget(JsonNode declaration) {
-        return AuditSnapshot.url(declaration.path("target").asString(""));
-    }
-
-    private static Match contains(JsonNode values, Predicate<JsonNode> matches) {
-        if (!values.isArray()) {
-            return Match.UNKNOWN;
-        }
-        try {
-            for (JsonNode value : values) {
-                if (matches.test(value)) {
-                    return Match.PRESENT;
-                }
-            }
-            return Match.ABSENT;
-        } catch (IllegalArgumentException exception) {
-            return Match.UNKNOWN;
-        }
-    }
-
-    private enum Match { PRESENT, ABSENT, UNKNOWN }
 
     public enum Status {
         NEW("New"), STILL_PRESENT("Still present"), RESOLVED("Resolved"), UNVERIFIED("Unverified");
@@ -130,7 +81,7 @@ public final class CrawlComparison {
         }
     }
 
-    public record Change(Status status, Key key, String message) {}
+    public record Change(Status status, Key key, String message, String severity, String category) {}
 
     public record Result(List<Change> changes, OriginMismatch originMismatch) {}
 
