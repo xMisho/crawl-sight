@@ -38,9 +38,9 @@ public class CrawlSightApplication {
         }
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
-            System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
-            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar compare <before.json> <after.json>");
+            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar <url>");
+            System.err.println("   or: java -jar crawl-sight-0.1.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0.jar compare <before.json> <after.json>");
             System.exit(2);
         }
 
@@ -102,7 +102,7 @@ public class CrawlSightApplication {
 
     private static int compareReports(String[] args) {
         if (args.length != 3) {
-            System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar compare <before.json> <after.json>");
+            System.err.println("Usage: java -jar crawl-sight-0.1.0.jar compare <before.json> <after.json>");
             return 2;
         }
         try {

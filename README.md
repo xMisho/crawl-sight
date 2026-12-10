@@ -1,6 +1,13 @@
 # crawl-sight
 An extensible Java-based website crawler and technical SEO auditing platform designed to identify, analyze and report on-site SEO issues.
 
+## Download
+
+The [v0.1.0 release](https://github.com/xMisho/crawl-sight/releases/tag/v0.1.0)
+includes the executable JAR, a local demo site, and a walkthrough recording.
+Running the release JAR requires Java 21 or newer. The demo site also uses
+Python 3.
+
 ## Single-page inspection
 
 With Java 21 or newer and Maven installed, run these commands from the repository root.
@@ -8,7 +15,7 @@ Use a page on your own site or a local test server.
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar http://localhost:8000/
+java -jar backend/target/crawl-sight-0.1.0.jar http://localhost:8000/
 ```
 
 CrawlSight reports the HTTP status and extracts the title, meta description, headings,
@@ -20,7 +27,7 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://localhost:8000/ 20 --delay-ms 1000
+java -jar backend/target/crawl-sight-0.1.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
@@ -100,7 +107,7 @@ Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
 columns `outcome`, `language`, `source_url`, and `target_url`.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+java -jar backend/target/crawl-sight-0.1.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
 ```
 
 The terminal still shows the crawl summary. With zero findings the CSV contains
@@ -130,7 +137,7 @@ Add `--json <path>` to write a versioned report with all audit findings
 and crawl coverage.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+java -jar backend/target/crawl-sight-0.1.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
 Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
@@ -172,7 +179,7 @@ Save a JSON report before making changes and another after recrawling. Compare
 them in that order. The command reads local files without making HTTP requests.
 
 ```sh
-java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.1.0.jar compare before.json after.json
 ```
 
 Findings are matched by stable key and grouped as **New**, **Still present**,

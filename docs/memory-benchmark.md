@@ -11,7 +11,7 @@ Build the JAR, then run the benchmark with Python 3 and a local JDK containing
 
 ```sh
 mvn -f backend/pom.xml clean package
-python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.1.0-SNAPSHOT.jar
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.1.0.jar
 ```
 
 Use `--java` and `--jstat` to select executables from the same JDK. The defaults
