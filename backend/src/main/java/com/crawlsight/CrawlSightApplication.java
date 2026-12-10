@@ -3,6 +3,7 @@ package com.crawlsight;
 import com.crawlsight.analysis.BrokenLinks;
 import com.crawlsight.analysis.HreflangReciprocity;
 import com.crawlsight.analysis.SeoAuditEngine;
+import com.crawlsight.compare.CrawlComparison;
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.AuditJson;
 import com.crawlsight.export.BrokenLinksCsv;
@@ -28,10 +29,18 @@ import java.util.Set;
 @SpringBootApplication
 public class CrawlSightApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("compare")) {
+            int exitCode = compareReports(args);
+            if (exitCode != 0) {
+                System.exit(exitCode);
+            }
+            return;
+        }
         boolean crawl = args.length > 0 && args[0].equals("crawl");
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar <url>");
             System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
+            System.err.println("   or: java -jar crawl-sight-0.1.0-SNAPSHOT.jar compare <before.json> <after.json>");
             System.exit(2);
         }
 
@@ -88,6 +97,31 @@ public class CrawlSightApplication {
         } catch (IOException | IllegalArgumentException exception) {
             System.err.println("CrawlSight failed: " + exception.getMessage());
             System.exit(1);
+        }
+    }
+
+    private static int compareReports(String[] args) {
+        if (args.length != 3) {
+            System.err.println("Usage: java -jar crawl-sight-0.1.0-SNAPSHOT.jar compare <before.json> <after.json>");
+            return 2;
+        }
+        try {
+            var changes = CrawlComparison.compare(Path.of(args[1]), Path.of(args[2]));
+            for (var status : CrawlComparison.Status.values()) {
+                var matching = changes.stream().filter(change -> change.status() == status).toList();
+                System.out.println(status.label() + ": " + matching.size());
+                for (var change : matching) {
+                    var key = change.key();
+                    String target = key.target().isEmpty() ? "" : " -> " + key.target();
+                    String qualifier = key.qualifier().isEmpty() ? "" : " [" + key.qualifier() + "]";
+                    System.out.printf("  %s%s %s%s (%s)%n",
+                            key.rule(), qualifier, key.source(), target, change.message());
+                }
+            }
+            return 0;
+        } catch (IOException | IllegalArgumentException exception) {
+            System.err.println("CrawlSight comparison failed: " + exception.getMessage());
+            return 1;
         }
     }
 

@@ -166,6 +166,29 @@ since timestamps vary between runs.
 The existing CSV options each define their own header and column order. A
 breaking CSV change will use a new export option with its own format.
 
+## Compare two crawls
+
+Save a JSON report before making changes and another after recrawling. Compare
+them in that order. The command reads local files without making HTTP requests.
+
+```sh
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar compare before.json after.json
+```
+
+Findings are matched by stable key and grouped as **New**, **Still present**,
+**Resolved**, or **Unverified**. A finding can be resolved only when the later
+report has enough evidence. For example, a missing title requires a successful
+HTML response with a nonblank title. A broken link requires evidence that the
+source removed the link or the linked target now returns a successful response.
+Hreflang reciprocity requires the original declaration to be gone or a confirmed
+return link. Findings whose later evidence is missing or whose rule has no
+resolution check appear as **Unverified**. A later hreflang finding whose
+target could not be verified also appears in that group.
+
+The command accepts schema version 1, including reports that predate the
+optional crawl timestamps and configuration. Findings do not affect the exit
+code. An unreadable, invalid, or unsupported report exits with code 1.
+
 ## Backend layout
 
 The Java packages separate crawling, HTTP, HTML inspection, shared models,

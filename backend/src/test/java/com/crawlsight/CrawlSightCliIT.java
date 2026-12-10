@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -97,6 +98,35 @@ class CrawlSightCliIT {
         assertTrue(usage.output().contains("Usage:"), usage.output());
     }
 
+    @Test
+    void comparesFixedHreflangAndLimitedRecrawlOffline() throws Exception {
+        Path before = directory.resolve("before.json");
+        Path after = directory.resolve("after.json");
+        Path limited = directory.resolve("limited.json");
+        try (Fixture site = new Fixture(200)) {
+            writeCrawl(site, before, "10");
+            site.returnLink = true;
+            writeCrawl(site, after, "10");
+            writeCrawl(site, limited, "1");
+        }
+
+        var fullResult = run("compare", before.toString(), after.toString());
+        assertEquals(0, fullResult.exitCode(), fullResult.output());
+        assertTrue(fullResult.output().contains("Resolved: 1\n  HREFLANG_RECIPROCITY [tr]"), fullResult.output());
+        assertTrue(fullResult.output().contains("Still present: 4"), fullResult.output());
+
+        var partialResult = run("compare", before.toString(), limited.toString());
+        assertEquals(0, partialResult.exitCode(), partialResult.output());
+        assertTrue(partialResult.output().contains("Resolved: 0"), partialResult.output());
+        assertTrue(partialResult.output().contains("Unverified: 4"), partialResult.output());
+        assertTrue(partialResult.output().contains("(target not verified)"), partialResult.output());
+    }
+
+    private void writeCrawl(Fixture site, Path destination, String limit) throws Exception {
+        var result = run("crawl", site.url("/"), limit, "--delay-ms", "1", "--json", destination.toString());
+        assertEquals(0, result.exitCode(), result.output());
+    }
+
     private ProcessResult run(String... args) throws Exception {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         Path jar = Path.of(System.getProperty("crawlsight.jar"));
@@ -126,6 +156,7 @@ class CrawlSightCliIT {
 
     private static final class Fixture implements AutoCloseable {
         private final HttpServer server;
+        private volatile boolean returnLink;
 
         Fixture(int robotsStatus) throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -140,7 +171,8 @@ class CrawlSightCliIT {
                       <a href="/untitled">Untitled</a><a href="/later">Later</a>
                     </body></html>
                     """);
-            respond("/tr", 200, "text/html", "<title>Türkçe</title>");
+            respond("/tr", 200, "text/html", () -> "<title>Türkçe</title>"
+                    + (returnLink ? "<link rel='alternate' hreflang='en' href='/'>" : ""));
             respond("/gone", 404, "text/html", "Not found");
             respond("/untitled", 200, "text/html", "<a href='/gone'>Also gone</a>");
             respond("/later", 200, "text/html", "<title>Later</title>");
@@ -148,9 +180,13 @@ class CrawlSightCliIT {
         }
 
         private void respond(String path, int status, String contentType, String body) {
+            respond(path, status, contentType, () -> body);
+        }
+
+        private void respond(String path, int status, String contentType, Supplier<String> body) {
             server.createContext(path, exchange -> {
                 try (exchange) {
-                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                    byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().set("Content-Type", contentType + "; charset=UTF-8");
                     exchange.sendResponseHeaders(status, bytes.length);
                     exchange.getResponseBody().write(bytes);

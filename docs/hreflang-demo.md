@@ -54,3 +54,19 @@ Add `--csv before.csv` to the crawl command in step 2, then use
 `--csv after.csv` when you rerun it in step 3. The first file should contain one
 finding beneath the header. The second should contain only the header. Use new
 filenames if you’ve already created those reports.
+
+
+## Compare the two crawls
+
+Add `--json before.json` to the crawl in step 2. After you add the return link,
+save a full recrawl with `--json after.json`. Then recrawl the fixed site with
+a page limit of `1` and save it as `limited.json`. Use distinct, unused filenames.
+
+```sh
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.1.0-SNAPSHOT.jar compare before.json limited.json
+```
+
+The full comparison reports the missing return link as **Resolved**. The
+limited comparison reports it as **Unverified** because the Turkish page was
+outside the page limit. The German variant is also unverified in that run.
