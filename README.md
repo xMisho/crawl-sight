@@ -213,3 +213,5 @@ Maven’s `verify` phase generates the JaCoCo report at
 `backend/target/site/jacoco/index.html`. Each successful CI run publishes a
 `backend-coverage` artifact. See the [pre-engine coverage baseline](docs/coverage-baseline.md)
 for line and branch coverage by package.
+
+For scale measurements, see the [local memory benchmark](docs/memory-benchmark.md).
