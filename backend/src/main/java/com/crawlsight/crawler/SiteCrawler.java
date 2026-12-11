@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.Consumer;
 
 @Component
 public class SiteCrawler {
@@ -49,15 +50,22 @@ public class SiteCrawler {
 
         URI seed = CrawlUrls.normalize(startUrl);
         try (var requests = fetcher.openSession(seed, delay)) {
-            return crawl(seed, maxPages, maxDiscovered, maxPending, requests);
+            return crawl(seed, maxPages, maxDiscovered, maxPending, requests, ignored -> {});
         }
     }
 
     public CrawlResult crawlApproved(ApprovedDestination destination, int maxPages, Duration delay,
                                      int maxDiscovered, int maxPending) throws IOException, InterruptedException {
+        return crawlApproved(destination, maxPages, delay, maxDiscovered, maxPending, ignored -> {});
+    }
+
+    public CrawlResult crawlApproved(ApprovedDestination destination, int maxPages, Duration delay,
+                                     int maxDiscovered, int maxPending, Consumer<Progress> progress)
+            throws IOException, InterruptedException {
         validateLimits(maxPages, delay, maxDiscovered, maxPending);
+        checkCancelled();
         try (var requests = fetcher.openApprovedSession(destination, delay)) {
-            return crawl(destination.url(), maxPages, maxDiscovered, maxPending, requests);
+            return crawl(destination.url(), maxPages, maxDiscovered, maxPending, requests, progress);
         }
     }
 
@@ -77,8 +85,10 @@ public class SiteCrawler {
     }
 
     private CrawlResult crawl(URI seed, int maxPages, int maxDiscovered, int maxPending,
-                              HttpFetcher.RequestSession requests)
+                              HttpFetcher.RequestSession requests, Consumer<Progress> progress)
             throws InterruptedException {
+        checkCancelled();
+        progress.accept(new Progress(0, 1, 1, 0));
         RobotsPolicy robots = RobotsPolicy.load(seed, requests);
         Queue<URI> pending = new ArrayDeque<>();
         Set<URI> discovered = new HashSet<>();
@@ -90,16 +100,20 @@ public class SiteCrawler {
         discovered.add(seed);
 
         while (!pending.isEmpty() && entries.size() < maxPages) {
+            checkCancelled();
             URI url = pending.remove();
             if (!robots.allows(url)) {
                 robotsSkipped.add(url);
+                progress.accept(new Progress(entries.size(), discovered.size(), pending.size(), robotsSkipped.size()));
                 continue;
             }
             try {
                 PageInspection page = inspector.inspect(url, requests);
+                checkCancelled();
                 entries.add(new CrawlEntry(url, page, null));
                 if (page.statusCode() >= 200 && page.statusCode() < 300) {
                     for (String link : page.internalLinks()) {
+                        checkCancelled();
                         URI target = CrawlUrls.normalize(URI.create(link));
                         if (discovered.contains(target)) {
                             continue;
@@ -121,11 +135,20 @@ public class SiteCrawler {
                 entries.add(new CrawlEntry(url, null, message == null
                         ? exception.getClass().getSimpleName() : message));
             }
+            checkCancelled();
+            progress.accept(new Progress(entries.size(), discovered.size(), pending.size(), robotsSkipped.size()));
         }
 
+        checkCancelled();
         return new CrawlResult(List.copyOf(entries), pending.size(), List.copyOf(robotsSkipped),
                 robots.error(), discovered.size(), discoveryTruncated, queueTruncated, List.copyOf(pending));
     }
+
+    private static void checkCancelled() throws InterruptedException {
+        if (Thread.interrupted()) throw new InterruptedException();
+    }
+
+    public record Progress(int attemptedPages, int discoveredUrls, int pendingUrls, int robotsSkipped) {}
 
     public record CrawlResult(List<CrawlEntry> entries, int remainingUrls,
                               List<URI> robotsSkipped, String robotsError,

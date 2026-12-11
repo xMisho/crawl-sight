@@ -65,6 +65,19 @@ class PackagedApiIT {
                     .header("Origin", origin.toString()).POST(HttpRequest.BodyPublishers.noBody()));
             assertError(sameOrigin, 405, "METHOD_NOT_ALLOWED");
 
+            URI jobsUrl = origin.resolve("/api/v1/jobs");
+            var prohibited = send(client, HttpRequest.newBuilder(jobsUrl).header("Origin", origin.toString())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"url\":\"http://127.0.0.1:8080/\"}")));
+            assertError(prohibited, 403, "DESTINATION_PROHIBITED");
+
+            var invalid = send(client, HttpRequest.newBuilder(jobsUrl).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"url\":\"https://example.com/\",\"maxPages\":51}")));
+            assertError(invalid, 400, "INVALID_CRAWL_CONFIGURATION");
+            var list = send(client, HttpRequest.newBuilder(jobsUrl).GET());
+            assertEquals(200, list.statusCode());
+            assertEquals(0, JSON.readTree(list.body()).size());
+
             assertEquals(403, rawStatus(origin, "Host: outside.example\r\nX-Forwarded-Host: " + origin.getAuthority()));
             assertEquals(403, rawStatus(origin, "Host: 127.0.0.1:" + (origin.getPort() == 8080 ? 8081 : 8080)));
             assertEquals(400, rawStatus(origin, ""));

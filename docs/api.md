@@ -10,10 +10,10 @@ curl -i http://127.0.0.1:8080/api/v1/status
 
 The API listens on IPv4 loopback. Use `serve <port>` to select a port or
 `serve 0` to let the OS reserve an available port. The command prints the
-actual address. Stop it with Ctrl+C. Inspection, crawling, and comparison
-remain command-line operations, and `view` launches the local report viewer.
+actual address. Stop it with Ctrl+C. The standalone inspection, crawl, and
+comparison commands still work, and `view` launches the local report viewer.
 
-## Available endpoint
+## Status and errors
 
 `GET /api/v1/status` returns HTTP 200 and the following JSON payload.
 
@@ -29,6 +29,33 @@ and code. For example, an unknown endpoint returns HTTP 404.
 {"code":"NOT_FOUND","message":"No endpoint matches this request."}
 ```
 
+## Crawl jobs
+
+Submit an authorized public site. A successful submission returns HTTP 202
+with a job snapshot and a relative `Location` header for its status URL.
+
+```sh
+curl -i http://127.0.0.1:8080/api/v1/jobs \
+  -H 'Content-Type: application/json' \
+  --data '{"url":"https://example.com/","maxPages":10,"delayMillis":1000}'
+```
+
+`url` is required. `maxPages` defaults to 20 and accepts 1–50.
+`delayMillis` defaults to 1000 and accepts 100–10000. Each job can discover
+up to 1000 URLs and hold up to 250 pending URLs.
+
+| Method and path | Response |
+| --- | --- |
+| `GET /api/v1/jobs` | Array of retained job snapshots, in submission order |
+| `GET /api/v1/jobs/{id}` | Current state, timestamps, optional reason, and progress counts |
+| `POST /api/v1/jobs/{id}/cancel` | Snapshot after cancellation or the existing terminal snapshot |
+| `GET /api/v1/jobs/{id}/report` | Schema v1 audit JSON, compatible with the CLI and viewer |
+
+Progress includes pages attempted, URLs discovered, URLs pending, and URLs
+skipped by robots.txt. Completed reports include crawl coverage even when
+the robots policy blocked the crawl. Active, cancelled, failed, or timed-out
+jobs return HTTP 409 for the report route. Unknown or evicted jobs return HTTP 404.
+
 ## Request and job safeguards
 
 The API accepts only the exact IPv4 loopback Host and the port bound by the
@@ -39,11 +66,17 @@ state-changing method must use `application/json`. The listener applies these
 checks before dispatch. The connector may reject malformed HTTP headers
 before an API error can be returned.
 
-The job service is exercised with injected workers. It bounds workers and
-queued jobs, atomically records terminal states, interrupts running work on
-cancellation or execution timeout, and evicts terminal jobs by age or count.
-A worker must cooperate with interruption, and it holds its slot until it
-returns. A job's execution timeout starts when its worker begins.
+The service uses two crawl workers and eight queue slots, with a two-minute
+execution timeout measured from worker start. Cancellation removes queued
+work and interrupts running work. A running worker holds its slot until it
+returns. Terminal jobs expire after 15 minutes. The service retains up to
+20 terminal jobs and 24 MiB of report data, with an 8 MiB limit per report.
+It evicts the oldest eligible jobs to stay within the count and byte budgets.
+
+DNS admission uses two resolver threads and four queue slots. Requests get
+three seconds to finish admission, including time in that queue. Saturation
+or timeout returns HTTP 503 without creating a job. A native resolver call
+that ignores interruption continues to occupy its slot until it returns.
 
 Destination admission accepts HTTP(S) URLs on standard ports and requires
 every DNS result to be a permitted public address. The job worker receives the
@@ -55,17 +88,17 @@ requests to the approved origin and port. It does not follow redirects or
 fall back to system DNS. A crawl of another origin needs separate admission.
 The standalone CLI retains its existing HTTP behavior.
 
-## Planned crawl-job contracts
+The integration tests authorize one exact IPv4 loopback fixture origin
+through test construction. Server mode uses the public-destination policy.
 
-Phase 1 exposes the status endpoint. The contracts below apply when the
-job and crawler endpoints are introduced.
+## Crawl-job outcomes
 
 | Scenario | Contract |
 | --- | --- |
 | Crawl accepted | Return HTTP 202 with the job ID. |
 | Queue full | Return HTTP 429. |
 | Invalid crawl configuration | Return HTTP 400. |
-| Prohibited destination | Reject the crawl without connecting to that destination. |
+| Prohibited destination | Return HTTP 403 before making a crawl connection. |
 | Unknown job ID | Return HTTP 404. |
 | Report requested before completion | Return HTTP 409. |
 | Queued job cancelled | Remove it from the queue and mark it cancelled. |

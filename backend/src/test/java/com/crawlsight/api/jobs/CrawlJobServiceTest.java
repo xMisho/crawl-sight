@@ -144,6 +144,25 @@ class CrawlJobServiceTest {
         }
     }
 
+    @Test
+    void evictsOldReportsByBytesAndFailsOversizedOutput() throws Exception {
+        var executions = new AtomicInteger();
+        try (var service = new CrawlJobService(publicFixture(), (destination, options, progress) ->
+                new byte[executions.incrementAndGet() == 3 ? 11 : 6],
+                limits(Duration.ofSeconds(5), 10, RETENTION), 10)) {
+            var first = service.submit(URL);
+            awaitState(service, first.id(), State.COMPLETED);
+            assertEquals(6, service.report(first.id()).length);
+            var second = service.submit(URL);
+            awaitState(service, second.id(), State.COMPLETED);
+            assertTrue(service.find(first.id()).isEmpty());
+            assertEquals(6, service.report(second.id()).length);
+            var third = service.submit(URL);
+            assertEquals("Audit report exceeds the size limit.", awaitState(service, third.id(), State.FAILED).reason());
+            assertThrows(CrawlJobService.ReportUnavailable.class, () -> service.report(third.id()));
+        }
+    }
+
     private static CrawlJob awaitState(CrawlJobService service, UUID id, State expected) throws Exception {
         long deadline = System.nanoTime() + SECONDS.toNanos(4);
         do {

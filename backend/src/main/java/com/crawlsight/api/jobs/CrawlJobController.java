@@ -1,0 +1,98 @@
+package com.crawlsight.api.jobs;
+
+import com.crawlsight.api.ApiErrorController.ApiError;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping(path = "/api/v1/jobs", produces = MediaType.APPLICATION_JSON_VALUE)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+public class CrawlJobController {
+    private final CrawlJobService jobs;
+
+    public CrawlJobController(CrawlJobService jobs) {
+        this.jobs = jobs;
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CrawlJob> start(@RequestBody CrawlRequest request) {
+        if (request.url() == null || request.url().isBlank() || request.url().length() > 4096) {
+            throw new IllegalArgumentException("Provide a crawl URL of at most 4096 characters.");
+        }
+        int maxPages = request.maxPages() == null ? 20 : request.maxPages();
+        long delayMillis = request.delayMillis() == null ? 1000 : request.delayMillis();
+        if (maxPages < 1 || maxPages > 50 || delayMillis < 100 || delayMillis > 10_000) {
+            throw new IllegalArgumentException("Use maxPages 1–50 and delayMillis 100–10000.");
+        }
+        var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis));
+        return ResponseEntity.accepted().location(URI.create("/api/v1/jobs/" + job.id())).body(job);
+    }
+
+    @GetMapping
+    public List<CrawlJob> list() {
+        return jobs.list();
+    }
+
+    @GetMapping("/{id}")
+    public CrawlJob status(@PathVariable UUID id) {
+        return jobs.find(id).orElseThrow(CrawlJobService.UnknownJob::new);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public CrawlJob cancel(@PathVariable UUID id) {
+        return jobs.cancel(id).orElseThrow(CrawlJobService.UnknownJob::new);
+    }
+
+    @GetMapping("/{id}/report")
+    public ResponseEntity<byte[]> report(@PathVariable UUID id) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(jobs.report(id));
+    }
+
+    @ExceptionHandler(CrawlJobService.UnknownJob.class)
+    ResponseEntity<ApiError> unknownJob() {
+        return error(404, "JOB_NOT_FOUND", "No retained job has that ID.");
+    }
+
+    @ExceptionHandler(CrawlJobService.ReportUnavailable.class)
+    ResponseEntity<ApiError> reportUnavailable() {
+        return error(409, "REPORT_UNAVAILABLE", "This job has no completed report.");
+    }
+
+    @ExceptionHandler(DestinationPolicy.ProhibitedDestinationException.class)
+    ResponseEntity<ApiError> prohibitedDestination() {
+        return error(403, "DESTINATION_PROHIBITED", "The crawl destination is not permitted.");
+    }
+
+    @ExceptionHandler(CrawlJobService.QueueFullException.class)
+    ResponseEntity<ApiError> queueFull() {
+        return error(429, "QUEUE_FULL", "The crawl queue is full.");
+    }
+
+    @ExceptionHandler(DestinationAdmission.Unavailable.class)
+    ResponseEntity<ApiError> destinationUnavailable(DestinationAdmission.Unavailable exception) {
+        return error(503, "DESTINATION_VALIDATION_UNAVAILABLE", exception.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ApiError> invalidConfiguration() {
+        return error(400, "INVALID_CRAWL_CONFIGURATION", "Provide an absolute HTTP(S) URL and valid crawl limits.");
+    }
+
+    private static ResponseEntity<ApiError> error(int status, String code, String message) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(code, message));
+    }
+
+    public record CrawlRequest(String url, Integer maxPages, Long delayMillis) {}
+}

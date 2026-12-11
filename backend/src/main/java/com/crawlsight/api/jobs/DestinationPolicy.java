@@ -11,13 +11,25 @@ import java.util.Objects;
 
 public final class DestinationPolicy {
     private final Resolver resolver;
+    private final URI fixtureOrigin;
 
     public DestinationPolicy() {
         this(host -> List.of(InetAddress.getAllByName(host)));
     }
 
     DestinationPolicy(Resolver resolver) {
+        this(resolver, null);
+    }
+
+    // Package-private fixture hook. Production configuration uses the public constructor.
+    DestinationPolicy(Resolver resolver, URI fixtureOrigin) {
         this.resolver = Objects.requireNonNull(resolver);
+        if (fixtureOrigin != null && (!fixtureOrigin.equals(CrawlUrls.normalize(fixtureOrigin).resolve("/"))
+                || !"127.0.0.1".equals(fixtureOrigin.getHost()) || !"http".equals(fixtureOrigin.getScheme())
+                || fixtureOrigin.getPort() < 1)) {
+            throw new IllegalArgumentException("A fixture must be an exact HTTP loopback origin with a port.");
+        }
+        this.fixtureOrigin = fixtureOrigin;
     }
 
     public ApprovedDestination approve(URI requested) {
@@ -25,6 +37,9 @@ public final class DestinationPolicy {
             throw new IllegalArgumentException("Use an absolute HTTP(S) URL without credentials.");
         }
         URI url = CrawlUrls.normalize(requested);
+        if (fixtureOrigin != null && fixtureOrigin.equals(url.resolve("/"))) {
+            return new ApprovedDestination(url, List.of(fixtureAddress()));
+        }
         if (url.getPort() != -1) throw prohibited();
         String host = url.getHost().toLowerCase(Locale.ROOT);
         if (host.contains("%")) throw prohibited();
@@ -41,6 +56,14 @@ public final class DestinationPolicy {
             return new ApprovedDestination(url, addresses);
         } catch (UnknownHostException exception) {
             throw prohibited();
+        }
+    }
+
+    private static InetAddress fixtureAddress() {
+        try {
+            return InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+        } catch (UnknownHostException exception) {
+            throw new AssertionError(exception);
         }
     }
 
@@ -89,7 +112,6 @@ public final class DestinationPolicy {
             return url;
         }
 
-        // The future transport must dial one of these addresses and retain the URL hostname for HTTP and TLS.
         public List<InetAddress> addresses() {
             return addresses;
         }

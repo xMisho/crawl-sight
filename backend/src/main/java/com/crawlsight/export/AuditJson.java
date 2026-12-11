@@ -9,6 +9,7 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,14 +30,19 @@ public final class AuditJson {
     public static void write(Path destination, URI startUrl, CrawlResult crawl, List<SeoFinding> findings,
                              CrawlMetadata metadata)
             throws IOException {
+        try (var output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            write(output, startUrl, crawl, findings, metadata);
+        }
+    }
+
+    public static void write(OutputStream output, URI startUrl, CrawlResult crawl, List<SeoFinding> findings,
+                             CrawlMetadata metadata) throws IOException {
         var coverage = new Coverage(crawl.discoveredUrls(), crawl.discoveryTruncated(),
                 crawl.queueTruncated(), crawl.robotsError(), urls(crawl));
         var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl),
                 metadata.startedAt().toString(), metadata.finishedAt().toString(), metadata.configuration(), coverage,
                 findings.stream().map(AuditJson::finding).toList());
-        try (var output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            WRITER.writeValue(output, report);
-        }
+        WRITER.writeValue(output, report);
     }
 
     private static List<UrlCoverage> urls(CrawlResult crawl) {
