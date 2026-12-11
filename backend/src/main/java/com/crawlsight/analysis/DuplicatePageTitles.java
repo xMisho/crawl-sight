@@ -12,6 +12,11 @@ public class DuplicatePageTitles implements SeoRule {
     public static final String RULE_ID = "DUPLICATE_PAGE_TITLE";
 
     @Override
+    public List<Descriptor> descriptors() {
+        return List.of(new Descriptor(RULE_ID, SeoFinding.Category.ON_PAGE));
+    }
+
+    @Override
     public List<Finding> evaluate(List<AuditPage> pages) {
         return DuplicateText.groups(pages, page -> page.inspection().title(), Finding::new);
     }

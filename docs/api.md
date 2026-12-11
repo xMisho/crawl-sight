@@ -56,6 +56,34 @@ skipped by robots.txt. Completed reports include crawl coverage even when
 the robots policy blocked the crawl. Active, cancelled, failed, or timed-out
 jobs return HTTP 409 for the report route. Unknown or evicted jobs return HTTP 404.
 
+## Compare reports
+
+`POST /api/v1/compare` accepts a JSON object containing two schema-v1 audit
+reports in `before` and `after`. It returns the same comparison result as the
+local viewer, including the ordered `changes` array and an `originMismatch`
+warning when applicable. Each change has a stable finding key, status,
+message, severity, and category. Use the original reports to inspect page
+observations, or use the CLI comparison export to save the full evidence.
+
+```sh
+jq -n --slurpfile before demo/reports/full/before.json \
+  --slurpfile after demo/reports/full/after.json \
+  '{before: $before[0], after: $after[0]}' |
+  curl -sS http://127.0.0.1:8080/api/v1/compare \
+    -H 'Content-Type: application/json' --data-binary @-
+```
+
+Comparison runs locally without making crawl requests. Invalid reports
+return HTTP 400 with `INVALID_REPORT`. The combined request limit is 20 MiB,
+and the server permits two comparisons at once, including request reading.
+Additional requests return HTTP 429 with `COMPARISON_BUSY`.
+
+## Rule catalogue
+
+`GET /api/v1/rules` returns an array of `id` and `category` values, sorted
+by ID, from the rules registered in the running audit engine. IDs match
+finding keys. Severity belongs to individual findings and can vary by outcome.
+
 ## Request and job safeguards
 
 The API accepts only the exact IPv4 loopback Host and the port bound by the
@@ -63,15 +91,21 @@ server, including with `serve 0`. Forwarded headers do not change the trusted
 address. A state-changing request may omit Origin for CLI use. When Origin is
 present, it must match the exact loopback origin. Requests with a body on a
 state-changing method must use `application/json`. The listener applies these
-checks before dispatch. The connector may reject malformed HTTP headers
+checks before dispatch. The API caps request bodies at 16 KiB, with a separate
+20 MiB limit for comparison submissions. Both limits apply to chunked requests.
+Oversized requests return HTTP 413 with `REQUEST_BODY_TOO_LARGE` before dispatch.
+The connector may reject malformed HTTP headers
 before an API error can be returned.
 
 The service uses two crawl workers and eight queue slots, with a two-minute
 execution timeout measured from worker start. Cancellation removes queued
 work and interrupts running work. A running worker holds its slot until it
-returns. Terminal jobs expire after 15 minutes. The service retains up to
+returns. Audit rules check for cancellation while scanning page evidence and
+during finding ordering. Terminal jobs expire after 15 minutes. The service retains up to
 20 terminal jobs and 24 MiB of report data, with an 8 MiB limit per report.
 It evicts the oldest eligible jobs to stay within the count and byte budgets.
+The 24 MiB budget covers stored report bytes. Total JVM memory also includes
+active crawl data, in-flight serialization, and HTTP buffers.
 
 DNS admission uses two resolver threads and four queue slots. Requests get
 three seconds to finish admission, including time in that queue. Saturation

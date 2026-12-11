@@ -316,4 +316,4 @@ For scale measurements, see the [local memory benchmark](docs/memory-benchmark.m
 
 ## Local HTTP API
 
-Run `serve [port]` to start the loopback-only API. See the [API documentation](docs/api.md) for crawl submission, progress, cancellation, report retrieval, and JSON errors.
+Run `serve [port]` to start the loopback-only API. See the [API documentation](docs/api.md) for crawl jobs, report comparison, the SEO rule catalogue, and JSON errors.

@@ -6,9 +6,14 @@ import com.crawlsight.model.PageInspection;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.util.AbstractList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SeoAuditEngineTest {
     @Test
@@ -42,6 +47,35 @@ class SeoAuditEngineTest {
                 new SeoAuditEngine(List.of(pages -> List.of(lowercase, uppercase))).audit(crawl));
         assertEquals(List.of(uppercase, lowercase),
                 new SeoAuditEngine(List.of(pages -> List.of(uppercase, lowercase))).audit(crawl));
+    }
+
+    @Test
+    void interruptsAnalysisInsideALargePageLinkScan() {
+        var inspected = new AtomicInteger();
+        URI url = URI.create("https://example.test/");
+        List<String> links = new AbstractList<>() {
+            @Override
+            public String get(int index) {
+                if (inspected.incrementAndGet() == 10) Thread.currentThread().interrupt();
+                return url.resolve("link-" + index).toString();
+            }
+
+            @Override
+            public int size() {
+                return 100_000;
+            }
+        };
+        var page = new PageInspection(200, "", "", List.of(), "", links, true, List.of());
+        var crawl = new CrawlResult(List.of(new CrawlEntry(url, page, null)), 0, List.of(), null);
+
+        try {
+            assertThrows(CancellationException.class,
+                    () -> new SeoAuditEngine(List.of(new BrokenLinks())).audit(crawl));
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertTrue(inspected.get() <= 11, "Audit should stop within the link loop.");
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     private static CrawlEntry untitledPage(URI url, URI link) {

@@ -1,5 +1,6 @@
 package com.crawlsight.model;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 
 import java.net.URI;
@@ -27,17 +28,21 @@ public record PageInspection(
     }
 
     public List<String> h1Headings() {
-        return headings.stream().filter(heading -> heading.tag().equals("h1")).map(Heading::text).toList();
+        return headings.stream().peek(heading -> Cancellation.check()).filter(heading -> heading.tag().equals("h1")).map(Heading::text).toList();
     }
 
     public List<String> canonicalDestinations() {
         return canonicalDeclarations.stream()
+                .peek(declaration -> Cancellation.check())
                 .map(UrlDeclaration::resolvedUrl)
                 .filter(url -> url != null && CrawlUrls.isHttpUrlWithoutCredentials(url))
                 .map(CrawlUrls::normalize)
                 .distinct()
                 .map(URI::toASCIIString)
-                .sorted()
+                .sorted((left, right) -> {
+                    Cancellation.check();
+                    return left.compareTo(right);
+                })
                 .toList();
     }
 

@@ -1,5 +1,6 @@
 package com.crawlsight.analysis;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.model.SeoFinding;
 import org.springframework.stereotype.Component;
 
@@ -21,9 +22,17 @@ public final class Indexability implements SeoRule {
             "max-snippet", "max-image-preview", "max-video-preview", "unavailable_after");
 
     @Override
+    public List<Descriptor> descriptors() {
+        return List.of(
+                new Descriptor(NOINDEX, SeoFinding.Category.ON_PAGE),
+                new Descriptor(CONFLICT, SeoFinding.Category.ON_PAGE));
+    }
+
+    @Override
     public List<Finding> evaluate(List<AuditPage> pages) {
         List<Finding> findings = new ArrayList<>();
         for (var page : pages) {
+            Cancellation.check();
             if (!page.successfulHtml()) continue;
             var meta = page.inspection().metaRobots();
             var headers = page.inspection().xRobotsTags();
@@ -38,11 +47,17 @@ public final class Indexability implements SeoRule {
         Map<String, Set<String>> scopes = new HashMap<>();
         Set<String> general = scopes.computeIfAbsent("", ignored -> new HashSet<>());
         for (String value : meta) {
-            for (String token : value.split(",")) add(general, token.strip().toLowerCase(Locale.ROOT));
+            Cancellation.check();
+            for (String token : value.split(",")) {
+                Cancellation.check();
+                add(general, token.strip().toLowerCase(Locale.ROOT));
+            }
         }
         for (String value : headers) {
+            Cancellation.check();
             String scope = "";
             for (String part : value.toLowerCase(Locale.ROOT).split(",")) {
+                Cancellation.check();
                 String token = part.strip();
                 int colon = token.indexOf(':');
                 if (colon >= 0) {
@@ -60,6 +75,7 @@ public final class Indexability implements SeoRule {
         boolean noindex = false;
         boolean conflict = false;
         for (Set<String> scoped : scopes.values()) {
+            Cancellation.check();
             boolean blocks = scoped.contains("noindex") || general.contains("noindex");
             boolean allows = scoped.contains("index") || general.contains("index");
             noindex |= blocks;

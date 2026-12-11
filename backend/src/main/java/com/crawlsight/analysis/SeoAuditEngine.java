@@ -1,5 +1,6 @@
 package com.crawlsight.analysis;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.SiteCrawler.CrawlResult;
 import com.crawlsight.model.SeoFinding;
 import org.springframework.stereotype.Component;
@@ -27,14 +28,28 @@ public class SeoAuditEngine {
         this.rules = List.copyOf(rules);
     }
 
+    public List<SeoRule.Descriptor> catalogue() {
+        return rules.stream().flatMap(rule -> rule.descriptors().stream()).distinct()
+                .sorted(Comparator.comparing(SeoRule.Descriptor::id)).toList();
+    }
+
     public List<SeoFinding> audit(CrawlResult crawl) {
+        Cancellation.check();
         List<AuditPage> pages = crawl.entries().stream()
+                .peek(entry -> Cancellation.check())
                 .filter(entry -> entry.page() != null)
                 .map(entry -> new AuditPage(entry.url(), entry.page()))
                 .toList();
-        return rules.stream()
+        var findings = rules.stream()
+                .peek(rule -> Cancellation.check())
                 .<SeoFinding>flatMap(rule -> rule.evaluate(pages).stream())
-                .sorted(FINDING_ORDER)
+                .peek(finding -> Cancellation.check())
+                .sorted((left, right) -> {
+                    Cancellation.check();
+                    return FINDING_ORDER.compare(left, right);
+                })
                 .toList();
+        Cancellation.check();
+        return findings;
     }
 }

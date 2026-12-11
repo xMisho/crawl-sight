@@ -1,5 +1,6 @@
 package com.crawlsight.analysis;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
@@ -21,15 +22,29 @@ public final class DestinationHealth implements SeoRule {
     public static final String LINK_REDIRECT = "INTERNAL_LINK_REDIRECT";
 
     @Override
+    public List<Descriptor> descriptors() {
+        return List.of(
+                new Descriptor(CANONICAL_ERROR, SeoFinding.Category.ON_PAGE),
+                new Descriptor(CANONICAL_REDIRECT, SeoFinding.Category.ON_PAGE),
+                new Descriptor(HREFLANG_ERROR, SeoFinding.Category.INTERNATIONAL_SEO),
+                new Descriptor(LINK_REDIRECT, SeoFinding.Category.INTERNAL_LINKS));
+    }
+
+    @Override
     public List<Finding> evaluate(List<AuditPage> pages) {
         Map<URI, PageInspection> responses = new HashMap<>();
-        for (var page : pages) responses.put(CrawlUrls.normalize(page.url()), page.inspection());
+        for (var page : pages) {
+            Cancellation.check();
+            responses.put(CrawlUrls.normalize(page.url()), page.inspection());
+        }
 
         Map<SeoFinding.Key, Finding> findings = new LinkedHashMap<>();
         for (var page : pages) {
+            Cancellation.check();
             if (!page.successfulHtml()) continue;
             URI source = CrawlUrls.normalize(page.url());
             for (String value : page.inspection().canonicalDestinations()) {
+                Cancellation.check();
                 URI target = URI.create(value);
                 var response = responses.get(target);
                 if (response == null) continue;
@@ -40,6 +55,7 @@ public final class DestinationHealth implements SeoRule {
                 }
             }
             for (var alternate : page.inspection().hreflang()) {
+                Cancellation.check();
                 URI target = CrawlUrls.normalize(alternate.target());
                 var response = responses.get(target);
                 if (response != null && isError(response.statusCode())) {
@@ -47,6 +63,7 @@ public final class DestinationHealth implements SeoRule {
                 }
             }
             for (String value : page.inspection().internalLinks()) {
+                Cancellation.check();
                 URI target = CrawlUrls.normalize(URI.create(value));
                 var response = responses.get(target);
                 if (response != null && isRedirect(response.statusCode())) {

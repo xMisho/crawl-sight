@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.ByteArrayInputStream;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -74,6 +75,20 @@ class PackagedApiIT {
             var invalid = send(client, HttpRequest.newBuilder(jobsUrl).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{\"url\":\"https://example.com/\",\"maxPages\":51}")));
             assertError(invalid, 400, "INVALID_CRAWL_CONFIGURATION");
+            String oversized = "{\"url\":\"https://example.com/\"}" + " ".repeat(16 * 1024);
+            var fixedLength = send(client, HttpRequest.newBuilder(jobsUrl).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(oversized)));
+            assertError(fixedLength, 413, "REQUEST_BODY_TOO_LARGE");
+            var chunked = send(client, HttpRequest.newBuilder(jobsUrl).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofInputStream(() ->
+                            new ByteArrayInputStream(oversized.getBytes(StandardCharsets.UTF_8)))));
+            assertError(chunked, 413, "REQUEST_BODY_TOO_LARGE");
+
+            String invalidBody = "{\"url\":\"https://example.com/\",\"maxPages\":51}";
+            var atLimit = send(client, HttpRequest.newBuilder(jobsUrl).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(invalidBody + " ".repeat(16 * 1024 - invalidBody.length()))));
+            assertError(atLimit, 400, "INVALID_CRAWL_CONFIGURATION");
+
             var list = send(client, HttpRequest.newBuilder(jobsUrl).GET());
             assertEquals(200, list.statusCode());
             assertEquals(0, JSON.readTree(list.body()).size());
@@ -107,6 +122,57 @@ class PackagedApiIT {
         }
     }
 
+    @Test
+    void comparesAuditReportsAndListsRegisteredRulesFromPackagedJar() throws Exception {
+        Path log = directory.resolve("comparison-api.log");
+        Process server = launch(log, "0").start();
+        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()) {
+            URI origin = awaitAddress(server, log);
+            Path jar = Path.of(System.getProperty("crawlsight.jar"));
+            Path samples = jar.getParent().getParent().getParent().resolve("demo/reports/full");
+            var payload = JSON.createObjectNode()
+                    .set("before", JSON.readTree(Files.readString(samples.resolve("before.json"))))
+                    .set("after", JSON.readTree(Files.readString(samples.resolve("after.json"))));
+            String body = payload.toString() + " ".repeat(16 * 1024);
+            URI compare = origin.resolve("/api/v1/compare");
+            var result = send(client, HttpRequest.newBuilder(compare).header("Content-Type", "application/json")
+                    .header("Origin", origin.toString()).POST(HttpRequest.BodyPublishers.ofString(body)));
+            assertEquals(200, result.statusCode(), result.body());
+            var actual = JSON.readTree(result.body());
+            var expected = com.crawlsight.compare.CrawlComparison.standard()
+                    .compare(payload.path("before"), payload.path("after"));
+            assertEquals(JSON.valueToTree(expected), actual);
+            assertEquals(21, actual.path("changes").size());
+
+            var invalid = send(client, HttpRequest.newBuilder(compare).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"before\":{\"schemaVersion\":2},\"after\":{}}")));
+            assertError(invalid, 400, "INVALID_REPORT");
+            var foreign = send(client, HttpRequest.newBuilder(compare).header("Content-Type", "application/json")
+                    .header("Origin", "https://outside.example").POST(HttpRequest.BodyPublishers.ofString("{}")));
+            assertError(foreign, 403, "INVALID_ORIGIN");
+
+            assertEquals(413, rawStatus(origin, "POST /api/v1/compare",
+                    "Host: " + origin.getAuthority() + "\r\nContent-Type: application/json\r\nContent-Length: "
+                            + (20 * 1024 * 1024 + 1)));
+
+            var rules = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/rules")).GET());
+            assertEquals(200, rules.statusCode(), rules.body());
+            var catalogue = JSON.readTree(rules.body());
+            assertEquals(19, catalogue.size());
+            var ids = catalogue.values().stream().map(rule -> rule.path("id").asString()).toList();
+            assertEquals(ids.stream().distinct().sorted().toList(), ids);
+            assertTrue(catalogue.values().stream().anyMatch(rule ->
+                    rule.path("id").asString().equals("HREFLANG_TARGET_ERROR")
+                            && rule.path("category").asString().equals("INTERNATIONAL_SEO")));
+        } finally {
+            server.destroy();
+            if (!server.waitFor(10, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+                assertTrue(server.waitFor(5, TimeUnit.SECONDS));
+            }
+        }
+    }
+
     private static ProcessBuilder launch(Path log, String port) {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         return new ProcessBuilder(java.toString(), "-jar", System.getProperty("crawlsight.jar"), "serve", port)
@@ -128,11 +194,16 @@ class PackagedApiIT {
     }
 
     private static int rawStatus(URI origin, String headers) throws Exception {
+        return rawStatus(origin, "GET /api/v1/status", headers);
+    }
+
+    private static int rawStatus(URI origin, String requestLine, String headers) throws Exception {
         try (var socket = new Socket("127.0.0.1", origin.getPort())) {
             socket.setSoTimeout(5000);
-            String request = "GET /api/v1/status HTTP/1.1\r\nConnection: close\r\n"
+            String request = requestLine + " HTTP/1.1\r\nConnection: close\r\n"
                     + (headers.isEmpty() ? "" : headers + "\r\n") + "\r\n";
             socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.shutdownOutput();
             String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
             return Integer.parseInt(response.split(" ", 3)[1]);
         }

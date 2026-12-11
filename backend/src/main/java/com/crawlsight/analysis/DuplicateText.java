@@ -1,5 +1,6 @@
 package com.crawlsight.analysis;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 
 import java.net.URI;
@@ -15,6 +16,7 @@ final class DuplicateText {
     static <T> List<T> groups(List<AuditPage> pages, Function<AuditPage, String> valueOf, GroupFactory<T> factory) {
         var groups = new TreeMap<URI, Map<String, TreeSet<URI>>>();
         for (AuditPage page : pages) {
+            Cancellation.check();
             String value = valueOf.apply(page);
             if (page.successfulHtml() && !value.isBlank()) {
                 URI url = CrawlUrls.normalize(page.url());
@@ -25,6 +27,7 @@ final class DuplicateText {
         }
         return groups.entrySet().stream()
                 .flatMap(group -> group.getValue().entrySet().stream()
+                        .peek(entry -> Cancellation.check())
                         .filter(entry -> entry.getValue().size() > 1)
                         .map(entry -> factory.create(group.getKey(), entry.getKey(), List.copyOf(entry.getValue()))))
                 .toList();

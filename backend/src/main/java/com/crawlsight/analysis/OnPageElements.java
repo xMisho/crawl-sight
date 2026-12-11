@@ -1,5 +1,6 @@
 package com.crawlsight.analysis;
 
+import com.crawlsight.Cancellation;
 import com.crawlsight.model.SeoFinding;
 import org.springframework.stereotype.Component;
 
@@ -17,12 +18,23 @@ public class OnPageElements implements SeoRule {
     public static final String MISSING_CANONICAL = "MISSING_CANONICAL";
 
     @Override
+    public List<Descriptor> descriptors() {
+        return List.of(
+                new Descriptor(MISSING_META_DESCRIPTION, SeoFinding.Category.ON_PAGE),
+                new Descriptor(DUPLICATE_META_DESCRIPTION, SeoFinding.Category.ON_PAGE),
+                new Descriptor(MISSING_H1, SeoFinding.Category.ON_PAGE),
+                new Descriptor(MULTIPLE_H1, SeoFinding.Category.ON_PAGE),
+                new Descriptor(MISSING_CANONICAL, SeoFinding.Category.ON_PAGE));
+    }
+
+    @Override
     public List<Finding> evaluate(List<AuditPage> pages) {
         List<Finding> findings = new ArrayList<>(DuplicateText.groups(
                 pages, page -> page.inspection().metaDescription(), (origin, description, urls) ->
                         new Finding(DUPLICATE_META_DESCRIPTION, origin, description,
                                 "Duplicate meta descriptions", Map.of("description", description, "urls", urls))));
         for (AuditPage page : pages) {
+            Cancellation.check();
             if (!page.successfulHtml()) continue;
             var inspection = page.inspection();
             var h1s = inspection.h1Headings();
