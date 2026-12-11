@@ -29,6 +29,12 @@ public final class CrawlComparison {
         return compare(AuditSnapshot.read(beforePath), AuditSnapshot.read(afterPath));
     }
 
+    public ComparisonReport compareWithEvidence(Path beforePath, Path afterPath) throws IOException {
+        var before = AuditSnapshot.read(beforePath);
+        var after = AuditSnapshot.read(afterPath);
+        return ComparisonReport.from(compare(before, after), before, after);
+    }
+
     public Result compare(JsonNode before, JsonNode after) {
         return compare(AuditSnapshot.fromJson(before), AuditSnapshot.fromJson(after));
     }

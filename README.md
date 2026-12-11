@@ -232,6 +232,24 @@ The command accepts schema version 1, including reports that predate the
 optional crawl timestamps and configuration. Findings do not affect the exit
 code. An unreadable, invalid, or unsupported report exits with code 1.
 
+Add `--json <path>` to save the comparison for scripts while keeping the
+terminal summary:
+
+```sh
+java -jar backend/target/crawl-sight-0.2.0.jar compare before.json after.json --json comparison.json
+```
+
+The comparison JSON has its own `schemaVersion` (currently 1). It contains
+`originMismatch` and an ordered `changes` array with stable finding keys,
+outcomes, messages, severity, and category. Each change has `before` and
+`after` sections with the original finding evidence and coverage observations
+for the source, applicable target, and any URLs in a grouped finding. A
+`null` observation means the report has no coverage record for that URL.
+An absent finding on one side has `null` finding evidence. Legacy reports
+can also leave severity and category `null`. Use a new output filename.
+An existing output or a write failure exits with code 1. Invalid option
+syntax exits with code 2.
+
 ## Local report viewer
 
 Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:

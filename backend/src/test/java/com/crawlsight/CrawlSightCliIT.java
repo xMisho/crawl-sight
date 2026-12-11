@@ -122,6 +122,53 @@ class CrawlSightCliIT {
         assertTrue(partialResult.output().contains("(target not verified)"), partialResult.output());
     }
 
+    @Test
+    void packagedComparisonExportsVersionedEvidenceAndPreservesExistingFiles() throws Exception {
+        Path jar = Path.of(System.getProperty("crawlsight.jar"));
+        Path samples = jar.getParent().getParent().getParent().resolve("demo/reports");
+        Path before = samples.resolve("full/before.json");
+        Path after = samples.resolve("full/after.json");
+        Path output = directory.resolve("comparison output.json");
+        var result = run("compare", before.toString(), after.toString(), "--json", output.toString());
+        assertEquals(0, result.exitCode(), result.output());
+        assertEquals(run("compare", before.toString(), after.toString()).output(), result.output());
+
+        JsonNode report = readJson(output);
+        assertEquals(1, report.path("schemaVersion").asInt());
+        assertTrue(report.path("originMismatch").isNull());
+        assertEquals(6, report.path("changes").size());
+        var duplicate = report.path("changes").values().stream()
+                .filter(change -> change.at("/key/rule").asString().equals("DUPLICATE_PAGE_TITLE"))
+                .findFirst().orElseThrow();
+        assertEquals("RESOLVED", duplicate.path("status").asString());
+        assertEquals("MEDIUM", duplicate.path("severity").asString());
+        assertEquals("ON_PAGE", duplicate.path("category").asString());
+        assertEquals(2, duplicate.at("/before/findingEvidence/urls").size());
+        assertTrue(duplicate.at("/after/findingEvidence").isNull());
+        assertTrue(duplicate.at("/after/observations").values().stream().anyMatch(row ->
+                row.at("/observation/html/title").asString("").equals("Product FAQ")));
+
+        var overwrite = run("compare", before.toString(), after.toString(), "--json", output.toString());
+        assertEquals(1, overwrite.exitCode(), overwrite.output());
+        assertEquals(report, readJson(output));
+        assertEquals(2, run("compare", before.toString(), after.toString(), "--json").exitCode());
+        assertEquals(2, run("compare", before.toString(), after.toString(), "--other", output.toString()).exitCode());
+
+        Path legacy = directory.resolve("legacy.json");
+        var legacyResult = run("compare", samples.resolve("before.json").toString(),
+                samples.resolve("after.json").toString(), "--json", legacy.toString());
+        assertEquals(0, legacyResult.exitCode(), legacyResult.output());
+        var legacyChanges = readJson(legacy).path("changes");
+        assertEquals(4, legacyChanges.size());
+        assertTrue(legacyChanges.get(0).path("severity").isNull());
+
+        Path invalid = directory.resolve("invalid.json");
+        Files.writeString(invalid, "{\"schemaVersion\":2}");
+        Path invalidOutput = directory.resolve("invalid-output.json");
+        assertEquals(1, run("compare", invalid.toString(), after.toString(), "--json", invalidOutput.toString()).exitCode());
+        assertFalse(Files.exists(invalidOutput));
+    }
+
     private void writeCrawl(Fixture site, Path destination, String limit) throws Exception {
         var result = run("crawl", site.url("/"), limit, "--delay-ms", "1", "--json", destination.toString());
         assertEquals(0, result.exitCode(), result.output());

@@ -7,6 +7,7 @@ import com.crawlsight.compare.CrawlComparison;
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.AuditJson;
 import com.crawlsight.export.BrokenLinksCsv;
+import com.crawlsight.export.ComparisonJson;
 import com.crawlsight.export.HreflangCsv;
 import com.crawlsight.export.InvalidHreflangCsv;
 import com.crawlsight.inspection.PageInspector;
@@ -48,7 +49,7 @@ public class CrawlSightApplication {
         if (crawl ? args.length < 3 || args.length % 2 == 0 : args.length != 1) {
             System.err.println("Usage: java -jar crawl-sight-0.2.0.jar <url>");
             System.err.println("   or: java -jar crawl-sight-0.2.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
-            System.err.println("   or: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json>");
+            System.err.println("   or: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json> [--json <path>]");
             System.err.println("   or: java -jar crawl-sight-0.2.0.jar view [port]");
             System.exit(2);
         }
@@ -127,12 +128,23 @@ public class CrawlSightApplication {
     }
 
     private static int compareReports(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Usage: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json>");
+        boolean export = args.length == 5 && args[3].equals("--json") && !args[4].isBlank();
+        if (args.length != 3 && !export) {
+            System.err.println("Usage: java -jar crawl-sight-0.2.0.jar compare <before.json> <after.json> [--json <path>]");
             return 2;
         }
         try {
-            var comparison = CrawlComparison.standard().compare(Path.of(args[1]), Path.of(args[2]));
+            Path before = Path.of(args[1]);
+            Path after = Path.of(args[2]);
+            var engine = CrawlComparison.standard();
+            CrawlComparison.Result comparison;
+            if (export) {
+                var report = engine.compareWithEvidence(before, after);
+                ComparisonJson.write(Path.of(args[4]), report);
+                comparison = report.result();
+            } else {
+                comparison = engine.compare(before, after);
+            }
             if (comparison.originMismatch() != null) {
                 var mismatch = comparison.originMismatch();
                 System.err.printf("Warning: reports start on different origins. Before: %s After: %s%n",

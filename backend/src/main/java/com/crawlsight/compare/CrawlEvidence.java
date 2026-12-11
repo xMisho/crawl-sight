@@ -21,6 +21,10 @@ public final class CrawlEvidence {
         return CrawlUrls.normalize(uri);
     }
 
+    JsonNode observation(URI url) {
+        return coverage.get(url);
+    }
+
     public JsonNode successfulHtml(URI url) {
         JsonNode row = coverage.get(url);
         if (!successfulResponse(url) || !row.path("html").isObject()) {
