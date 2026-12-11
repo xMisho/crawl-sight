@@ -41,14 +41,16 @@ class PackagedViewerIT {
             assertTrue(get(client, origin.resolve("/style.css")).contains(".finding-classification"));
 
             JsonNode changes = compare(client, origin, reports.resolve("full"));
-            assertEquals(6, changes.size());
-            for (String rule : new String[]{"CONFLICTING_CANONICALS", "DUPLICATE_PAGE_TITLE"}) {
+            assertEquals(21, changes.size());
+            for (String rule : new String[]{"CONFLICTING_CANONICALS", "DUPLICATE_PAGE_TITLE",
+                    "CANONICAL_TARGET_ERROR", "HREFLANG_TARGET_ERROR", "CONFLICTING_INDEXABILITY"}) {
                 var finding = changes.values().stream()
                         .filter(change -> change.at("/key/rule").asString().equals(rule))
                         .findFirst().orElseThrow();
                 assertEquals("RESOLVED", finding.path("status").asString());
                 assertEquals("MEDIUM", finding.path("severity").asString());
-                assertEquals("ON_PAGE", finding.path("category").asString());
+                assertEquals(rule.equals("HREFLANG_TARGET_ERROR") ? "INTERNATIONAL_SEO" : "ON_PAGE",
+                        finding.path("category").asString());
             }
 
             JsonNode legacy = compare(client, origin, reports);

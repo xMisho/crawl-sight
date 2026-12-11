@@ -14,7 +14,7 @@ Use a page on your own site or a local test server.
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.2.0.jar http://localhost:8000/
+java -jar backend/target/crawl-sight-0.3.0.jar http://localhost:8000/
 ```
 
 CrawlSight reports the HTTP status and extracts the title, meta description, headings,
@@ -26,7 +26,7 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
+java -jar backend/target/crawl-sight-0.3.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
@@ -106,7 +106,7 @@ Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
 columns `outcome`, `language`, `source_url`, and `target_url`.
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+java -jar backend/target/crawl-sight-0.3.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
 ```
 
 The terminal still shows the crawl summary. With zero findings the CSV contains
@@ -136,7 +136,7 @@ Add `--json <path>` to write a versioned report with all audit findings
 and crawl coverage.
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+java -jar backend/target/crawl-sight-0.3.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
 Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
@@ -185,13 +185,21 @@ to the same crawler. Hreflang checks flag pages that declare valid alternates
 without a self-reference and language codes that point to multiple distinct
 normalized destinations.
 
-Destination checks use responses already recorded in the crawl. They flag
-canonical and hreflang targets with HTTP 4xx or 5xx responses, plus canonical
-targets and internal links with redirect responses (300, 301, 302, 303, 307,
-or 308). CrawlSight checks only observed responses and records the Location
-header when available. A retained reference needs an observed 2xx target
-response to verify resolution. Targets outside crawl coverage produce no
-new HTTP-status finding and leave an existing finding unverified.
+Destination checks use HTTP responses recorded in the same crawl. CrawlSight
+discovers pages through same-origin internal links. A canonical or hreflang
+declaration alone does not schedule a request, and redirects are not followed.
+For example, a canonical target linked from another crawled page can be
+checked if the crawler visits it. An external target, a target skipped by
+robots.txt, or a target beyond the crawl limits has no observed HTTP status.
+Fetch errors also supply no HTTP status for these rules.
+
+For observed targets, the audit flags HTTP 4xx and 5xx responses for canonical
+and hreflang references, and HTTP 300, 301, 302, 303, 307, and 308 responses for
+canonical references and internal links. The report includes the Location
+header when available. To verify a fix, the later crawl must show either that
+the original reference was removed or that the retained target returned HTTP
+2xx. If the reference remains and the later report lacks a qualifying response,
+the finding stays **Unverified**.
 
 ### Report schema compatibility
 
@@ -215,7 +223,7 @@ Save a JSON report before making changes and another after recrawling. Compare
 them in that order. The command reads local files without making HTTP requests.
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.3.0.jar compare before.json after.json
 ```
 
 Findings are matched by stable key and grouped as **New**, **Still present**,
@@ -236,7 +244,7 @@ Add `--json <path>` to save the comparison for scripts while keeping the
 terminal summary:
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar compare before.json after.json --json comparison.json
+java -jar backend/target/crawl-sight-0.3.0.jar compare before.json after.json --json comparison.json
 ```
 
 The comparison JSON has its own `schemaVersion` (currently 1). It contains
@@ -255,13 +263,15 @@ syntax exits with code 2.
 Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:
 
 ```sh
-java -jar backend/target/crawl-sight-0.2.0.jar view
+java -jar backend/target/crawl-sight-0.3.0.jar view
 ```
 
 Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
 audit reports and select **Compare reports**. Try the included
 [sample before report](demo/reports/full/before.json) and [sample after report](demo/reports/full/after.json)
-to see canonical conflicts and duplicate titles alongside hreflang, broken links, and missing titles.
+to explore 21 findings across all four comparison outcomes. This synthetic
+demo combines on-page metadata, H1, indexability, hreflang, canonical, and
+destination checks on one example origin.
 The [v0.2.0 sample reports](demo/reports) also work in the viewer.
 Search findings by URL or keyword and filter by outcome, rule, severity, or category. The viewer selects the first visible finding and
 shows before-and-after evidence side by side on wider screens. It paginates

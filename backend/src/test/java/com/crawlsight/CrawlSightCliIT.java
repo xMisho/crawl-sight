@@ -136,7 +136,7 @@ class CrawlSightCliIT {
         JsonNode report = readJson(output);
         assertEquals(1, report.path("schemaVersion").asInt());
         assertTrue(report.path("originMismatch").isNull());
-        assertEquals(6, report.path("changes").size());
+        assertEquals(21, report.path("changes").size());
         var duplicate = report.path("changes").values().stream()
                 .filter(change -> change.at("/key/rule").asString().equals("DUPLICATE_PAGE_TITLE"))
                 .findFirst().orElseThrow();
