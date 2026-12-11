@@ -3,6 +3,7 @@ package com.crawlsight;
 import com.crawlsight.analysis.BrokenLinks;
 import com.crawlsight.analysis.HreflangReciprocity;
 import com.crawlsight.analysis.SeoAuditEngine;
+import com.crawlsight.api.ApiServer;
 import com.crawlsight.compare.CrawlComparison;
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.AuditJson;
@@ -16,6 +17,7 @@ import com.crawlsight.model.SeoFinding;
 import com.crawlsight.viewer.ReportViewer;
 
 import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 
@@ -31,6 +33,13 @@ import java.util.Set;
 @SpringBootApplication
 public class CrawlSightApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("serve")) {
+            int exitCode = ApiServer.start(args);
+            if (exitCode != 0) {
+                System.exit(exitCode);
+            }
+            return;
+        }
         if (args.length > 0 && args[0].equals("view")) {
             int exitCode = startViewer(args);
             if (exitCode != 0) {
@@ -51,13 +60,15 @@ public class CrawlSightApplication {
             System.err.println("   or: java -jar crawl-sight-0.3.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
             System.err.println("   or: java -jar crawl-sight-0.3.0.jar compare <before.json> <after.json> [--json <path>]");
             System.err.println("   or: java -jar crawl-sight-0.3.0.jar view [port]");
+            System.err.println("   or: java -jar crawl-sight-0.3.0.jar serve [port]");
             System.exit(2);
         }
 
         try (var context = new SpringApplicationBuilder(CrawlSightApplication.class)
+                .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .properties("logging.level.root=ERROR")
-                .run()) {
+                .run("--spring.main.web-application-type=none")) {
             if (crawl) {
                 int maxPages = parseLimit(args[2]);
                 URI startUrl = URI.create(args[1]);

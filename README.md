@@ -313,3 +313,7 @@ Maven’s `verify` phase generates the JaCoCo report at
 for line and branch coverage by package.
 
 For scale measurements, see the [local memory benchmark](docs/memory-benchmark.md).
+
+## Local HTTP API
+
+Run `serve [port]` to start the loopback-only API. See the [API documentation](docs/api.md) for the status endpoint, JSON errors, and planned crawl-job contracts.

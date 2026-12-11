@@ -1,0 +1,113 @@
+package com.crawlsight;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PackagedApiIT {
+    private static final Pattern ADDRESS = Pattern.compile("CrawlSight API: (http://127\\.0\\.0\\.1:[0-9]+)");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void servesStatusAndConsistentJsonErrorsFromThePackagedJar() throws Exception {
+        Path log = directory.resolve("api.log");
+        var command = launch(log, "0");
+        command.environment().put("SERVER_ADDRESS", "192.0.2.1");
+        Process server = command.start();
+        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()) {
+            URI origin = awaitAddress(server, log);
+            URI statusUrl = origin.resolve("/api/v1/status");
+            var status = send(client, HttpRequest.newBuilder(statusUrl).GET());
+            assertEquals(200, status.statusCode());
+            assertJson(status);
+            var body = JSON.readTree(status.body());
+            assertEquals("CrawlSight", body.path("service").asString());
+            assertEquals("ok", body.path("status").asString());
+            assertEquals(1, body.path("apiVersion").asInt());
+
+            var missing = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/unknown"))
+                    .header("Accept", "text/html").GET());
+            assertError(missing, 404, "NOT_FOUND");
+
+            var wrongMethod = send(client, HttpRequest.newBuilder(statusUrl)
+                    .POST(HttpRequest.BodyPublishers.noBody()));
+            assertError(wrongMethod, 405, "METHOD_NOT_ALLOWED");
+            assertTrue(wrongMethod.headers().firstValue("Allow").orElse("").contains("GET"));
+
+            var unacceptable = send(client, HttpRequest.newBuilder(statusUrl)
+                    .header("Accept", "text/html").GET());
+            assertError(unacceptable, 406, "NOT_ACCEPTABLE");
+        } finally {
+            server.destroy();
+            if (!server.waitFor(10, TimeUnit.SECONDS)) {
+                server.destroyForcibly();
+                assertTrue(server.waitFor(5, TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    @Test
+    void rejectsInvalidServerCommandBeforeStartingAListener() throws Exception {
+        Path log = directory.resolve("invalid-port.log");
+        Process server = launch(log, "65536").start();
+        try {
+            assertTrue(server.waitFor(10, TimeUnit.SECONDS));
+            assertEquals(2, server.exitValue());
+            String output = Files.readString(log);
+            assertTrue(output.contains("serve [port]"), output);
+            assertFalse(output.contains("CrawlSight API:"));
+        } finally {
+            if (server.isAlive()) server.destroyForcibly();
+        }
+    }
+
+    private static ProcessBuilder launch(Path log, String port) {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        return new ProcessBuilder(java.toString(), "-jar", System.getProperty("crawlsight.jar"), "serve", port)
+                .redirectErrorStream(true).redirectOutput(log.toFile());
+    }
+
+    private static URI awaitAddress(Process server, Path log) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (server.isAlive() && System.nanoTime() < deadline) {
+            var match = ADDRESS.matcher(Files.readString(log));
+            if (match.find()) return URI.create(match.group(1));
+            Thread.sleep(30);
+        }
+        throw new AssertionError("Packaged API failed to start: " + Files.readString(log));
+    }
+
+    private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder request) throws Exception {
+        return client.send(request.timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void assertError(HttpResponse<String> response, int status, String code) {
+        assertEquals(status, response.statusCode(), response.body());
+        assertJson(response);
+        var body = JSON.readTree(response.body());
+        assertEquals(code, body.path("code").asString());
+        assertFalse(body.path("message").asString("").isBlank());
+        assertEquals(2, body.size());
+    }
+
+    private static void assertJson(HttpResponse<String> response) {
+        assertTrue(response.headers().firstValue("content-type").orElse("").startsWith("application/json"));
+    }
+}
