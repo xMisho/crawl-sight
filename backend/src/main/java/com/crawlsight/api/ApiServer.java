@@ -6,7 +6,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 
 public final class ApiServer {
-    private static final String ADDRESS = "127.0.0.1";
+    static final String ADDRESS = "127.0.0.1";
 
     private ApiServer() {}
 
@@ -27,6 +27,7 @@ public final class ApiServer {
                     .properties("logging.level.root=ERROR")
                     .run("--spring.main.web-application-type=servlet", "--server.address=" + ADDRESS,
                             "--server.port=" + port, "--server.shutdown=graceful",
+                            "--server.forward-headers-strategy=none",
                             "--server.servlet.context-path=", "--spring.mvc.servlet.path=/",
                             "--spring.web.resources.add-mappings=false");
             String boundPort = context.getEnvironment().getRequiredProperty("local.server.port");

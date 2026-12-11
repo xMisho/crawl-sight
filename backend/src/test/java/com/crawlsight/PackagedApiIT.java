@@ -4,10 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,6 +56,20 @@ class PackagedApiIT {
             var unacceptable = send(client, HttpRequest.newBuilder(statusUrl)
                     .header("Accept", "text/html").GET());
             assertError(unacceptable, 406, "NOT_ACCEPTABLE");
+
+            var foreignOrigin = send(client, HttpRequest.newBuilder(statusUrl)
+                    .header("Origin", "https://outside.example").POST(HttpRequest.BodyPublishers.noBody()));
+            assertError(foreignOrigin, 403, "INVALID_ORIGIN");
+
+            var sameOrigin = send(client, HttpRequest.newBuilder(statusUrl)
+                    .header("Origin", origin.toString()).POST(HttpRequest.BodyPublishers.noBody()));
+            assertError(sameOrigin, 405, "METHOD_NOT_ALLOWED");
+
+            assertEquals(403, rawStatus(origin, "Host: outside.example\r\nX-Forwarded-Host: " + origin.getAuthority()));
+            assertEquals(403, rawStatus(origin, "Host: 127.0.0.1:" + (origin.getPort() == 8080 ? 8081 : 8080)));
+            assertEquals(400, rawStatus(origin, ""));
+            assertEquals(400, rawStatus(origin, "Host: 127.0.0.1:bad"));
+
         } finally {
             server.destroy();
             if (!server.waitFor(10, TimeUnit.SECONDS)) {
@@ -96,6 +112,17 @@ class PackagedApiIT {
 
     private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder request) throws Exception {
         return client.send(request.timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int rawStatus(URI origin, String headers) throws Exception {
+        try (var socket = new Socket("127.0.0.1", origin.getPort())) {
+            socket.setSoTimeout(5000);
+            String request = "GET /api/v1/status HTTP/1.1\r\nConnection: close\r\n"
+                    + (headers.isEmpty() ? "" : headers + "\r\n") + "\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+            return Integer.parseInt(response.split(" ", 3)[1]);
+        }
     }
 
     private static void assertError(HttpResponse<String> response, int status, String code) {

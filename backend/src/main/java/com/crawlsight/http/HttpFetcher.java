@@ -1,14 +1,17 @@
 package com.crawlsight.http;
 
+import com.crawlsight.api.jobs.DestinationPolicy.ApprovedDestination;
 import com.crawlsight.crawler.CrawlUrls;
 
 import org.springframework.stereotype.Component;
 
+import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 
 @Component
@@ -23,18 +26,36 @@ public class HttpFetcher {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    public HttpResponse<byte[]> fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
+    public Response fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
         try (var session = openSession(url, DEFAULT_DELAY)) {
             return session.fetch(url, maxBodyBytes);
         }
     }
 
     public RequestSession openSession(URI url, Duration delay) {
-        if (delay.isNegative() || delay.isZero()) {
-            throw new IllegalArgumentException("The request delay must be positive.");
+        return openSession(originOf(url), delay, null);
+    }
+
+    public RequestSession openApprovedSession(ApprovedDestination destination, Duration delay) throws IOException {
+        URI origin = originOf(destination.url());
+        try {
+            return openSession(origin, delay, new PinnedHttpTransport(origin, destination.addresses(),
+                    SSLContext.getDefault()));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IOException("Could not initialize TLS.", exception);
         }
-        URI origin = originOf(url);
-        return new RequestSession(origin, pacer.open(origin, delay));
+    }
+
+    private RequestSession openSession(URI origin, Duration delay, PinnedHttpTransport transport) {
+        try {
+            if (delay.isNegative() || delay.isZero()) {
+                throw new IllegalArgumentException("The request delay must be positive.");
+            }
+            return new RequestSession(origin, pacer.open(origin, delay), transport);
+        } catch (RuntimeException exception) {
+            if (transport != null) transport.close();
+            throw exception;
+        }
     }
 
     private static URI originOf(URI url) {
@@ -44,26 +65,31 @@ public class HttpFetcher {
         return CrawlUrls.normalize(url).resolve("/");
     }
 
-    private HttpResponse<byte[]> send(URI url, int maxBodyBytes) throws IOException, InterruptedException {
+    private Response send(URI url, int maxBodyBytes) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(url)
                 .timeout(Duration.ofSeconds(15))
                 .header("User-Agent", PRODUCT_TOKEN + "/0.1")
                 .GET()
                 .build();
-        return client.send(request, info -> new BoundedBodySubscriber(maxBodyBytes));
+        var response = client.send(request, info -> new BoundedBodySubscriber(maxBodyBytes));
+        return new Response(response.statusCode(), response.headers(), response.body());
     }
+
+    public record Response(int statusCode, HttpHeaders headers, byte[] body) {}
 
     public final class RequestSession implements AutoCloseable {
         private final URI origin;
         private final RequestPacer.Session pacing;
+        private final PinnedHttpTransport transport;
         private boolean closed;
 
-        private RequestSession(URI origin, RequestPacer.Session pacing) {
+        private RequestSession(URI origin, RequestPacer.Session pacing, PinnedHttpTransport transport) {
             this.origin = origin;
             this.pacing = pacing;
+            this.transport = transport;
         }
 
-        public synchronized HttpResponse<byte[]> fetch(URI url, int maxBodyBytes)
+        public synchronized Response fetch(URI url, int maxBodyBytes)
                 throws IOException, InterruptedException {
             if (closed) {
                 throw new IllegalStateException("The HTTP request session has closed.");
@@ -71,14 +97,19 @@ public class HttpFetcher {
             if (!origin.equals(originOf(url))) {
                 throw new IllegalArgumentException("The request URL must match the HTTP session origin.");
             }
-            return pacing.request(() -> send(url, maxBodyBytes));
+            return pacing.request(() -> transport == null ? send(url, maxBodyBytes)
+                    : transport.fetch(url, maxBodyBytes));
         }
 
         @Override
         public synchronized void close() {
             if (!closed) {
-                pacing.close();
                 closed = true;
+                try {
+                    if (transport != null) transport.close();
+                } finally {
+                    pacing.close();
+                }
             }
         }
     }

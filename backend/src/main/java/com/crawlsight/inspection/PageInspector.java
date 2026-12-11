@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpResponse;
 
 @Component
 public class PageInspector {
@@ -30,7 +29,7 @@ public class PageInspector {
         return inspectResponse(url, requests.fetch(url, PAGE_BODY_LIMIT_BYTES));
     }
 
-    private PageInspection inspectResponse(URI url, HttpResponse<byte[]> response) throws IOException {
+    private PageInspection inspectResponse(URI url, HttpFetcher.Response response) throws IOException {
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         int status = response.statusCode();
         var redirect = status >= 300 && status < 400

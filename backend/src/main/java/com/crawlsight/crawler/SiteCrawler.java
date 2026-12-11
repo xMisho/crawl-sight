@@ -1,5 +1,6 @@
 package com.crawlsight.crawler;
 
+import com.crawlsight.api.jobs.DestinationPolicy.ApprovedDestination;
 import com.crawlsight.http.HttpFetcher;
 import com.crawlsight.inspection.PageInspector;
 import com.crawlsight.model.PageInspection;
@@ -41,6 +42,26 @@ public class SiteCrawler {
 
     public CrawlResult crawl(URI startUrl, int maxPages, Duration delay, int maxDiscovered, int maxPending)
             throws InterruptedException {
+        validateLimits(maxPages, delay, maxDiscovered, maxPending);
+        if (!CrawlUrls.isHttpUrlWithoutCredentials(startUrl)) {
+            throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
+        }
+
+        URI seed = CrawlUrls.normalize(startUrl);
+        try (var requests = fetcher.openSession(seed, delay)) {
+            return crawl(seed, maxPages, maxDiscovered, maxPending, requests);
+        }
+    }
+
+    public CrawlResult crawlApproved(ApprovedDestination destination, int maxPages, Duration delay,
+                                     int maxDiscovered, int maxPending) throws IOException, InterruptedException {
+        validateLimits(maxPages, delay, maxDiscovered, maxPending);
+        try (var requests = fetcher.openApprovedSession(destination, delay)) {
+            return crawl(destination.url(), maxPages, maxDiscovered, maxPending, requests);
+        }
+    }
+
+    private static void validateLimits(int maxPages, Duration delay, int maxDiscovered, int maxPending) {
         if (maxDiscovered < 1) {
             throw new IllegalArgumentException("The discovery limit must be a positive integer.");
         }
@@ -52,14 +73,6 @@ public class SiteCrawler {
         }
         if (maxPages < 1) {
             throw new IllegalArgumentException("The page limit must be a positive integer.");
-        }
-        if (!CrawlUrls.isHttpUrlWithoutCredentials(startUrl)) {
-            throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
-        }
-
-        URI seed = CrawlUrls.normalize(startUrl);
-        try (var requests = fetcher.openSession(seed, delay)) {
-            return crawl(seed, maxPages, maxDiscovered, maxPending, requests);
         }
     }
 
