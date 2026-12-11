@@ -46,7 +46,8 @@ class MissingPageTitleTest {
 
         try (var context = new AnnotationConfigApplicationContext("com.crawlsight.analysis")) {
             assertEquals(List.of(new MissingPageTitle.Finding(absent.url())),
-                    context.getBean(SeoAuditEngine.class).audit(crawl));
+                    context.getBean(SeoAuditEngine.class).audit(crawl).stream()
+                            .filter(MissingPageTitle.Finding.class::isInstance).toList());
         }
     }
 

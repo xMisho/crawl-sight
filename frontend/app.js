@@ -8,6 +8,19 @@ const coverageLabels = {
   FETCHED: "Fetched", FETCH_ERROR: "Fetch error", SKIPPED_ROBOTS: "Robots skipped", UNVISITED: "Unvisited",
 };
 const ruleLabels = {
+  NOINDEX: "Noindex directive",
+  CONFLICTING_INDEXABILITY: "Conflicting indexability directives",
+  MISSING_HREFLANG_SELF_REFERENCE: "Missing hreflang self-reference",
+  CONFLICTING_HREFLANG: "Conflicting hreflang declarations",
+  CANONICAL_TARGET_ERROR: "Canonical target returns an HTTP error",
+  CANONICAL_TARGET_REDIRECT: "Canonical target redirects",
+  HREFLANG_TARGET_ERROR: "Hreflang target returns an HTTP error",
+  INTERNAL_LINK_REDIRECT: "Internal link points to a redirect",
+  MISSING_META_DESCRIPTION: "Missing meta description",
+  DUPLICATE_META_DESCRIPTION: "Duplicate meta descriptions",
+  MISSING_H1: "Missing H1 heading",
+  MULTIPLE_H1: "Multiple H1 headings",
+  MISSING_CANONICAL: "Missing canonical tag",
   CONFLICTING_CANONICALS: "Conflicting canonical URLs",
   DUPLICATE_PAGE_TITLE: "Duplicate page titles",
   BROKEN_INTERNAL_LINK: "Broken internal link",
@@ -17,6 +30,19 @@ const ruleLabels = {
 };
 
 const recommendations = {
+  NOINDEX: "Review whether the page should appear in search. Remove noindex from the applicable meta tags and response headers if it should be indexed.",
+  CONFLICTING_INDEXABILITY: "Make the robots meta tag and HTTP header agree for each affected crawler.",
+  MISSING_HREFLANG_SELF_REFERENCE: "Add a valid hreflang declaration for this page’s own language and URL.",
+  CONFLICTING_HREFLANG: "Choose one destination per hreflang language or region code on the page.",
+  CANONICAL_TARGET_ERROR: "Restore the canonical target or update the declaration to the preferred working URL.",
+  CANONICAL_TARGET_REDIRECT: "Point the canonical link at the preferred final URL that returns a successful response.",
+  HREFLANG_TARGET_ERROR: "Restore the alternate page or update the hreflang declaration to a working localized URL.",
+  INTERNAL_LINK_REDIRECT: "Update the link to point directly to the working final URL.",
+  MISSING_META_DESCRIPTION: "Add a nonblank meta description in the HTML head that summarizes the page.",
+  DUPLICATE_META_DESCRIPTION: "Write a distinct meta description for each page.",
+  MISSING_H1: "Add an H1 that describes the main topic of the page.",
+  MULTIPLE_H1: "Review the heading structure. Where one main heading makes sense, use H2 or lower for subsections.",
+  MISSING_CANONICAL: "Add a canonical link in the HTML head pointing to the preferred URL.",
   BROKEN_INTERNAL_LINK: "Update the source link to a working URL, restore the target page, or remove the link if it is obsolete.",
   CONFLICTING_CANONICALS: "Choose the preferred URL and keep a single canonical declaration pointing to it.",
   DUPLICATE_PAGE_TITLE: "Give each distinct page a title that describes its own content.",
@@ -26,6 +52,19 @@ const recommendations = {
 };
 
 const resolutionExplanations = {
+  NOINDEX: "The latest crawl found no applicable noindex directive in the recorded robots tags or headers.",
+  CONFLICTING_INDEXABILITY: "The latest crawl found no explicit index and noindex conflict within a crawler scope.",
+  MISSING_HREFLANG_SELF_REFERENCE: "The latest crawl confirmed a self-reference or found that the hreflang declarations were removed.",
+  CONFLICTING_HREFLANG: "The latest crawl found at most one destination for the affected language code.",
+  CANONICAL_TARGET_ERROR: "The latest crawl confirmed that the original reference was removed or that its target now responds successfully.",
+  CANONICAL_TARGET_REDIRECT: "The latest crawl confirmed that the original reference was removed or that its target now responds successfully.",
+  HREFLANG_TARGET_ERROR: "The latest crawl confirmed that the original reference was removed or that its target now responds successfully.",
+  INTERNAL_LINK_REDIRECT: "The latest crawl confirmed that the original reference was removed or that its target now responds successfully.",
+  MISSING_META_DESCRIPTION: "The latest crawl found a nonblank meta description.",
+  DUPLICATE_META_DESCRIPTION: "The latest crawl checked every previously affected page. At most one still uses the shared description.",
+  MISSING_H1: "The latest crawl found an H1 heading.",
+  MULTIPLE_H1: "The latest crawl found at most one H1 heading.",
+  MISSING_CANONICAL: "The latest crawl found a canonical declaration in the HTML head.",
   BROKEN_INTERNAL_LINK: "The latest crawl found that the source no longer links to the target or that the target now responds successfully.",
   CONFLICTING_CANONICALS: "The latest crawl found at most one distinct valid canonical URL on the page.",
   DUPLICATE_PAGE_TITLE: "The latest crawl checked every previously affected page. At most one still uses the shared title.",
@@ -373,7 +412,9 @@ function showEvidence(finding) {
   body.append(statusBadge(finding.status), element("p", finding.message, "description"));
   const classification = findingClassification(finding);
   if (classification) body.append(classification);
-  if (key.qualifier && key.rule !== "DUPLICATE_PAGE_TITLE") body.append(element("p", "Qualifier: " + key.qualifier, "muted"));
+  const duplicateDescription = key.rule === "DUPLICATE_META_DESCRIPTION";
+  const duplicateText = duplicateDescription || key.rule === "DUPLICATE_PAGE_TITLE";
+  if (key.qualifier && !duplicateText) body.append(element("p", "Qualifier: " + key.qualifier, "muted"));
   if (key.rule === "INVALID_HREFLANG") {
     body.append(element("p", "Declared target: " + (key.target || "(blank)"), "source"));
   }
@@ -385,7 +426,7 @@ function showEvidence(finding) {
     body.append(guidance);
   }
   const affectedUrls = new Set();
-  if (key.rule === "DUPLICATE_PAGE_TITLE") {
+  if (duplicateText) {
     for (const entry of state.reports) {
       const urls = entry.findings.get(findingKey(key))?.evidence?.urls;
       if (Array.isArray(urls)) {
@@ -394,9 +435,9 @@ function showEvidence(finding) {
     }
   }
   const urls = [...affectedUrls].sort();
-  if (key.rule === "DUPLICATE_PAGE_TITLE") {
+  if (duplicateText) {
     const group = element("p", undefined, "duplicate-group");
-    group.append(element("strong", "Shared title: "), document.createTextNode(key.qualifier));
+    group.append(element("strong", duplicateDescription ? "Shared description: " : "Shared title: "), document.createTextNode(key.qualifier));
     if (urls.length) group.append(element("span", urls.length + " affected URLs across both reports", "muted"));
     body.append(group);
   }
@@ -404,7 +445,7 @@ function showEvidence(finding) {
   for (const [index, entry] of state.reports.entries()) {
     const column = element("section", undefined, "evidence-column");
     column.append(element("h4", index === 0 ? "Before" : "After"));
-    if (key.rule === "DUPLICATE_PAGE_TITLE") {
+    if (duplicateText) {
       if (!urls.length) column.append(element("p", "Affected URLs unavailable.", "muted"));
       for (const url of urls) {
         column.append(pageEvidence("Page", url, entry.urls.get(url), key));
@@ -427,9 +468,15 @@ function pageEvidence(label, url, observation, key) {
   const code = observation?.statusCode ? " · HTTP " + observation.statusCode : "";
   details.append(element("summary", label + " · " + status + code), element("code", url, "address"));
   if (observation?.fetchError) details.append(element("p", observation.fetchError, "muted"));
-  const requiresSuccessfulHtml = key.rule === "CONFLICTING_CANONICALS" || key.rule === "DUPLICATE_PAGE_TITLE";
+  const requiresSuccessfulHtml = ["CONFLICTING_CANONICALS", "DUPLICATE_PAGE_TITLE",
+    "MISSING_META_DESCRIPTION", "DUPLICATE_META_DESCRIPTION", "MISSING_H1", "MULTIPLE_H1",
+    "MISSING_CANONICAL"].includes(key.rule);
   if (requiresSuccessfulHtml && (observation?.state !== "FETCHED" ||
       !(observation.statusCode >= 200 && observation.statusCode < 300))) return details;
+  const redirect = observation?.redirectLocation;
+  if (label === "Target" && redirect) {
+    details.append(element("p", "Location: " + (redirect.resolvedUrl ?? redirect.rawValue), "source"));
+  }
   const html = observation?.html;
   if (requiresSuccessfulHtml && !html) details.append(element("p", "No HTML observation recorded.", "muted"));
   if (!html) return details;
@@ -454,7 +501,55 @@ function pageEvidence(label, url, observation, key) {
       for (const destination of destinations) evidence.append(element("li", "Canonical: " + destination));
     }
   }
-  if (key.rule === "HREFLANG_RECIPROCITY" && Array.isArray(html.hreflang)) {
+  if (key.rule === "MISSING_META_DESCRIPTION" || key.rule === "DUPLICATE_META_DESCRIPTION") {
+    evidence.append(element("li", typeof html.metaDescription === "string"
+      ? "Meta description: " + (html.metaDescription.trim() || "(blank)")
+      : "Meta description unavailable in this report."));
+  }
+  if (key.rule === "MISSING_H1" || key.rule === "MULTIPLE_H1") {
+    if (Array.isArray(html.h1Headings)) {
+      evidence.append(element("li", "H1 headings: " + html.h1Headings.length));
+      for (const text of html.h1Headings) evidence.append(element("li", text || "(blank heading)"));
+    } else {
+      evidence.append(element("li", "H1 evidence unavailable in this report."));
+    }
+  }
+  if (key.rule === "MISSING_CANONICAL") {
+    if (Array.isArray(html.canonicalDeclarations)) {
+      if (!html.canonicalDeclarations.length) evidence.append(element("li", "No canonical tag."));
+      for (const declaration of html.canonicalDeclarations) {
+        evidence.append(element("li", "Declared canonical: " + (declaration?.rawValue || "(blank)")));
+      }
+    } else {
+      evidence.append(element("li", "Canonical tag evidence unavailable in this report."));
+    }
+  }
+  if (label === "Source" && ["NOINDEX", "CONFLICTING_INDEXABILITY"].includes(key.rule)) {
+    for (const [field, caption] of [["metaRobots", "Robots meta"], ["xRobotsTags", "X-Robots-Tag"]]) {
+      if (!Array.isArray(html[field])) {
+        evidence.append(element("li", caption + " evidence unavailable."));
+      } else if (!html[field].length) {
+        evidence.append(element("li", caption + ": none recorded."));
+      } else {
+        for (const value of html[field]) evidence.append(element("li", caption + ": " + value));
+      }
+    }
+  }
+  if (label === "Source" && ["CANONICAL_TARGET_ERROR", "CANONICAL_TARGET_REDIRECT",
+    "INTERNAL_LINK_REDIRECT"].includes(key.rule)) {
+    const references = key.rule === "INTERNAL_LINK_REDIRECT" ? html.internalLinks : html.canonicalDestinations;
+    if (!Array.isArray(references)) {
+      evidence.append(element("li", "Reference evidence unavailable."));
+    } else if (key.rule !== "INTERNAL_LINK_REDIRECT") {
+      if (!references.length) evidence.append(element("li", "No valid canonical destinations."));
+      for (const value of references) evidence.append(element("li", "Canonical: " + value));
+    } else {
+      evidence.append(element("li", references.includes(key.target) ? "Linked target: " + key.target
+        : "Original target not listed among the recorded links."));
+    }
+  }
+  if (["HREFLANG_RECIPROCITY", "MISSING_HREFLANG_SELF_REFERENCE", "CONFLICTING_HREFLANG",
+    "HREFLANG_TARGET_ERROR"].includes(key.rule) && Array.isArray(html.hreflang)) {
     if (!html.hreflang.length) evidence.append(element("li", "No hreflang declarations recorded."));
     for (const entry of html.hreflang) {
       evidence.append(element("li", entry.language + " → " + entry.target));

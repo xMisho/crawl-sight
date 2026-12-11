@@ -26,6 +26,10 @@ public record PageInspection(
                 List.of(), List.of(), List.of(), List.of(), null);
     }
 
+    public List<String> h1Headings() {
+        return headings.stream().filter(heading -> heading.tag().equals("h1")).map(Heading::text).toList();
+    }
+
     public List<String> canonicalDestinations() {
         return canonicalDeclarations.stream()
                 .map(UrlDeclaration::resolvedUrl)

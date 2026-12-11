@@ -44,20 +44,21 @@ public final class AuditJson {
         for (var entry : crawl.entries()) {
             var page = entry.page();
             if (page == null) {
-                urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null));
+                urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null, null));
             } else {
                 var observation = page.html()
                         ? new PageObservation(page.title(), page.internalLinks(), page.hreflang(),
-                                page.invalidHreflang(), page.canonicalDestinations())
+                                page.invalidHreflang(), page.canonicalDestinations(), page.metaDescription(),
+                                page.h1Headings(), page.canonicalDeclarations(), page.metaRobots(), page.xRobotsTags())
                         : null;
-                urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation));
+                urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation, page.redirectLocation()));
             }
         }
         for (URI url : crawl.robotsSkipped()) {
-            urls.add(new UrlCoverage(url, State.SKIPPED_ROBOTS, null, null, null));
+            urls.add(new UrlCoverage(url, State.SKIPPED_ROBOTS, null, null, null, null));
         }
         for (URI url : crawl.unvisitedUrls()) {
-            urls.add(new UrlCoverage(url, State.UNVISITED, null, null, null));
+            urls.add(new UrlCoverage(url, State.UNVISITED, null, null, null, null));
         }
         return urls;
     }
@@ -78,11 +79,14 @@ public final class AuditJson {
     private record Coverage(int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
                             String robotsError, List<UrlCoverage> urls) {}
 
-    private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html) {}
+    private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html,
+                               PageInspection.UrlDeclaration redirectLocation) {}
 
     private record PageObservation(String title, List<String> internalLinks, List<PageInspection.Hreflang> hreflang,
                                    List<PageInspection.InvalidHreflang> invalidHreflang,
-                                   List<String> canonicalDestinations) {}
+                                   List<String> canonicalDestinations, String metaDescription, List<String> h1Headings,
+                                   List<PageInspection.UrlDeclaration> canonicalDeclarations,
+                                   List<String> metaRobots, List<String> xRobotsTags) {}
 
     private record Finding(SeoFinding.Key key, String message, SeoFinding.Severity severity,
                            SeoFinding.Category category, Map<String, ?> evidence) {}

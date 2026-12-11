@@ -169,6 +169,30 @@ destinations. It verifies a duplicate title fix once every previously affected
 URL has a successful HTML observation with a known title and at most one
 still uses the original title. Missing evidence leaves the finding unverified.
 
+Additional on-page checks flag blank or absent meta descriptions, exact
+duplicate nonblank meta descriptions within an origin, missing or multiple
+HTML H1 elements, and absent canonical link tags in the HTML head. Multiple
+H1 headings are a review finding. A declared canonical tag with an invalid
+target still counts as a declaration for the missing-tag check.
+New reports carry the meta description, H1 text (including empty headings),
+and canonical declarations. Comparisons leave these findings unverified
+when required observations are unavailable in an older or partial report.
+
+Indexability checks read generic robots meta tags and X-Robots-Tag headers,
+including crawler-scoped headers. Noindex is informational because it can be
+intentional. Explicit index and noindex directives conflict when they apply
+to the same crawler. Hreflang checks flag pages that declare valid alternates
+without a self-reference and language codes that point to multiple distinct
+normalized destinations.
+
+Destination checks use responses already recorded in the crawl. They flag
+canonical and hreflang targets with HTTP 4xx or 5xx responses, plus canonical
+targets and internal links with redirect responses (300, 301, 302, 303, 307,
+or 308). CrawlSight checks only observed responses and records the Location
+header when available. A retained reference needs an observed 2xx target
+response to verify resolution. Targets outside crawl coverage produce no
+new HTTP-status finding and leave an existing finding unverified.
+
 ### Report schema compatibility
 
 The JSON `schemaVersion` identifies the format. Within a version, existing

@@ -164,19 +164,27 @@ class CrawlSightCliIT {
             respond("/", 200, "text/html", """
                     <html><head>
                       <title>Home</title>
+                      <meta name="description" content="Home page">
+                      <link rel="canonical" href="/">
                       <link rel="alternate" hreflang="tr" href="/tr">
+                      <link rel="alternate" hreflang="en" href="/">
                       <link rel="alternate" hreflang="en-UK" href="/">
                     </head><body>
-                      <a href="/tr">Turkish</a><a href="/gone">Gone</a>
+                      <h1>Home</h1><a href="/tr">Turkish</a><a href="/gone">Gone</a>
                       <a href="/untitled">Untitled</a><a href="/later">Later</a>
                     </body></html>
                     """);
-            respond("/tr", 200, "text/html", () -> "<title>Türkçe</title>"
-                    + (returnLink ? "<link rel='alternate' hreflang='en' href='/'>" : ""));
+            respond("/tr", 200, "text/html", () -> "<title>Türkçe</title>" + onPageMetadata("/tr", "Turkish landing page")
+                    + "<link rel='alternate' hreflang='tr' href='/tr'>"
+                    + (returnLink ? "<link rel='alternate' hreflang='en' href='/'>" : "") + "<h1>Türkçe</h1>");
             respond("/gone", 404, "text/html", "Not found");
-            respond("/untitled", 200, "text/html", "<a href='/gone'>Also gone</a>");
-            respond("/later", 200, "text/html", "<title>Later</title>");
+            respond("/untitled", 200, "text/html", onPageMetadata("/untitled", "Untitled example") + "<h1>Example</h1><a href='/gone'>Also gone</a>");
+            respond("/later", 200, "text/html", "<title>Later</title>" + onPageMetadata("/later", "Later example") + "<h1>Later</h1>");
             server.start();
+        }
+
+        private static String onPageMetadata(String path, String description) {
+            return "<meta name='description' content='" + description + "'><link rel='canonical' href='" + path + "'>";
         }
 
         private void respond(String path, int status, String contentType, String body) {
