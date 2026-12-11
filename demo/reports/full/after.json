@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "startUrl": "https://example.test/en",
+  "startedAt": "2026-12-10T09:00:00Z",
+  "finishedAt": "2026-12-10T09:00:04Z",
+  "configuration": {
+    "maxPages": 20,
+    "maxDiscoveredUrls": 10000,
+    "maxPendingUrls": 2000,
+    "delayMillis": 1000
+  },
+  "coverage": {
+    "discoveredUrls": 7,
+    "discoveryTruncated": false,
+    "queueTruncated": false,
+    "robotsError": null,
+    "urls": [
+      {
+        "url": "https://example.test/en",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Example | English",
+          "internalLinks": [
+            "https://example.test/tr",
+            "https://example.test/contact",
+            "https://example.test/pricing",
+            "https://example.test/old-guide",
+            "https://example.test/guide",
+            "https://example.test/faq"
+          ],
+          "hreflang": [
+            {
+              "language": "en",
+              "target": "https://example.test/en"
+            },
+            {
+              "language": "tr",
+              "target": "https://example.test/tr"
+            }
+          ],
+          "invalidHreflang": [],
+          "canonicalDestinations": []
+        }
+      },
+      {
+        "url": "https://example.test/contact",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Contact us",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": [],
+          "canonicalDestinations": []
+        }
+      },
+      {
+        "url": "https://example.test/pricing",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": [],
+          "canonicalDestinations": []
+        }
+      },
+      {
+        "url": "https://example.test/old-guide",
+        "state": "FETCHED",
+        "statusCode": 404,
+        "fetchError": null,
+        "html": {
+          "title": "Page not found",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": [],
+          "canonicalDestinations": []
+        }
+      },
+      {
+        "url": "https://example.test/tr",
+        "state": "SKIPPED_ROBOTS",
+        "statusCode": null,
+        "fetchError": null,
+        "html": null
+      },
+      {
+        "url": "https://example.test/guide",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Product guide",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": [],
+          "canonicalDestinations": [
+            "https://example.test/guide"
+          ]
+        }
+      },
+      {
+        "url": "https://example.test/faq",
+        "state": "FETCHED",
+        "statusCode": 200,
+        "fetchError": null,
+        "html": {
+          "title": "Product FAQ",
+          "internalLinks": [],
+          "hreflang": [],
+          "invalidHreflang": [],
+          "canonicalDestinations": [
+            "https://example.test/faq"
+          ]
+        }
+      }
+    ]
+  },
+  "findings": [
+    {
+      "key": {
+        "rule": "BROKEN_INTERNAL_LINK",
+        "source": "https://example.test/en",
+        "target": "https://example.test/old-guide",
+        "qualifier": ""
+      },
+      "message": "Broken internal link",
+      "evidence": {
+        "statusCode": 404
+      },
+      "category": "INTERNAL_LINKS",
+      "severity": "MEDIUM"
+    },
+    {
+      "key": {
+        "rule": "HREFLANG_RECIPROCITY",
+        "source": "https://example.test/en",
+        "target": "https://example.test/tr",
+        "qualifier": "tr"
+      },
+      "message": "target not verified",
+      "evidence": {
+        "outcome": "UNVERIFIED",
+        "language": "tr"
+      },
+      "category": "INTERNATIONAL_SEO",
+      "severity": "INFO"
+    },
+    {
+      "key": {
+        "rule": "MISSING_PAGE_TITLE",
+        "source": "https://example.test/pricing",
+        "target": "",
+        "qualifier": ""
+      },
+      "message": "Missing page title",
+      "evidence": {},
+      "category": "ON_PAGE",
+      "severity": "MEDIUM"
+    }
+  ]
+}

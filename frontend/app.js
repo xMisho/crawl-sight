@@ -8,10 +8,30 @@ const coverageLabels = {
   FETCHED: "Fetched", FETCH_ERROR: "Fetch error", SKIPPED_ROBOTS: "Robots skipped", UNVISITED: "Unvisited",
 };
 const ruleLabels = {
+  CONFLICTING_CANONICALS: "Conflicting canonical URLs",
+  DUPLICATE_PAGE_TITLE: "Duplicate page titles",
   BROKEN_INTERNAL_LINK: "Broken internal link",
   HREFLANG_RECIPROCITY: "Hreflang reciprocity",
   INVALID_HREFLANG: "Invalid hreflang",
   MISSING_PAGE_TITLE: "Missing page title",
+};
+
+const recommendations = {
+  BROKEN_INTERNAL_LINK: "Update the source link to a working URL, restore the target page, or remove the link if it is obsolete.",
+  CONFLICTING_CANONICALS: "Choose the preferred URL and keep a single canonical declaration pointing to it.",
+  DUPLICATE_PAGE_TITLE: "Give each distinct page a title that describes its own content.",
+  HREFLANG_RECIPROCITY: "Ensure the alternate page can be crawled and declares a return hreflang link to the source.",
+  INVALID_HREFLANG: "Correct the language and region codes and make sure the declaration points to a valid HTTP(S) URL.",
+  MISSING_PAGE_TITLE: "Add a descriptive, nonblank title element inside the page’s HTML head.",
+};
+
+const resolutionExplanations = {
+  BROKEN_INTERNAL_LINK: "The latest crawl found that the source no longer links to the target or that the target now responds successfully.",
+  CONFLICTING_CANONICALS: "The latest crawl found at most one distinct valid canonical URL on the page.",
+  DUPLICATE_PAGE_TITLE: "The latest crawl checked every previously affected page. At most one still uses the shared title.",
+  HREFLANG_RECIPROCITY: "The latest crawl found a return hreflang link or confirmed that the source removed the original alternate declaration.",
+  INVALID_HREFLANG: "The latest crawl confirmed that the original invalid declaration is gone.",
+  MISSING_PAGE_TITLE: "The latest crawl found a nonblank title on the page.",
 };
 
 const state = {
@@ -41,6 +61,17 @@ function findingCount(count) {
 
 function ruleLabel(rule) {
   return ruleLabels[rule] ?? rule;
+}
+
+const unclassified = "UNCLASSIFIED";
+
+function classificationLabel(value) {
+  return value === unclassified ? "Unclassified" : value.toLowerCase().replaceAll("_", " ")
+    .replace(/^./, (letter) => letter.toUpperCase()).replace(/\bseo\b/g, "SEO");
+}
+
+function findingKey(key) {
+  return JSON.stringify([key.rule, key.source, key.target, key.qualifier]);
 }
 
 function setStatus(message, error = false) {
@@ -99,6 +130,10 @@ byId("report-form").addEventListener("submit", async (event) => {
     fillSelect(byId("outcome"), "All outcomes", Object.entries(labels));
     const rules = [...new Set(state.changes.map((finding) => finding.key.rule))].sort();
     fillSelect(byId("rule"), "All rules", rules.map((rule) => [rule, ruleLabel(rule)]));
+    for (const field of ["severity", "category"]) {
+      const values = [...new Set(state.changes.map((finding) => finding[field] ?? unclassified))].sort();
+      fillSelect(byId(field), "All", values.map((value) => [value, classificationLabel(value)]));
+    }
     byId("result-total").textContent = findingCount(state.changes.length);
     renderSummary();
     renderCoverage();
@@ -146,7 +181,8 @@ function indexReport(report, filename) {
   for (const record of coverage.urls) {
     urls.set(record.url, record);
   }
-  return {report, filename, urls};
+  const findings = new Map(report.findings.map((finding) => [findingKey(finding.key), finding]));
+  return {report, filename, urls, findings};
 }
 
 function renderSummary() {
@@ -239,12 +275,45 @@ function matchesSearch(finding, terms) {
   return terms.every((term) => text.includes(term));
 }
 
+function findingClassification(finding) {
+  if (!finding.severity && !finding.category) return null;
+  const classification = element("div", undefined, "finding-classification");
+  if (finding.severity) {
+    const severity = element("span", classificationLabel(finding.severity), "severity");
+    severity.dataset.level = finding.severity;
+    severity.setAttribute("aria-label", "Severity: " + severity.textContent);
+    classification.append(severity);
+  }
+  if (finding.category) classification.append(element("span", classificationLabel(finding.category), "muted"));
+  return classification;
+}
+
+function guidanceFor(finding) {
+  const rule = finding.key.rule;
+  if (finding.status === "RESOLVED") {
+    const explanation = Object.hasOwn(resolutionExplanations, rule)
+      ? resolutionExplanations[rule] : "The latest crawl provided enough evidence to confirm resolution.";
+    return ["Why this is resolved", explanation];
+  }
+  if (finding.status === "UNVERIFIED") {
+    const detail = rule === "HREFLANG_RECIPROCITY"
+      ? "Recrawl the source and alternate pages so CrawlSight can check for a return hreflang link."
+      : "Recrawl the affected pages to collect enough evidence to check whether the issue is fixed.";
+    return ["How to verify", detail];
+  }
+  return Object.hasOwn(recommendations, rule) ? ["How to fix", recommendations[rule]] : null;
+}
+
 function renderFindings() {
   const outcome = byId("outcome").value;
   const rule = byId("rule").value;
+  const severity = byId("severity").value;
+  const category = byId("category").value;
   const terms = byId("search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const visible = state.changes.filter((finding) =>
     (!outcome || finding.status === outcome) && (!rule || finding.key.rule === rule)
+      && (!severity || (finding.severity ?? unclassified) === severity)
+      && (!category || (finding.category ?? unclassified) === category)
       && matchesSearch(finding, terms));
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const start = state.page * pageSize;
@@ -275,6 +344,8 @@ function renderFindings() {
       }
     });
     ruleCell.append(button, element("span", finding.key.source, "source"));
+    const classification = findingClassification(finding);
+    if (classification) ruleCell.append(classification);
     row.append(badgeCell, ruleCell);
     rows.append(row);
   }
@@ -300,17 +371,49 @@ function showEvidence(finding) {
   }
   const {key} = finding;
   body.append(statusBadge(finding.status), element("p", finding.message, "description"));
-  if (key.qualifier) body.append(element("p", "Qualifier: " + key.qualifier, "muted"));
+  const classification = findingClassification(finding);
+  if (classification) body.append(classification);
+  if (key.qualifier && key.rule !== "DUPLICATE_PAGE_TITLE") body.append(element("p", "Qualifier: " + key.qualifier, "muted"));
   if (key.rule === "INVALID_HREFLANG") {
     body.append(element("p", "Declared target: " + (key.target || "(blank)"), "source"));
+  }
+  const advice = guidanceFor(finding);
+  if (advice) {
+    const [heading, explanation] = advice;
+    const guidance = element("div", undefined, "recommendation");
+    guidance.append(element("strong", heading), element("p", explanation));
+    body.append(guidance);
+  }
+  const affectedUrls = new Set();
+  if (key.rule === "DUPLICATE_PAGE_TITLE") {
+    for (const entry of state.reports) {
+      const urls = entry.findings.get(findingKey(key))?.evidence?.urls;
+      if (Array.isArray(urls)) {
+        for (const url of urls) if (typeof url === "string") affectedUrls.add(url);
+      }
+    }
+  }
+  const urls = [...affectedUrls].sort();
+  if (key.rule === "DUPLICATE_PAGE_TITLE") {
+    const group = element("p", undefined, "duplicate-group");
+    group.append(element("strong", "Shared title: "), document.createTextNode(key.qualifier));
+    if (urls.length) group.append(element("span", urls.length + " affected URLs across both reports", "muted"));
+    body.append(group);
   }
   const columns = element("div", undefined, "evidence-columns");
   for (const [index, entry] of state.reports.entries()) {
     const column = element("section", undefined, "evidence-column");
     column.append(element("h4", index === 0 ? "Before" : "After"));
-    column.append(pageEvidence("Source", key.source, entry.urls.get(key.source), key));
-    if (key.target && key.rule !== "INVALID_HREFLANG") {
-      column.append(pageEvidence("Target", key.target, entry.urls.get(key.target), key));
+    if (key.rule === "DUPLICATE_PAGE_TITLE") {
+      if (!urls.length) column.append(element("p", "Affected URLs unavailable.", "muted"));
+      for (const url of urls) {
+        column.append(pageEvidence("Page", url, entry.urls.get(url), key));
+      }
+    } else {
+      column.append(pageEvidence("Source", key.source, entry.urls.get(key.source), key));
+      if (key.target && key.rule !== "INVALID_HREFLANG") {
+        column.append(pageEvidence("Target", key.target, entry.urls.get(key.target), key));
+      }
     }
     columns.append(column);
   }
@@ -324,12 +427,32 @@ function pageEvidence(label, url, observation, key) {
   const code = observation?.statusCode ? " · HTTP " + observation.statusCode : "";
   details.append(element("summary", label + " · " + status + code), element("code", url, "address"));
   if (observation?.fetchError) details.append(element("p", observation.fetchError, "muted"));
+  const requiresSuccessfulHtml = key.rule === "CONFLICTING_CANONICALS" || key.rule === "DUPLICATE_PAGE_TITLE";
+  if (requiresSuccessfulHtml && (observation?.state !== "FETCHED" ||
+      !(observation.statusCode >= 200 && observation.statusCode < 300))) return details;
   const html = observation?.html;
+  if (requiresSuccessfulHtml && !html) details.append(element("p", "No HTML observation recorded.", "muted"));
   if (!html) return details;
 
   const evidence = element("ul");
   if (key.rule === "MISSING_PAGE_TITLE" && typeof html.title === "string") {
     evidence.append(element("li", "Title: " + (html.title.trim() || "(blank)")));
+  }
+  if (key.rule === "DUPLICATE_PAGE_TITLE") {
+    const matches = html.title === key.qualifier;
+    evidence.append(element("li", typeof html.title === "string"
+      ? (matches ? "Shares title: " : "Title: ") + (html.title.trim() || "(blank)")
+      : "Title unavailable in this report."));
+  }
+  if (key.rule === "CONFLICTING_CANONICALS") {
+    const destinations = html.canonicalDestinations;
+    if (!Array.isArray(destinations)) {
+      evidence.append(element("li", "Canonical evidence unavailable in this report."));
+    } else if (!destinations.length) {
+      evidence.append(element("li", "No valid canonical destinations."));
+    } else {
+      for (const destination of destinations) evidence.append(element("li", "Canonical: " + destination));
+    }
   }
   if (key.rule === "HREFLANG_RECIPROCITY" && Array.isArray(html.hreflang)) {
     if (!html.hreflang.length) evidence.append(element("li", "No hreflang declarations recorded."));
@@ -364,6 +487,8 @@ byId("search").addEventListener("input", () => {
 });
 byId("outcome").addEventListener("change", resetFilters);
 byId("rule").addEventListener("change", resetFilters);
+byId("severity").addEventListener("change", resetFilters);
+byId("category").addEventListener("change", resetFilters);
 byId("previous").addEventListener("click", () => {
   state.page--;
   state.selected = null;

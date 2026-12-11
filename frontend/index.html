@@ -45,10 +45,10 @@
               <input id="search" type="search" placeholder="URL, keyword, or rule" autocomplete="off">
             </div>
             <div class="filters">
-              <label for="outcome">Outcome</label>
-              <select id="outcome"></select>
-              <label for="rule">Rule</label>
-              <select id="rule"></select>
+              <label>Outcome <select id="outcome"></select></label>
+              <label>Rule <select id="rule"></select></label>
+              <label>Severity <select id="severity"></select></label>
+              <label>Category <select id="category"></select></label>
             </div>
           </div>
           <p id="empty-findings" class="empty" hidden></p>
@@ -62,7 +62,7 @@
             <button id="previous" type="button">Previous</button><span id="page-status"></span><button id="next" type="button">Next</button>
           </nav>
         </section>
-        <aside class="panel evidence" id="evidence" aria-labelledby="evidence-heading">
+        <aside class="panel evidence" id="evidence" tabindex="0" aria-labelledby="evidence-heading">
           <h3 id="evidence-heading">Finding evidence</h3>
           <div id="evidence-body"><p class="muted">Select a finding to see what each crawl observed.</p></div>
         </aside>

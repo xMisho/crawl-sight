@@ -218,9 +218,10 @@ java -jar backend/target/crawl-sight-0.2.0.jar view
 
 Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
 audit reports and select **Compare reports**. Try the included
-[sample before report](demo/reports/before.json) and [sample after report](demo/reports/after.json)
-for one example of each outcome. Search findings by URL or keyword,
-and filter by outcome or rule. The viewer selects the first visible finding and
+[sample before report](demo/reports/full/before.json) and [sample after report](demo/reports/full/after.json)
+to see canonical conflicts and duplicate titles alongside hreflang, broken links, and missing titles.
+The [v0.2.0 sample reports](demo/reports) also work in the viewer.
+Search findings by URL or keyword and filter by outcome, rule, severity, or category. The viewer selects the first visible finding and
 shows before-and-after evidence side by side on wider screens. It paginates
 large results and displays each report's crawl timing when available. When
 the starting origins differ, the viewer and CLI warn and continue comparing. Follow the
