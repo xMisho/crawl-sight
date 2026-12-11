@@ -1,17 +1,23 @@
 # Local HTTP API
 
-Build the JAR and start the API explicitly from the repository root.
+Use Java 21 or newer. Build the JAR and start the API explicitly from the repository root.
 
 ```sh
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.3.0.jar serve
+java -jar backend/target/crawl-sight-0.4.0.jar serve
 curl -i http://127.0.0.1:8080/api/v1/status
 ```
 
 The API listens on IPv4 loopback. Use `serve <port>` to select a port or
 `serve 0` to let the OS reserve an available port. The command prints the
-actual address. Stop it with Ctrl+C. The standalone inspection, crawl, and
-comparison commands still work, and `view` launches the local report viewer.
+actual address. Use that address in the examples below if the port differs.
+Stop the server with Ctrl+C. The standalone inspection, crawl, and comparison
+commands still work, and `view` launches the local report viewer.
+
+CrawlSight v0.4.0 uses API routes under `/api/v1` and schema-v1 audit reports.
+Reports from v0.3.0 and earlier schema-v1 releases remain compatible.
+Jobs and reports are kept in memory for the life of the server, subject to
+the retention limits below.
 
 ## Status and errors
 
@@ -51,7 +57,8 @@ up to 1000 URLs and hold up to 250 pending URLs.
 | `POST /api/v1/jobs/{id}/cancel` | Snapshot after cancellation or the existing terminal snapshot |
 | `GET /api/v1/jobs/{id}/report` | Schema v1 audit JSON, compatible with the CLI and viewer |
 
-Progress includes pages attempted, URLs discovered, URLs pending, and URLs
+Job states are `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`,
+and `TIMED_OUT`. Progress includes pages attempted, URLs discovered, URLs pending, and URLs
 skipped by robots.txt. Completed reports include crawl coverage even when
 the robots policy blocked the crawl. Active, cancelled, failed, or timed-out
 jobs return HTTP 409 for the report route. Unknown or evicted jobs return HTTP 404.

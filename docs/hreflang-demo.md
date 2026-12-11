@@ -23,7 +23,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$demo_site"
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.3.0.jar crawl http://127.0.0.1:8000/en.html 10
+java -jar backend/target/crawl-sight-0.4.0.jar crawl http://127.0.0.1:8000/en.html 10
 ```
 
 The report should show three successful page requests and one finding.
@@ -63,8 +63,8 @@ save a full recrawl with `--json after.json`. Then recrawl the fixed site with
 a page limit of `1` and save it as `limited.json`. Use distinct, unused filenames.
 
 ```sh
-java -jar backend/target/crawl-sight-0.3.0.jar compare before.json after.json
-java -jar backend/target/crawl-sight-0.3.0.jar compare before.json limited.json
+java -jar backend/target/crawl-sight-0.4.0.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.4.0.jar compare before.json limited.json
 ```
 
 The full comparison reports the missing return link as **Resolved**. The

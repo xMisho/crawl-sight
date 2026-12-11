@@ -15,7 +15,7 @@ public final class ApiServer {
         try {
             port = requestedPort(args);
         } catch (IllegalArgumentException exception) {
-            System.err.println("Usage: java -jar crawl-sight-0.3.0.jar serve [port]");
+            System.err.println("Usage: java -jar crawl-sight-0.4.0.jar serve [port]");
             System.err.println("Port must be an integer between 0 and 65535.");
             return 2;
         }
