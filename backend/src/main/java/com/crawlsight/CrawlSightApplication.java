@@ -60,7 +60,7 @@ public class CrawlSightApplication {
             System.err.println("   or: java -jar crawl-sight-0.4.0.jar crawl <url> <max-pages> [--delay-ms <milliseconds>] [--csv <path>] [--broken-links-csv <path>] [--max-discovered <n>] [--max-pending <n>] [--json <path>] [--invalid-hreflang-csv <path>]");
             System.err.println("   or: java -jar crawl-sight-0.4.0.jar compare <before.json> <after.json> [--json <path>]");
             System.err.println("   or: java -jar crawl-sight-0.4.0.jar view [port]");
-            System.err.println("   or: java -jar crawl-sight-0.4.0.jar serve [port]");
+            System.err.println("   or: java -jar crawl-sight-0.4.0.jar serve [--postgres] [port]");
             System.exit(2);
         }
 

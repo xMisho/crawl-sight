@@ -115,7 +115,7 @@ class PackagedApiIT {
             assertTrue(server.waitFor(10, TimeUnit.SECONDS));
             assertEquals(2, server.exitValue());
             String output = Files.readString(log);
-            assertTrue(output.contains("serve [port]"), output);
+            assertTrue(output.contains("serve [--postgres] [port]"), output);
             assertFalse(output.contains("CrawlSight API:"));
         } finally {
             if (server.isAlive()) server.destroyForcibly();

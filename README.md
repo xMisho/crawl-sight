@@ -326,3 +326,5 @@ curl -sS http://127.0.0.1:8080/api/v1/status
 The API supports crawl jobs with live progress and cancellation, audit report
 retrieval, local report comparison, and a catalogue of registered SEO rules.
 See the [API documentation](docs/api.md) for examples, limits, and error codes.
+
+For database development, see the [local PostgreSQL setup](docs/database.md).
