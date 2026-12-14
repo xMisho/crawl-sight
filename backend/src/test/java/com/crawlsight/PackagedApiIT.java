@@ -44,6 +44,8 @@ class PackagedApiIT {
             assertEquals("CrawlSight", body.path("service").asString());
             assertEquals("ok", body.path("status").asString());
             assertEquals(1, body.path("apiVersion").asInt());
+            assertEquals("memory", body.at("/capabilities/storageMode").asString());
+            assertFalse(body.at("/capabilities/historicalAudits").asBoolean());
 
             var missing = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/unknown"))
                     .header("Accept", "text/html").GET());
@@ -270,6 +272,10 @@ class PackagedApiIT {
             Process server = command.start();
             try (var client = HttpClient.newHttpClient()) {
                 URI origin = awaitAddress(server, log);
+                var status = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/status")).GET());
+                var capabilities = JSON.readTree(status.body()).path("capabilities");
+                assertEquals("postgresql", capabilities.path("storageMode").asString());
+                assertTrue(capabilities.path("historicalAudits").asBoolean());
                 assertEquals(4, jdbc.queryForObject("""
                         SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4')
                         """, Integer.class));

@@ -86,8 +86,43 @@
                     <include>app.js</include>
                 </includes>
             </resource>
+            <resource>
+                <directory>${project.build.directory}/dashboard</directory>
+                <targetPath>dashboard</targetPath>
+            </resource>
         </resources>
         <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <executable>npm</executable>
+                    <workingDirectory>${project.basedir}/../dashboard</workingDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>install-dashboard</id>
+                        <phase>initialize</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <arguments><argument>ci</argument></arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>build-dashboard</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <arguments>
+                                <argument>run</argument><argument>build</argument><argument>--</argument>
+                                <argument>--outDir</argument><argument>${project.build.directory}/dashboard</argument>
+                                <argument>--emptyOutDir</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

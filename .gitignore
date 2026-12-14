@@ -25,3 +25,9 @@ replay_pid*
 
 # Maven build output
 backend/target/
+
+# Dashboard dependencies and generated files
+dashboard/node_modules/
+dashboard/dist/
+dashboard/playwright-report/
+dashboard/test-results/

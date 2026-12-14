@@ -9,7 +9,7 @@ included starting with v0.2.0. You can compare the samples without running a cra
 
 ## Single-page inspection
 
-With Java 21 or newer and Maven installed, run these commands from the repository root.
+With Java 21 or newer, Maven, and Node.js 24 installed, run these commands from the repository root.
 Use a page on your own site or a local test server.
 
 ```sh
@@ -333,3 +333,15 @@ Use `serve --postgres` to persist crawl jobs and reports across restarts.
 PostgreSQL mode also exposes website history, saved-report comparisons, and
 audit summaries, with configurable retention and storage quotas.
 See the [local PostgreSQL setup](docs/database.md).
+
+
+## Dashboard development
+
+Maven builds the React workspace with npm and packages it in the executable JAR.
+Start the API with the command above and open `http://127.0.0.1:8080/dashboard/`
+to see the live connection status. For PostgreSQL capabilities, start with
+`serve --postgres` using the database setup guide.
+
+From `dashboard/`, run `npm run typecheck` and `npm test` for the frontend
+checks. With the packaged JAR built, run `npx playwright install chromium`
+and `npm run test:e2e` to test the dashboard from the same origin as the API.

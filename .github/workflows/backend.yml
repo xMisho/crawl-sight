@@ -23,8 +23,23 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
       - name: Build and test
         run: mvn --batch-mode --no-transfer-progress -f backend/pom.xml -Dcrawlsight.test.postgres=true verify
+      - name: Type-check and test dashboard
+        working-directory: dashboard
+        run: |
+          npm run typecheck
+          npm test
+      - name: Browser test packaged dashboard
+        working-directory: dashboard
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
         with:

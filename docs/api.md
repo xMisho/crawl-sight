@@ -21,11 +21,23 @@ to enable persistent jobs, audit history, and durable storage limits.
 
 ## Status and errors
 
-`GET /api/v1/status` returns HTTP 200 and the following JSON payload.
+`GET /api/v1/status` returns HTTP 200. In temporary mode the response is:
 
 ```json
-{"service":"CrawlSight","status":"ok","apiVersion":1}
+{
+  "service": "CrawlSight",
+  "status": "ok",
+  "apiVersion": 1,
+  "capabilities": {
+    "storageMode": "memory",
+    "historicalAudits": false
+  }
+}
 ```
+
+PostgreSQL mode reports `storageMode: "postgresql"` and `historicalAudits: true`.
+The fields describe configured capabilities. Individual history requests may
+still return HTTP 503 during a database outage.
 
 API errors use the HTTP status and a JSON object with a machine-readable
 `code` and a human-readable `message`. Clients can branch on the status
