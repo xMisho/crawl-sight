@@ -1,5 +1,8 @@
 package com.crawlsight.api.jobs;
 
+import com.crawlsight.export.AuditJson;
+import com.crawlsight.persistence.CrawlHistory;
+
 import com.crawlsight.api.jobs.CrawlJob.State;
 import com.crawlsight.api.jobs.DestinationPolicy.ApprovedDestination;
 import com.crawlsight.crawler.SiteCrawler.Progress;
@@ -31,6 +34,7 @@ public final class CrawlJobService implements AutoCloseable {
 
     private final DestinationAdmission destinations;
     private final ReportWork work;
+    private final CrawlHistory history;
     private final int retainedReportBytes;
     private long reportBytes;
     private final Limits limits;
@@ -46,6 +50,12 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes) {
+        this(destinations, work, limits, retainedReportBytes, null);
+    }
+
+    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
+                    CrawlHistory history) {
+        this.history = history;
         this.work = Objects.requireNonNull(work);
         this.limits = Objects.requireNonNull(limits);
         if (retainedReportBytes < 1) throw new IllegalArgumentException("Report retention must be positive.");
@@ -88,8 +98,9 @@ public final class CrawlJobService implements AutoCloseable {
     public Optional<CrawlJob> find(UUID id) {
         synchronized (lock) {
             Entry entry = jobs.get(id);
-            return entry == null ? Optional.empty() : Optional.of(entry.job);
+            if (entry != null) return Optional.of(entry.job);
         }
+        return history == null ? Optional.empty() : history.find(id);
     }
 
     public List<CrawlJob> list() {
@@ -110,10 +121,13 @@ public final class CrawlJobService implements AutoCloseable {
     byte[] report(UUID id) {
         synchronized (lock) {
             var entry = jobs.get(id);
-            if (entry == null) throw new UnknownJob();
-            if (entry.report == null) throw new ReportUnavailable();
-            return entry.report;
+            if (entry != null) {
+                if (entry.report != null) return entry.report;
+                if (entry.job.state() != State.COMPLETED || history == null) throw new ReportUnavailable();
+            }
         }
+        if (history == null) throw new UnknownJob();
+        return history.report(id).orElseThrow(UnknownJob::new);
     }
 
     private void requireOpen() {
@@ -237,6 +251,23 @@ public final class CrawlJobService implements AutoCloseable {
                         if (System.nanoTime() - startedNanos >= limits.timeout().toNanos()) {
                             finish(this, State.TIMED_OUT, "Execution deadline exceeded.");
                         } else {
+                            if (outcome == State.COMPLETED && history != null) {
+                                try {
+                                    var completed = new CrawlJob(job.id(), job.destination(), State.COMPLETED,
+                                            job.submittedAt(), job.startedAt(), Instant.now(), null, job.progress());
+                                    history.complete(completed, options.maxPages(), options.delayMillis(),
+                                            CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING,
+                                            AuditJson.SCHEMA_VERSION, completedReport);
+                                    job = completed;
+                                    deadline.cancel(false);
+                                    trimRetention(completed.finishedAt());
+                                    return;
+                                } catch (org.springframework.dao.DataAccessException |
+                                         org.springframework.transaction.TransactionException exception) {
+                                    outcome = State.FAILED;
+                                    reason = "Could not persist the audit report.";
+                                }
+                            }
                             if (outcome == State.COMPLETED && completedReport != null) {
                                 report = completedReport;
                                 reportBytes += report.length;

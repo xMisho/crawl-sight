@@ -23,7 +23,7 @@ public final class AuditJson {
     private static final ObjectWriter WRITER = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build().writerWithDefaultPrettyPrinter();
-    private static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 1;
 
     private AuditJson() {}
 

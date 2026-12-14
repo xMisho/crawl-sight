@@ -7,6 +7,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.crawlsight.persistence.CrawlHistory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -17,15 +24,26 @@ import java.time.Instant;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CrawlJobConfiguration {
-    private static final int MAX_DISCOVERED = 1000;
-    private static final int MAX_PENDING = 250;
+    static final int MAX_DISCOVERED = 1000;
+    static final int MAX_PENDING = 250;
 
     @Bean
-    CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits) {
-        return createJobs(new DestinationPolicy(), crawler, audits);
+    CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history) {
+        return createJobs(new DestinationPolicy(), crawler, audits, history.getIfAvailable());
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
+    CrawlHistory crawlHistory(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+        return new CrawlHistory(jdbc, new TransactionTemplate(transactions));
     }
 
     static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits) {
+        return createJobs(destinations, crawler, audits, null);
+    }
+
+    static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
+                                      CrawlHistory history) {
         var limits = new CrawlJobService.Limits(2, 8, Duration.ofMinutes(2), 20, Duration.ofMinutes(15));
         return new CrawlJobService(destinations, (destination, options, progress) -> {
             var started = Instant.now();
@@ -38,7 +56,7 @@ class CrawlJobConfiguration {
             var output = new ReportOutput();
             AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
             return output.bytes.toByteArray();
-        }, limits, CrawlJobService.RETAINED_REPORT_BYTES);
+        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history);
     }
 
     private static final class ReportOutput extends OutputStream {

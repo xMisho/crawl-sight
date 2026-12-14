@@ -30,6 +30,7 @@ public final class ApiServer {
                 "--spring.mvc.servlet.path=/", "--spring.web.resources.add-mappings=false"));
         if (postgres) {
             settings.add("--spring.autoconfigure.exclude=");
+            settings.add("--crawlsight.postgres=true");
             settings.add("--spring.jpa.hibernate.ddl-auto=validate");
             settings.add("--spring.jpa.open-in-view=false");
         }

@@ -25,10 +25,26 @@ PostgreSQL instance works with the same `SPRING_DATASOURCE_*` variables.
 Give the configured database user permission to create schema objects.
 
 Flyway applies migrations at startup. Hibernate validates the resulting
-schema. Version 1 creates the job metadata table. The API job service still
-keeps live jobs and audit reports in memory. Durable job history will use this
-foundation in a later phase.
+schema. Version 1 creates the job metadata table. Version 2 adds websites,
+origins, configuration snapshots, and report storage.
 
 Standard `serve [port]` and the standalone inspection, crawl, compare, and
 viewer commands work without a database. Stop the local database with
 `docker compose down`. The named volume retains its data.
+
+## Completed crawl history
+
+PostgreSQL mode archives completed jobs with their origin, effective crawl limits,
+final progress counters, and versioned JSON report. The job UUID is also the
+report key. The completion transaction writes both records together. A failed
+write causes the live job to fail.
+
+Origins are keyed by scheme, lowercase host, and effective port. Each new
+origin initially receives its own website record. The schema supports grouping
+origins under a website when website management is added.
+
+Keep the job ID to retrieve a completed job and its report after a restart using
+`GET /api/v1/jobs/{id}` and `GET /api/v1/jobs/{id}/report`. The job list still shows
+the current process's retained jobs. Queued, running, failed, cancelled and
+timed-out jobs remain in memory. Archived reports remain in PostgreSQL until
+removed and do not count against the in-memory report retention budget.
