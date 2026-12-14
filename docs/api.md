@@ -4,7 +4,7 @@ Use Java 21 or newer. Build the JAR and start the API explicitly from the reposi
 
 ```sh
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.4.0.jar serve
+java -jar backend/target/crawl-sight-0.5.0.jar serve
 curl -i http://127.0.0.1:8080/api/v1/status
 ```
 
@@ -14,10 +14,10 @@ actual address. Use that address in the examples below if the port differs.
 Stop the server with Ctrl+C. The standalone inspection, crawl, and comparison
 commands still work, and `view` launches the local report viewer.
 
-CrawlSight v0.4.0 uses API routes under `/api/v1` and schema-v1 audit reports.
-Reports from v0.3.0 and earlier schema-v1 releases remain compatible.
-Jobs and reports are kept in memory for the life of the server, subject to
-the retention limits below.
+CrawlSight v0.5.0 uses API routes under `/api/v1` and schema-v1 audit reports.
+Schema-v1 reports from earlier releases remain compatible. Standard server
+mode retains jobs and reports in memory. Start with `serve --postgres [port]`
+to enable persistent jobs, audit history, and durable storage limits.
 
 ## Status and errors
 

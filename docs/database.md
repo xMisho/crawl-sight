@@ -16,7 +16,7 @@ export SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/crawlsight'
 export SPRING_DATASOURCE_USERNAME=crawlsight
 export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.4.0.jar serve --postgres
+java -jar backend/target/crawl-sight-0.5.0.jar serve --postgres
 ```
 
 Compose supports `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PORT` overrides.
@@ -27,7 +27,8 @@ Give the configured database user permission to create schema objects.
 Flyway applies migrations at startup. Hibernate validates the resulting
 schema. Version 1 creates the job metadata table. Version 2 adds websites,
 origins, configuration snapshots, and report storage. Version 3 adds indexes
-for job listing and interrupted-job recovery.
+for job listing and interrupted-job recovery. Migration V4 adds an index on
+job finish time and ID for batched retention cleanup.
 
 Standard `serve [port]` and the standalone inspection, crawl, compare, and
 viewer commands work without a database. Stop the local database with

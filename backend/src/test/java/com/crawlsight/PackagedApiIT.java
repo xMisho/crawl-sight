@@ -182,6 +182,70 @@ class PackagedApiIT {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void concurrentCompletionsCannotBothTakeTheLastReportSlot() throws Exception {
+        try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            org.flywaydb.core.Flyway.configure().dataSource(source).load().migrate();
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+            var transactions = new org.springframework.transaction.support.TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+            var history = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions,
+                    new com.crawlsight.persistence.CrawlHistory.StorageLimits(Duration.ofDays(30), 10, 2, 1024));
+            byte[] report = "{}".getBytes(StandardCharsets.UTF_8);
+            try (var lease = history.acquireExecutionLease()) {
+                history.completeRunning(prepareCompletion(history), 1, report);
+                var first = prepareCompletion(history);
+                var second = prepareCompletion(history);
+
+                try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                    var ready = new java.util.concurrent.CyclicBarrier(2);
+                    var writes = workers.invokeAll(java.util.List.of(first, second).stream().map(job ->
+                            (java.util.concurrent.Callable<Boolean>) () -> {
+                                ready.await(5, TimeUnit.SECONDS);
+                                try {
+                                    history.completeRunning(job, 1, report);
+                                    return true;
+                                } catch (com.crawlsight.persistence.CrawlHistory.StorageQuotaExceeded expected) {
+                                    return false;
+                                }
+                            }).toList(), 20, TimeUnit.SECONDS);
+                    boolean firstWon = writes.get(0).get();
+                    assertTrue(firstWon != writes.get(1).get(), "Exactly one completion should commit");
+                    var winner = firstWon ? first : second;
+                    var loser = firstWon ? second : first;
+                    assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM audit_reports", Integer.class));
+                    assertEquals(winner.state(), history.find(winner.id()).orElseThrow().state());
+                    assertTrue(history.report(winner.id()).isPresent());
+                    assertEquals(com.crawlsight.api.jobs.CrawlJob.State.RUNNING,
+                            history.find(loser.id()).orElseThrow().state());
+                    assertTrue(history.report(loser.id()).isEmpty());
+                }
+            }
+        }
+    }
+
+    private static com.crawlsight.api.jobs.CrawlJob prepareCompletion(
+            com.crawlsight.persistence.CrawlHistory history) {
+        var job = completedJob();
+        prepareCompletion(history, job);
+        return job;
+    }
+
+    private static void prepareCompletion(com.crawlsight.persistence.CrawlHistory history,
+                                          com.crawlsight.api.jobs.CrawlJob job) {
+        var queued = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
+                com.crawlsight.api.jobs.CrawlJob.State.QUEUED, job.submittedAt(), null, null, null, job.progress());
+        var running = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
+                com.crawlsight.api.jobs.CrawlJob.State.RUNNING, job.submittedAt(), job.startedAt(),
+                null, null, job.progress());
+        history.enqueue(queued, 1, 100, 1000, 250);
+        assertTrue(history.update(running, queued.state()));
+    }
+
     private void verifyPostgresHistory(org.testcontainers.postgresql.PostgreSQLContainer postgres) throws Exception {
         String url = postgres.getJdbcUrl();
         String user = postgres.getUsername();
@@ -227,14 +291,7 @@ class PackagedApiIT {
                         var writes = workers.invokeAll(java.util.List.of(first, second).stream().map(job ->
                                 (java.util.concurrent.Callable<Void>) () -> {
                                     ready.await(5, TimeUnit.SECONDS);
-                                    var queued = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
-                                            com.crawlsight.api.jobs.CrawlJob.State.QUEUED, job.submittedAt(),
-                                            null, null, null, job.progress());
-                                    history.enqueue(queued, 1, 100, 1000, 250);
-                                    var running = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
-                                            com.crawlsight.api.jobs.CrawlJob.State.RUNNING, job.submittedAt(),
-                                            job.startedAt(), null, null, job.progress());
-                                    assertTrue(history.update(running, com.crawlsight.api.jobs.CrawlJob.State.QUEUED));
+                                    prepareCompletion(history, job);
                                     history.completeRunning(job, 1, report);
                                     return null;
                                 }).toList(), 20, TimeUnit.SECONDS);

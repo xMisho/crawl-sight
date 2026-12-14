@@ -14,7 +14,7 @@ Use a page on your own site or a local test server.
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.4.0.jar http://localhost:8000/
+java -jar backend/target/crawl-sight-0.5.0.jar http://localhost:8000/
 ```
 
 CrawlSight reports the HTTP status and extracts the title, meta description, headings,
@@ -26,7 +26,7 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
+java -jar backend/target/crawl-sight-0.5.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
@@ -106,7 +106,7 @@ Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
 columns `outcome`, `language`, `source_url`, and `target_url`.
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+java -jar backend/target/crawl-sight-0.5.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
 ```
 
 The terminal still shows the crawl summary. With zero findings the CSV contains
@@ -136,7 +136,7 @@ Add `--json <path>` to write a versioned report with all audit findings
 and crawl coverage.
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+java -jar backend/target/crawl-sight-0.5.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
 Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
@@ -223,7 +223,7 @@ Save a JSON report before making changes and another after recrawling. Compare
 them in that order. The command reads local files without making HTTP requests.
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.5.0.jar compare before.json after.json
 ```
 
 Findings are matched by stable key and grouped as **New**, **Still present**,
@@ -244,7 +244,7 @@ Add `--json <path>` to save the comparison for scripts while keeping the
 terminal summary:
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar compare before.json after.json --json comparison.json
+java -jar backend/target/crawl-sight-0.5.0.jar compare before.json after.json --json comparison.json
 ```
 
 The comparison JSON has its own `schemaVersion` (currently 1). It contains
@@ -263,7 +263,7 @@ syntax exits with code 2.
 Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar view
+java -jar backend/target/crawl-sight-0.5.0.jar view
 ```
 
 Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
@@ -306,6 +306,8 @@ within one process.
 GitHub Actions runs Maven `verify` on Java 21 for pushes to `main` and pull
 requests targeting `main`. Locally, run `mvn -f backend/pom.xml clean verify`
 to run the unit tests and launch the packaged JAR against a localhost fixture.
+With Docker running, add `-Dcrawlsight.test.postgres=true` to include the
+PostgreSQL Testcontainers suite, as CI does.
 
 Maven’s `verify` phase generates the JaCoCo report at
 `backend/target/site/jacoco/index.html`. Each successful CI run publishes a
@@ -319,7 +321,7 @@ For scale measurements, see the [local memory benchmark](docs/memory-benchmark.m
 Start the loopback-only API from the repo root once the JAR is built.
 
 ```sh
-java -jar backend/target/crawl-sight-0.4.0.jar serve
+java -jar backend/target/crawl-sight-0.5.0.jar serve
 curl -sS http://127.0.0.1:8080/api/v1/status
 ```
 
@@ -327,4 +329,7 @@ The API supports crawl jobs with live progress and cancellation, audit report
 retrieval, local report comparison, and a catalogue of registered SEO rules.
 See the [API documentation](docs/api.md) for examples, limits, and error codes.
 
-For database development, see the [local PostgreSQL setup](docs/database.md).
+Use `serve --postgres` to persist crawl jobs and reports across restarts.
+PostgreSQL mode also exposes website history, saved-report comparisons, and
+audit summaries, with configurable retention and storage quotas.
+See the [local PostgreSQL setup](docs/database.md).
