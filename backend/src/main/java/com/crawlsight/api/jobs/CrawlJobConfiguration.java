@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.crawlsight.persistence.CrawlHistory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,12 +36,17 @@ class CrawlJobConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
-    CrawlHistory crawlHistory(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+    CrawlHistory crawlHistory(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+                              @Value("${crawlsight.storage.retention-days:30}") int retentionDays,
+                              @Value("${crawlsight.storage.max-jobs:10000}") int maxJobs,
+                              @Value("${crawlsight.storage.max-reports:1000}") int maxReports,
+                              @Value("${crawlsight.storage.max-report-bytes:536870912}") long maxReportBytes) {
         var completion = new TransactionTemplate(transactions);
         completion.setTimeout(15);
         var boundedJdbc = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
         boundedJdbc.setQueryTimeout(15);
-        return new CrawlHistory(boundedJdbc, completion);
+        return new CrawlHistory(boundedJdbc, completion,
+                new CrawlHistory.StorageLimits(Duration.ofDays(retentionDays), maxJobs, maxReports, maxReportBytes));
     }
 
     @Bean

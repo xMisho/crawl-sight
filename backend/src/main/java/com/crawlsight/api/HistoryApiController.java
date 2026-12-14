@@ -10,6 +10,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,6 +54,12 @@ public class HistoryApiController {
     @GetMapping("/reports/{jobId}")
     public byte[] report(@PathVariable UUID jobId) {
         return history.report(jobId).orElseThrow(MissingReport::new);
+    }
+
+    @DeleteMapping("/reports/{jobId}")
+    public ResponseEntity<Void> deleteReport(@PathVariable UUID jobId) {
+        if (!history.deleteAudit(jobId)) throw new MissingReport();
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/compare")
@@ -115,7 +122,7 @@ public class HistoryApiController {
         return ResponseEntity.badRequest().body(new ApiError("INVALID_HISTORY_REQUEST", exception.getMessage()));
     }
 
-    @ExceptionHandler(DataAccessException.class)
+    @ExceptionHandler({DataAccessException.class, org.springframework.transaction.TransactionException.class})
     ResponseEntity<ApiError> unavailable() {
         return ResponseEntity.status(503).body(new ApiError("JOB_STORAGE_UNAVAILABLE",
                 "The job database is temporarily unavailable."));

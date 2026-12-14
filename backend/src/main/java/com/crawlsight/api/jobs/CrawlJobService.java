@@ -82,7 +82,10 @@ public final class CrawlJobService implements AutoCloseable {
         timers.setRemoveOnCancelPolicy(true);
         persistence = history == null ? null : new ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().name("crawlsight-job-persistence").factory());
-        if (persistence != null) persistence.scheduleWithFixedDelay(this::flushTerminal, 0, 250, TimeUnit.MILLISECONDS);
+        if (persistence != null) {
+            persistence.scheduleWithFixedDelay(this::flushTerminal, 0, 250, TimeUnit.MILLISECONDS);
+            if (lease != null) persistence.scheduleWithFixedDelay(this::pruneExpired, 0, 1, TimeUnit.MINUTES);
+        }
         long sweepMillis = Math.min(limits.retention().toMillis(), 1000);
         timers.scheduleWithFixedDelay(this::expireRetainedJobs, sweepMillis, sweepMillis, TimeUnit.MILLISECONDS);
     }
@@ -145,7 +148,7 @@ public final class CrawlJobService implements AutoCloseable {
     public Optional<CrawlJob> find(UUID id) {
         synchronized (lock) {
             Entry entry = jobs.get(id);
-            if (entry != null) return Optional.of(entry.job);
+            if (entry != null && (history == null || entry.job.state() != State.COMPLETED)) return Optional.of(entry.job);
         }
         return history == null ? Optional.empty() : history.find(id);
     }
@@ -174,7 +177,9 @@ public final class CrawlJobService implements AutoCloseable {
             }
             result = entry == null ? null : entry.job;
         }
-        if (result == null) return history == null ? Optional.empty() : history.find(id);
+        if (result == null || (history != null && result.state() == State.COMPLETED)) {
+            return history == null ? Optional.empty() : history.find(id);
+        }
         if (history != null && result.state() == State.CANCELLED) persistTerminal(result);
         return Optional.of(result);
     }
@@ -193,6 +198,15 @@ public final class CrawlJobService implements AutoCloseable {
         return history.report(id).orElseThrow(ReportUnavailable::new);
     }
 
+    private void pruneExpired() {
+        if (lease.lost()) return;
+        try {
+            history.pruneExpired(Instant.now());
+        } catch (DataAccessException | TransactionException exception) {
+            // Retry on the next scheduled run.
+        }
+    }
+
     private void flushTerminal() {
         List<CrawlJob> pending;
         synchronized (lock) {
@@ -204,8 +218,11 @@ public final class CrawlJobService implements AutoCloseable {
     private void persistTerminal(CrawlJob job) {
         if (lease != null && lease.lost()) return;
         try {
-            history.terminal(job);
+            boolean written = history.terminal(job);
+            boolean preferStoredState = !written && history.find(job.id())
+                    .map(stored -> stored.state() != job.state()).orElse(true);
             synchronized (lock) {
+                if (preferStoredState && pendingTerminal.get(job.id()) == job) jobs.remove(job.id());
                 pendingTerminal.remove(job.id());
             }
         } catch (DataAccessException | TransactionException exception) {
@@ -397,11 +414,14 @@ public final class CrawlJobService implements AutoCloseable {
             }
 
             boolean saved = false;
+            String failure = "Could not persist the audit report.";
             try {
                 if (lease == null || !lease.lost()) {
                     history.completeRunning(completed, AuditJson.SCHEMA_VERSION, completedReport);
                     saved = true;
                 }
+            } catch (CrawlHistory.StorageQuotaExceeded exception) {
+                failure = exception.getMessage();
             } catch (DataAccessException | TransactionException exception) {
                 // Surface a stable failure reason in the job snapshot.
             } finally {
@@ -409,9 +429,9 @@ public final class CrawlJobService implements AutoCloseable {
                     completing = false;
                     if (saved) {
                         job = completed;
-                        trimRetention(Instant.now());
+                        jobs.remove(job.id());
                     } else {
-                        finish(this, State.FAILED, "Could not persist the audit report.");
+                        finish(this, State.FAILED, failure);
                     }
                 }
             }

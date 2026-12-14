@@ -168,3 +168,15 @@ Website and job listings accept a zero-based `page` and a `size` from 1 to 50.
 The defaults are page 0 and size 20. Each response includes `items`, `page`,
 `size`, and `hasMore`. An unknown website or missing persisted report returns
 HTTP 404. A valid page beyond the available results returns an empty list.
+
+### Deleting a historical audit
+
+`DELETE /api/v1/history/reports/{jobId}` deletes the completed crawl job and
+its saved report atomically. It returns HTTP 204 with no body. A job with no
+persisted report returns HTTP 404 and remains intact. Browser requests follow
+the same Host and Origin checks as other state-changing requests.
+
+Job admission returns HTTP 507 with `JOB_STORAGE_FULL` when the persistent job
+quota is reached. An accepted job that exceeds the report quota at completion
+ends in `FAILED` and has no saved report. See [database setup](database.md)
+for retention and quota settings.

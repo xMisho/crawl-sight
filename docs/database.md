@@ -70,3 +70,27 @@ The API checks its PostgreSQL advisory lock every second. If ownership is lost
 or cannot be verified, crawl admission returns HTTP 503 and active execution
 is stopped. Restart the API to acquire a new lock. Admission and report
 transactions also check ownership and coordinate with restart recovery.
+
+## Durable storage limits
+
+PostgreSQL mode defaults to 30 days of terminal job retention, at most 10,000
+job rows and 1,000 saved reports, and at most 512 MiB of saved report payloads.
+Override these defaults with `CRAWLSIGHT_STORAGE_RETENTION_DAYS`,
+`CRAWLSIGHT_STORAGE_MAX_JOBS`, `CRAWLSIGHT_STORAGE_MAX_REPORTS`, and
+`CRAWLSIGHT_STORAGE_MAX_REPORT_BYTES`. Values are positive integers. The byte
+limit counts JSON payloads and excludes PostgreSQL metadata, indexes, and WAL.
+
+The server sweeps up to 250 expired terminal jobs per minute and removes their
+reports in the same transaction. Active jobs are excluded. Admission returns
+HTTP 507 when the job quota is full. When completion would exceed either report
+quota, the job fails with a storage quota reason and no report is committed.
+Reaching a quota does not evict unexpired audits.
+
+To delete an audit explicitly, use `DELETE /api/v1/history/reports/{jobId}`.
+The operation removes the completed job and its report together and returns
+HTTP 204. Missing reports return HTTP 404. After deletion or expiry, origins
+and websites with no remaining jobs are removed.
+
+The API returns HTTP 503 for unavailable database reads and admissions. After
+execution ownership is lost, restart the server to resume crawling. Lifecycle
+writes, report storage, and deletion are fenced against a previous owner.

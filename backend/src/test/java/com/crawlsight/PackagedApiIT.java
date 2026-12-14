@@ -178,11 +178,14 @@ class PackagedApiIT {
     void migratesAndRetainsTransactionalCrawlHistory() throws Exception {
         try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine")) {
             postgres.start();
-            verifyPostgresHistory(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            verifyPostgresHistory(postgres);
         }
     }
 
-    private void verifyPostgresHistory(String url, String user, String password) throws Exception {
+    private void verifyPostgresHistory(org.testcontainers.postgresql.PostgreSQLContainer postgres) throws Exception {
+        String url = postgres.getJdbcUrl();
+        String user = postgres.getUsername();
+        String password = postgres.getPassword();
         var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(url, user, password);
         var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
         var transactions = new org.springframework.transaction.support.TransactionTemplate(
@@ -203,10 +206,22 @@ class PackagedApiIT {
             Process server = command.start();
             try (var client = HttpClient.newHttpClient()) {
                 URI origin = awaitAddress(server, log);
-                assertEquals(3, jdbc.queryForObject("""
-                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3')
+                assertEquals(4, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4')
                         """, Integer.class));
                 if (run == 0) {
+                    var competing = new ProcessBuilder(command.command()).redirectErrorStream(true)
+                            .redirectOutput(directory.resolve("competitor.log").toFile());
+                    competing.environment().putAll(command.environment());
+                    Process contender = competing.start();
+                    try {
+                        assertTrue(contender.waitFor(20, TimeUnit.SECONDS));
+                        assertEquals(1, contender.exitValue());
+                    } finally {
+                        if (contender.isAlive()) contender.destroyForcibly().waitFor();
+                    }
+                    assertEquals(200, send(client,
+                            HttpRequest.newBuilder(origin.resolve("/api/v1/status")).GET()).statusCode());
                     try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
                         var ready = new java.util.concurrent.CyclicBarrier(2);
                         var writes = workers.invokeAll(java.util.List.of(first, second).stream().map(job ->
@@ -234,6 +249,27 @@ class PackagedApiIT {
                             java.time.Instant.now(), null, null, interrupted.progress());
                     assertTrue(history.update(running, com.crawlsight.api.jobs.CrawlJob.State.QUEUED));
                     history.progress(running);
+                    var exhaustedJobs = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions,
+                            new com.crawlsight.persistence.CrawlHistory.StorageLimits(Duration.ofDays(30), 3, 5, 1024));
+                    org.junit.jupiter.api.Assertions.assertThrows(
+                            com.crawlsight.persistence.CrawlHistory.StorageQuotaExceeded.class,
+                            () -> exhaustedJobs.enqueue(completedJob(), 1, 100, 1000, 250));
+                    var completion = new com.crawlsight.api.jobs.CrawlJob(running.id(), running.destination(),
+                            com.crawlsight.api.jobs.CrawlJob.State.COMPLETED, running.submittedAt(), running.startedAt(),
+                            java.time.Instant.now(), null, running.progress());
+                    for (var bound : java.util.List.of(
+                            new com.crawlsight.persistence.CrawlHistory.StorageLimits(Duration.ofDays(30), 10, 2, 1024),
+                            new com.crawlsight.persistence.CrawlHistory.StorageLimits(Duration.ofDays(30), 10, 5, 4))) {
+                        var constrained = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions, bound);
+                        org.junit.jupiter.api.Assertions.assertThrows(
+                                com.crawlsight.persistence.CrawlHistory.StorageQuotaExceeded.class,
+                                () -> constrained.completeRunning(completion, 1, report));
+                        assertEquals(com.crawlsight.api.jobs.CrawlJob.State.RUNNING,
+                                history.find(running.id()).orElseThrow().state());
+                    }
+                    var activeAudit = origin.resolve("/api/v1/history/reports/" + running.id());
+                    assertEquals(404, send(client, HttpRequest.newBuilder(activeAudit).DELETE()).statusCode());
+
                     org.junit.jupiter.api.Assertions.assertThrows(
                             org.springframework.dao.DataIntegrityViolationException.class,
                             () -> history.completeRunning(new com.crawlsight.api.jobs.CrawlJob(running.id(),
@@ -265,6 +301,20 @@ class PackagedApiIT {
                 var saved = send(client, HttpRequest.newBuilder(origin.resolve(path + "/report")).GET());
                 assertEquals(200, saved.statusCode());
                 assertEquals("{}", saved.body());
+                if (run == 1) {
+                    jdbc.update("UPDATE crawl_jobs SET finished_at = now() - interval '31 days' WHERE id = ?", second.id());
+                    history.pruneExpired(java.time.Instant.now());
+                    assertTrue(history.find(second.id()).isEmpty());
+                    assertTrue(history.report(second.id()).isEmpty());
+                    assertTrue(history.find(interrupted.id()).isPresent());
+                    URI audit = origin.resolve("/api/v1/history/reports/" + first.id());
+                    assertEquals(204, send(client, HttpRequest.newBuilder(audit).DELETE()).statusCode());
+                    assertEquals(404, send(client, HttpRequest.newBuilder(audit).GET()).statusCode());
+                    assertEquals(404, send(client, HttpRequest.newBuilder(audit).DELETE()).statusCode());
+                    assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM audit_reports", Integer.class));
+                    postgres.stop();
+                    assertError(send(client, HttpRequest.newBuilder(audit).GET()), 503, "JOB_STORAGE_UNAVAILABLE");
+                }
             } finally {
                 server.destroy();
                 if (!server.waitFor(8, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();

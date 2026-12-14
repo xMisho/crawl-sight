@@ -110,7 +110,8 @@ class CrawlJobsIntegrationTest {
             var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
             var transactions = new org.springframework.transaction.support.TransactionTemplate(
                     new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
-            var history = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions);
+            var history = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions,
+                    new com.crawlsight.persistence.CrawlHistory.StorageLimits(Duration.ofDays(30), 2, 10, 1024 * 1024));
             String job;
             JsonNode report;
             try (var lease = new CrawlJobConfiguration.ExecutionLease(history.acquireExecutionLease());
@@ -128,6 +129,11 @@ class CrawlJobsIntegrationTest {
                         "SELECT payload FROM audit_reports", byte[].class)));
                 verifyHistory(api, history, site, job, report);
                 int completedRequests = site.requests.get();
+                var full = api.perform(local(post(JOBS)).contentType("application/json")
+                        .content("{\"url\":\"" + site.origin() + "\"}")).andReturn().getResponse();
+                assertEquals(507, full.getStatus());
+                assertEquals("JOB_STORAGE_FULL", JSON.readTree(full.getContentAsByteArray()).path("code").asString());
+                assertEquals(completedRequests, site.requests.get());
                 assertEquals(Boolean.TRUE, jdbc.queryForObject("""
                         SELECT pg_terminate_backend(pid) FROM pg_locks
                         WHERE locktype = 'advisory' AND granted AND objsubid = 1
@@ -135,6 +141,13 @@ class CrawlJobsIntegrationTest {
                 long deadline = System.nanoTime() + Duration.ofSeconds(7).toNanos();
                 while (!lease.lost() && System.nanoTime() < deadline) Thread.sleep(20);
                 assertTrue(lease.lost());
+                var savedJob = history.find(java.util.UUID.fromString(job.substring(JOBS.length() + 1))).orElseThrow();
+                org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataAccessException.class,
+                        () -> history.progress(savedJob));
+                org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataAccessException.class,
+                        () -> history.terminal(savedJob));
+                org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataAccessException.class,
+                        () -> history.update(savedJob, CrawlJob.State.RUNNING));
                 var denied = api.perform(local(post(JOBS)).contentType("application/json")
                         .content("{\"url\":\"" + site.origin() + "\"}")).andReturn().getResponse();
                 assertEquals(503, denied.getStatus());

@@ -91,6 +91,11 @@ public class CrawlJobController {
         return error(503, "JOB_STORAGE_UNAVAILABLE", "The job database is temporarily unavailable.");
     }
 
+    @ExceptionHandler(com.crawlsight.persistence.CrawlHistory.StorageQuotaExceeded.class)
+    ResponseEntity<ApiError> storageFull() {
+        return error(507, "JOB_STORAGE_FULL", "Persistent crawl job quota exceeded.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidConfiguration() {
         return error(400, "INVALID_CRAWL_CONFIGURATION", "Provide an absolute HTTP(S) URL and valid crawl limits.");

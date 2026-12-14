@@ -33,6 +33,10 @@ public final class ApiServer {
             settings.add("--crawlsight.postgres=true");
             settings.add("--spring.jpa.hibernate.ddl-auto=validate");
             settings.add("--spring.jpa.open-in-view=false");
+            settings.add("--spring.datasource.hikari.connection-timeout=3000");
+            settings.add("--spring.datasource.hikari.validation-timeout=2000");
+            settings.add("--spring.datasource.hikari.data-source-properties.connectTimeout=3");
+            settings.add("--spring.datasource.hikari.data-source-properties.socketTimeout=20");
         }
         try {
             var context = new SpringApplicationBuilder(CrawlSightApplication.class)

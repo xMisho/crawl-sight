@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -27,11 +28,32 @@ public final class CrawlHistory {
             )
             """;
     private static final long RECOVERY_GATE = 3175942443111602L;
+    private static final long STORAGE_GATE = 3175942443111603L;
     private volatile Integer ownerPid;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final StorageLimits storage;
+
+    public record StorageLimits(Duration retention, int maxJobs, int maxReports, long maxReportBytes) {
+        public StorageLimits {
+            if (retention.isZero() || retention.isNegative() || maxJobs < 1 || maxReports < 1 || maxReportBytes < 1) {
+                throw new IllegalArgumentException("Persistent storage limits must be positive.");
+            }
+        }
+    }
+
+    public static final class StorageQuotaExceeded extends IllegalStateException {
+        public StorageQuotaExceeded() {
+            super("Persistent audit storage quota exceeded.");
+        }
+    }
 
     public CrawlHistory(JdbcTemplate jdbc, TransactionTemplate transactions) {
+        this(jdbc, transactions, new StorageLimits(Duration.ofDays(30), 10_000, 1000, 512L * 1024 * 1024));
+    }
+
+    public CrawlHistory(JdbcTemplate jdbc, TransactionTemplate transactions, StorageLimits storage) {
+        this.storage = storage;
         this.jdbc = jdbc;
         this.transactions = transactions;
     }
@@ -39,19 +61,32 @@ public final class CrawlHistory {
     public void completeRunning(CrawlJob job, int schemaVersion, byte[] report) {
         transactions.executeWithoutResult(status -> {
             fenceWrite();
-            if (!update(job, State.RUNNING)) throw new IllegalStateException("Expected a running job.");
+            lockStorage();
+            var usage = jdbc.queryForObject("""
+                    SELECT count(*), COALESCE(sum(octet_length(payload)), 0) FROM audit_reports
+                    """, (row, index) -> new long[]{row.getLong(1), row.getLong(2)});
+            if (usage[0] >= storage.maxReports() || report.length > storage.maxReportBytes() - usage[1]) {
+                throw new StorageQuotaExceeded();
+            }
+            if (!update(job, State.RUNNING, State.RUNNING)) {
+                throw new org.springframework.dao.DataIntegrityViolationException("Expected a running job.");
+            }
             jdbc.update("INSERT INTO audit_reports (job_id, schema_version, payload) VALUES (?, ?, ?)",
                     job.id(), schemaVersion, report);
         });
     }
 
-    public void terminal(CrawlJob job) {
-        update(job, State.RUNNING, State.QUEUED);
+    public boolean terminal(CrawlJob job) {
+        return lifecycleWrite(() -> update(job, State.RUNNING, State.QUEUED));
     }
 
     public void enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
         transactions.executeWithoutResult(status -> {
             fenceWrite();
+            lockStorage();
+            if (jdbc.queryForObject("SELECT count(*) FROM crawl_jobs", Long.class) >= storage.maxJobs()) {
+                throw new StorageQuotaExceeded();
+            }
             insert(job, maxPages, delayMillis, maxDiscovered, maxPending);
         });
     }
@@ -83,7 +118,7 @@ public final class CrawlHistory {
     }
 
     public boolean update(CrawlJob job, State expected) {
-        return update(job, expected, expected);
+        return lifecycleWrite(() -> update(job, expected, expected));
     }
 
     private boolean update(CrawlJob job, State first, State second) {
@@ -97,11 +132,56 @@ public final class CrawlHistory {
     }
 
     public void progress(CrawlJob job) {
-        jdbc.update("""
+        lifecycleWrite(() -> jdbc.update("""
                 UPDATE crawl_jobs SET attempted_pages = ?, discovered_urls = ?, pending_urls = ?, robots_skipped = ?
                 WHERE id = ? AND state = 'RUNNING'
                 """, job.progress().attemptedPages(), job.progress().discoveredUrls(),
-                job.progress().pendingUrls(), job.progress().robotsSkipped(), job.id());
+                job.progress().pendingUrls(), job.progress().robotsSkipped(), job.id()));
+    }
+
+    private <T> T lifecycleWrite(java.util.function.Supplier<T> write) {
+        if (ownerPid == null) return write.get();
+        return transactions.execute(status -> {
+            fenceWrite();
+            return write.get();
+        });
+    }
+
+    public boolean deleteAudit(UUID id) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            fenceWrite();
+            lockStorage();
+            boolean deleted = jdbc.update("""
+                    DELETE FROM crawl_jobs j WHERE j.id = ? AND j.state = 'COMPLETED'
+                    AND EXISTS (SELECT 1 FROM audit_reports r WHERE r.job_id = j.id)
+                    """, id) == 1;
+            if (deleted) pruneUnusedOrigins();
+            return deleted;
+        }));
+    }
+
+    public void pruneExpired(Instant now) {
+        transactions.executeWithoutResult(status -> {
+            fenceWrite();
+            lockStorage();
+            int removed = jdbc.update("""
+                    DELETE FROM crawl_jobs WHERE id IN (
+                        SELECT id FROM crawl_jobs
+                        WHERE finished_at < ? AND state IN ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT')
+                        ORDER BY finished_at, id LIMIT 250
+                    )
+                    """, timestamp(now.minus(storage.retention())));
+            if (removed > 0) pruneUnusedOrigins();
+        });
+    }
+
+    private void lockStorage() {
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", rows -> {}, STORAGE_GATE);
+    }
+
+    private void pruneUnusedOrigins() {
+        jdbc.update("DELETE FROM origins o WHERE NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.origin_id = o.id)");
+        jdbc.update("DELETE FROM websites w WHERE NOT EXISTS (SELECT 1 FROM origins o WHERE o.website_id = w.id)");
     }
 
     public Connection acquireExecutionLease() throws SQLException {

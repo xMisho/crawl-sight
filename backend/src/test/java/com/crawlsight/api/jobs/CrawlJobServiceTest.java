@@ -189,6 +189,14 @@ class CrawlJobServiceTest {
         var progressWrites = new AtomicInteger();
         var jdbc = new JdbcTemplate() {
             @Override
+            @SuppressWarnings("unchecked")
+            public <T> List<T> query(String sql, org.springframework.jdbc.core.RowMapper<T> mapper, Object... args) {
+                var now = java.time.Instant.now();
+                return List.of((T) new CrawlJob((UUID) args[0], URL, State.COMPLETED, now, now, now, null,
+                        new com.crawlsight.crawler.SiteCrawler.Progress(2, 2, 0, 0)));
+            }
+
+            @Override
             public int update(String sql, Object... args) {
                 if (sql.stripLeading().startsWith("UPDATE crawl_jobs SET attempted_pages")) {
                     progressWrites.incrementAndGet();
