@@ -1,6 +1,10 @@
 package com.crawlsight.api.jobs;
 
 import com.crawlsight.api.jobs.CrawlJob.State;
+import com.crawlsight.persistence.CrawlHistory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
@@ -160,6 +164,60 @@ class CrawlJobServiceTest {
             var third = service.submit(URL);
             assertEquals("Audit report exceeds the size limit.", awaitState(service, third.id(), State.FAILED).reason());
             assertThrows(CrawlJobService.ReportUnavailable.class, () -> service.report(third.id()));
+        }
+    }
+
+    @Test
+    void completionClaimKeepsOtherJobsResponsiveAndWinsLateCancellation() throws Exception {
+        var writing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var transactionCount = new AtomicInteger();
+        var blockedTransaction = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                if (transactionCount.incrementAndGet() != 2) return null;
+                writing.countDown();
+                try {
+                    if (!release.await(10, SECONDS)) throw new AssertionError("Write was never released");
+                    return null;
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(exception);
+                }
+            }
+        };
+        var progressWrites = new AtomicInteger();
+        var jdbc = new JdbcTemplate() {
+            @Override
+            public int update(String sql, Object... args) {
+                if (sql.stripLeading().startsWith("UPDATE crawl_jobs SET attempted_pages")) {
+                    progressWrites.incrementAndGet();
+                }
+                return 1;
+            }
+        };
+        var history = new CrawlHistory(jdbc, blockedTransaction);
+        try (var service = new CrawlJobService(publicFixture(), (destination, options, progress) -> {
+            progress.accept(new com.crawlsight.crawler.SiteCrawler.Progress(1, 2, 1, 0));
+            progress.accept(new com.crawlsight.crawler.SiteCrawler.Progress(2, 2, 0, 0));
+            return new byte[]{1};
+        },
+                limits(Duration.ofSeconds(10), 10, RETENTION), 10, history);
+             var caller = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var first = service.submit(URL);
+            try {
+                assertTrue(writing.await(4, SECONDS));
+                assertEquals(1, progressWrites.get());
+                assertEquals(2, service.find(first.id()).orElseThrow().progress().attemptedPages());
+                caller.submit(() -> {
+                    assertEquals(State.RUNNING, service.cancel(first.id()).orElseThrow().state());
+                    var second = service.submit(URL);
+                    assertEquals(State.CANCELLED, service.cancel(second.id()).orElseThrow().state());
+                }).get(3, SECONDS);
+            } finally {
+                release.countDown();
+            }
+            awaitState(service, first.id(), State.COMPLETED);
         }
     }
 

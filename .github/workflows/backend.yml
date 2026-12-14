@@ -24,7 +24,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
       - name: Build and test
-        run: mvn --batch-mode --no-transfer-progress -f backend/pom.xml verify
+        run: mvn --batch-mode --no-transfer-progress -f backend/pom.xml -Dcrawlsight.test.postgres=true verify
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
         with:

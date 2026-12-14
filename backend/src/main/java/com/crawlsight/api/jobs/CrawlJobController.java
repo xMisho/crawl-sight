@@ -85,6 +85,12 @@ public class CrawlJobController {
         return error(503, "DESTINATION_VALIDATION_UNAVAILABLE", exception.getMessage());
     }
 
+    @ExceptionHandler({org.springframework.dao.DataAccessException.class,
+            org.springframework.transaction.TransactionException.class})
+    ResponseEntity<ApiError> persistenceUnavailable() {
+        return error(503, "JOB_STORAGE_UNAVAILABLE", "The job database is temporarily unavailable.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidConfiguration() {
         return error(400, "INVALID_CRAWL_CONFIGURATION", "Provide an absolute HTTP(S) URL and valid crawl limits.");

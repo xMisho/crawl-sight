@@ -28,14 +28,33 @@ class CrawlJobConfiguration {
     static final int MAX_PENDING = 250;
 
     @Bean
-    CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history) {
+    CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history,
+                              ObjectProvider<ExecutionLease> lease) {
+        lease.getIfAvailable();
         return createJobs(new DestinationPolicy(), crawler, audits, history.getIfAvailable());
     }
 
     @Bean
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
     CrawlHistory crawlHistory(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
-        return new CrawlHistory(jdbc, new TransactionTemplate(transactions));
+        var completion = new TransactionTemplate(transactions);
+        completion.setTimeout(15);
+        var boundedJdbc = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
+        boundedJdbc.setQueryTimeout(15);
+        return new CrawlHistory(boundedJdbc, completion);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
+    ExecutionLease executionLease(CrawlHistory history) throws java.sql.SQLException {
+        return new ExecutionLease(history.acquireExecutionLease());
+    }
+
+    record ExecutionLease(java.sql.Connection connection) implements AutoCloseable {
+        @Override
+        public void close() throws java.sql.SQLException {
+            CrawlHistory.releaseExecutionLease(connection);
+        }
     }
 
     static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits) {

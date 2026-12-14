@@ -173,6 +173,105 @@ class PackagedApiIT {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void migratesAndRetainsTransactionalCrawlHistory() throws Exception {
+        try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            verifyPostgresHistory(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        }
+    }
+
+    private void verifyPostgresHistory(String url, String user, String password) throws Exception {
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(url, user, password);
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        var transactions = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        var history = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions);
+        var first = completedJob();
+        var second = completedJob();
+        var interrupted = new com.crawlsight.api.jobs.CrawlJob(java.util.UUID.randomUUID(), first.destination(),
+                com.crawlsight.api.jobs.CrawlJob.State.QUEUED, first.submittedAt(), null, null, null, first.progress());
+        byte[] report = "{}".getBytes(StandardCharsets.UTF_8);
+        for (int run = 0; run < 2; run++) {
+            Path log = directory.resolve("postgres-" + run + ".log");
+            var command = launch(log, "0");
+            command.command().add(command.command().size() - 1, "--postgres");
+            command.environment().put("SPRING_DATASOURCE_URL", url);
+            command.environment().put("SPRING_DATASOURCE_USERNAME", user);
+            command.environment().put("SPRING_DATASOURCE_PASSWORD", password);
+            Process server = command.start();
+            try (var client = HttpClient.newHttpClient()) {
+                URI origin = awaitAddress(server, log);
+                assertEquals(3, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3')
+                        """, Integer.class));
+                if (run == 0) {
+                    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                        var ready = new java.util.concurrent.CyclicBarrier(2);
+                        var writes = workers.invokeAll(java.util.List.of(first, second).stream().map(job ->
+                                (java.util.concurrent.Callable<Void>) () -> {
+                                    ready.await(5, TimeUnit.SECONDS);
+                                    var queued = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
+                                            com.crawlsight.api.jobs.CrawlJob.State.QUEUED, job.submittedAt(),
+                                            null, null, null, job.progress());
+                                    history.enqueue(queued, 1, 100, 1000, 250);
+                                    var running = new com.crawlsight.api.jobs.CrawlJob(job.id(), job.destination(),
+                                            com.crawlsight.api.jobs.CrawlJob.State.RUNNING, job.submittedAt(),
+                                            job.startedAt(), null, null, job.progress());
+                                    assertTrue(history.update(running, com.crawlsight.api.jobs.CrawlJob.State.QUEUED));
+                                    history.completeRunning(job, 1, report);
+                                    return null;
+                                }).toList(), 20, TimeUnit.SECONDS);
+                        for (var write : writes) write.get();
+                    }
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM websites", Integer.class));
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM origins", Integer.class));
+                    assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM audit_reports", Integer.class));
+                    history.enqueue(interrupted, 1, 100, 1000, 250);
+                    var running = new com.crawlsight.api.jobs.CrawlJob(interrupted.id(), interrupted.destination(),
+                            com.crawlsight.api.jobs.CrawlJob.State.RUNNING, interrupted.submittedAt(),
+                            java.time.Instant.now(), null, null, interrupted.progress());
+                    assertTrue(history.update(running, com.crawlsight.api.jobs.CrawlJob.State.QUEUED));
+                    history.progress(running);
+                    org.junit.jupiter.api.Assertions.assertThrows(
+                            org.springframework.dao.DataIntegrityViolationException.class,
+                            () -> history.completeRunning(new com.crawlsight.api.jobs.CrawlJob(running.id(),
+                                    running.destination(), com.crawlsight.api.jobs.CrawlJob.State.COMPLETED,
+                                    running.submittedAt(), running.startedAt(), java.time.Instant.now(), null,
+                                    running.progress()), 1, new byte[0]));
+                    assertEquals(com.crawlsight.api.jobs.CrawlJob.State.RUNNING,
+                            history.find(running.id()).orElseThrow().state());
+                } else {
+                    var recovered = send(client, HttpRequest.newBuilder(
+                            origin.resolve("/api/v1/jobs/" + interrupted.id())).GET());
+                    assertEquals(200, recovered.statusCode());
+                    assertEquals("FAILED", JSON.readTree(recovered.body()).path("state").asString());
+                    assertEquals("Interrupted by server restart.", JSON.readTree(recovered.body()).path("reason").asString());
+                    var jobs = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/jobs")).GET());
+                    assertEquals(3, JSON.readTree(jobs.body()).size());
+                }
+                String path = "/api/v1/jobs/" + first.id();
+                var job = send(client, HttpRequest.newBuilder(origin.resolve(path)).GET());
+                assertEquals(200, job.statusCode());
+                assertEquals("COMPLETED", JSON.readTree(job.body()).path("state").asString());
+                var saved = send(client, HttpRequest.newBuilder(origin.resolve(path + "/report")).GET());
+                assertEquals(200, saved.statusCode());
+                assertEquals("{}", saved.body());
+            } finally {
+                server.destroy();
+                if (!server.waitFor(8, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();
+            }
+        }
+    }
+
+    private static com.crawlsight.api.jobs.CrawlJob completedJob() {
+        var now = java.time.Instant.now();
+        return new com.crawlsight.api.jobs.CrawlJob(java.util.UUID.randomUUID(), URI.create("https://example.test/"),
+                com.crawlsight.api.jobs.CrawlJob.State.COMPLETED, now, now, now, null,
+                new com.crawlsight.crawler.SiteCrawler.Progress(1, 1, 0, 0));
+    }
+
     private static ProcessBuilder launch(Path log, String port) {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         return new ProcessBuilder(java.toString(), "-jar", System.getProperty("crawlsight.jar"), "serve", port)

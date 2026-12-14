@@ -26,16 +26,19 @@ Give the configured database user permission to create schema objects.
 
 Flyway applies migrations at startup. Hibernate validates the resulting
 schema. Version 1 creates the job metadata table. Version 2 adds websites,
-origins, configuration snapshots, and report storage.
+origins, configuration snapshots, and report storage. Version 3 adds indexes
+for job listing and interrupted-job recovery.
 
 Standard `serve [port]` and the standalone inspection, crawl, compare, and
 viewer commands work without a database. Stop the local database with
 `docker compose down`. The named volume retains its data.
 
-## Completed crawl history
+## Persistent crawl jobs
 
-PostgreSQL mode archives completed jobs with their origin, effective crawl limits,
-final progress counters, and versioned JSON report. The job UUID is also the
+PostgreSQL mode saves jobs and their effective crawl limits when admitted. It
+records the running transition, terminal state, and timestamps. Live progress
+is written at most once per second during execution and the terminal snapshot
+includes the final counters. The job UUID is also the
 report key. The completion transaction writes both records together. A failed
 write causes the live job to fail.
 
@@ -43,8 +46,22 @@ Origins are keyed by scheme, lowercase host, and effective port. Each new
 origin initially receives its own website record. The schema supports grouping
 origins under a website when website management is added.
 
-Keep the job ID to retrieve a completed job and its report after a restart using
-`GET /api/v1/jobs/{id}` and `GET /api/v1/jobs/{id}/report`. The job list still shows
-the current process's retained jobs. Queued, running, failed, cancelled and
-timed-out jobs remain in memory. Archived reports remain in PostgreSQL until
+Retrieve jobs and reports by ID after restart. The job list returns the 100
+most recently submitted jobs in PostgreSQL mode. Failed and interrupted jobs
+have no report. Terminal writes retry in the background after transient
+database failures. Archived jobs and reports remain in PostgreSQL until
 removed and do not count against the in-memory report retention budget.
+
+Run one CrawlSight API process per PostgreSQL database. On startup the API
+takes a PostgreSQL advisory lock and marks leftover queued and running jobs
+as failed with an interrupted-by-restart reason. Submit a new crawl to retry.
+Recovery never replays a prior outbound request.
+
+Once a job claims completion, cancellation returns the current running snapshot
+while PostgreSQL saves the report. The crawl deadline governs the crawl up to
+that claim. The transaction then determines whether the job completes or fails.
+Other jobs can continue while the write is in flight.
+
+Run the PostgreSQL integration test with Docker running using
+`mvn -f backend/pom.xml -Dcrawlsight.test.postgres=true verify`. GitHub Actions
+enables it on every backend build.
