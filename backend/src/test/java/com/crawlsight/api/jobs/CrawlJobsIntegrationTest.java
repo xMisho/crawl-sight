@@ -98,11 +98,95 @@ class CrawlJobsIntegrationTest {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void persistsRealApiCrawlAndStopsAdmissionWhenTheLeaseConnectionDies() throws Exception {
+        try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine");
+             var site = new Site()) {
+            postgres.start();
+            var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            org.flywaydb.core.Flyway.configure().dataSource(source).load().migrate();
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+            var transactions = new org.springframework.transaction.support.TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+            var history = new com.crawlsight.persistence.CrawlHistory(jdbc, transactions);
+            String job;
+            JsonNode report;
+            try (var lease = new CrawlJobConfiguration.ExecutionLease(history.acquireExecutionLease());
+                 var jobs = jobs(site.origin(), history, lease)) {
+                var api = mvc(jobs);
+                job = submit(api, site.origin(), 2);
+                assertTrue(site.slowStarted.await(5, TimeUnit.SECONDS));
+                assertEquals("RUNNING", jdbc.queryForObject("SELECT state FROM crawl_jobs", String.class));
+                site.release.countDown();
+                await(api, job, "COMPLETED");
+                report = read(api, job + "/report");
+                assertEquals("MISSING_PAGE_TITLE", report.at("/findings/0/key/rule").asString());
+                assertEquals(3, site.requests.get());
+                assertEquals(report, JSON.readTree(jdbc.queryForObject(
+                        "SELECT payload FROM audit_reports", byte[].class)));
+                verifyHistory(api, history, site, job, report);
+                int completedRequests = site.requests.get();
+                assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                        SELECT pg_terminate_backend(pid) FROM pg_locks
+                        WHERE locktype = 'advisory' AND granted AND objsubid = 1
+                        """, Boolean.class));
+                long deadline = System.nanoTime() + Duration.ofSeconds(7).toNanos();
+                while (!lease.lost() && System.nanoTime() < deadline) Thread.sleep(20);
+                assertTrue(lease.lost());
+                var denied = api.perform(local(post(JOBS)).contentType("application/json")
+                        .content("{\"url\":\"" + site.origin() + "\"}")).andReturn().getResponse();
+                assertEquals(503, denied.getStatus());
+                assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM crawl_jobs", Integer.class));
+                assertEquals(completedRequests, site.requests.get());
+            }
+            try (var lease = new CrawlJobConfiguration.ExecutionLease(history.acquireExecutionLease());
+                 var jobs = jobs(site.origin(), history, lease)) {
+                assertEquals(report, read(mvc(jobs), job + "/report"));
+            }
+        }
+    }
+
+    private static void verifyHistory(MockMvc jobsApi, com.crawlsight.persistence.CrawlHistory history,
+                                      Site site, String first, JsonNode report) throws Exception {
+        String second = submit(jobsApi, site.origin(), 1);
+        await(jobsApi, second, "COMPLETED");
+        var api = MockMvcBuilders.standaloneSetup(new com.crawlsight.api.HistoryApiController(history))
+                .addFilters(new ApiRequestFilter()).build();
+        String root = "/api/v1/history";
+        var websites = read(api, root + "/websites");
+        assertEquals(1, websites.path("items").size());
+        String website = root + "/websites/" + websites.at("/items/0/id").asString();
+        String before = first.substring(JOBS.length() + 1);
+        String after = second.substring(JOBS.length() + 1);
+
+        var newest = read(api, website + "/jobs?size=1&page=0");
+        assertEquals(after, newest.at("/items/0/id").asString());
+        assertTrue(newest.path("hasMore").asBoolean());
+        var older = read(api, website + "/jobs?size=1&page=1");
+        assertEquals(before, older.at("/items/0/id").asString());
+        assertEquals(false, older.path("hasMore").asBoolean());
+        assertEquals(report, read(api, root + "/reports/" + before));
+        assertEquals(1, read(api, root + "/reports/" + before + "/summary").path("findings").asInt());
+        assertEquals(after, read(api, website + "/summary").path("jobId").asString());
+        var comparison = read(api, root + "/compare?before=" + before + "&after=" + after);
+        assertEquals(1, comparison.path("changes").size());
+        assertEquals(400, api.perform(local(get(website + "/jobs?size=51"))).andReturn().getResponse().getStatus());
+        assertEquals(404, api.perform(local(get(root + "/reports/" + java.util.UUID.randomUUID())))
+                .andReturn().getResponse().getStatus());
+    }
+
     private static CrawlJobService jobs(URI fixture) {
+        return jobs(fixture, null, null);
+    }
+
+    private static CrawlJobService jobs(URI fixture, com.crawlsight.persistence.CrawlHistory history,
+                                        CrawlJobConfiguration.ExecutionLease lease) {
         var fetcher = new HttpFetcher();
         var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher);
         var policy = new DestinationPolicy(host -> fail("Unexpected DNS lookup: " + host), fixture);
-        return CrawlJobConfiguration.createJobs(policy, crawler, new SeoAuditEngine(List.of(new MissingPageTitle())));
+        return CrawlJobConfiguration.createJobs(policy, crawler, new SeoAuditEngine(List.of(new MissingPageTitle())), history, lease);
     }
 
     private static MockMvc mvc(CrawlJobService jobs) {

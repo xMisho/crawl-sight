@@ -17,6 +17,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 public final class CrawlHistory {
+    private static final String OWNERSHIP_QUERY = """
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND pid = ? AND granted
+                  AND classid = (3175942443111601::bigint >> 32)::oid
+                  AND objid = (3175942443111601::bigint & 4294967295)::oid
+                  AND objsubid = 1
+            )
+            """;
+    private static final long RECOVERY_GATE = 3175942443111602L;
+    private volatile Integer ownerPid;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
 
@@ -27,6 +38,7 @@ public final class CrawlHistory {
 
     public void completeRunning(CrawlJob job, int schemaVersion, byte[] report) {
         transactions.executeWithoutResult(status -> {
+            fenceWrite();
             if (!update(job, State.RUNNING)) throw new IllegalStateException("Expected a running job.");
             jdbc.update("INSERT INTO audit_reports (job_id, schema_version, payload) VALUES (?, ?, ?)",
                     job.id(), schemaVersion, report);
@@ -38,7 +50,10 @@ public final class CrawlHistory {
     }
 
     public void enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
-        transactions.executeWithoutResult(status -> insert(job, maxPages, delayMillis, maxDiscovered, maxPending));
+        transactions.executeWithoutResult(status -> {
+            fenceWrite();
+            insert(job, maxPages, delayMillis, maxDiscovered, maxPending);
+        });
     }
 
     private void insert(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
@@ -95,10 +110,19 @@ public final class CrawlHistory {
              var result = statement.executeQuery("SELECT pg_try_advisory_lock(3175942443111601)")) {
             result.next();
             if (!result.getBoolean(1)) throw new IllegalStateException("Another CrawlSight server owns this database.");
-            jdbc.update("""
-                    UPDATE crawl_jobs SET state = 'FAILED', finished_at = ?, reason = ?
-                    WHERE state IN ('QUEUED', 'RUNNING')
-                    """, timestamp(Instant.now()), "Interrupted by server restart.");
+            int pid;
+            try (var identity = connection.createStatement(); var rows = identity.executeQuery("SELECT pg_backend_pid()")) {
+                rows.next();
+                pid = rows.getInt(1);
+            }
+            transactions.executeWithoutResult(status -> {
+                jdbc.query("SELECT pg_advisory_xact_lock(?)", rows -> {}, RECOVERY_GATE);
+                jdbc.update("""
+                        UPDATE crawl_jobs SET state = 'FAILED', finished_at = ?, reason = ?
+                        WHERE state IN ('QUEUED', 'RUNNING')
+                        """, timestamp(Instant.now()), "Interrupted by server restart.");
+            });
+            ownerPid = pid;
             return connection;
         } catch (SQLException | RuntimeException exception) {
             try {
@@ -107,6 +131,27 @@ public final class CrawlHistory {
                 exception.addSuppressed(releaseFailure);
             }
             throw exception;
+        }
+    }
+
+    private void fenceWrite() {
+        Integer pid = ownerPid;
+        if (pid == null) return;
+        // Recovery uses the exclusive form so it runs after any admitted write finishes.
+        jdbc.query("SELECT pg_advisory_xact_lock_shared(?)", rows -> {}, RECOVERY_GATE);
+        if (!Boolean.TRUE.equals(jdbc.queryForObject(OWNERSHIP_QUERY, Boolean.class, pid))) {
+            throw new org.springframework.dao.DataAccessResourceFailureException(
+                    "PostgreSQL execution ownership was lost.");
+        }
+    }
+
+    public static boolean ownsExecutionLease(Connection connection) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                OWNERSHIP_QUERY.replace("pid = ?", "pid = pg_backend_pid()"))) {
+            statement.setQueryTimeout(3);
+            try (var rows = statement.executeQuery()) {
+                return rows.next() && rows.getBoolean(1);
+            }
         }
     }
 
@@ -123,6 +168,44 @@ public final class CrawlHistory {
     public List<CrawlJob> recent() {
         return jdbc.query("SELECT * FROM crawl_jobs ORDER BY submitted_at DESC, id DESC LIMIT 100",
                 CrawlHistory::readJob);
+    }
+
+    public record Website(UUID id, String initialOrigin) {}
+
+    public List<Website> auditedWebsites(int limit, long offset) {
+        return jdbc.query("""
+                SELECT w.id, w.initial_origin FROM websites w
+                WHERE EXISTS (
+                    SELECT 1 FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id
+                    JOIN audit_reports r ON r.job_id = j.id WHERE o.website_id = w.id
+                )
+                ORDER BY w.initial_origin, w.id LIMIT ? OFFSET ?
+                """, (row, index) -> new Website(row.getObject("id", UUID.class),
+                row.getString("initial_origin")), limit, offset);
+    }
+
+    public boolean auditedWebsiteExists(UUID websiteId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id
+                    JOIN audit_reports r ON r.job_id = j.id WHERE o.website_id = ?
+                )
+                """, Boolean.class, websiteId));
+    }
+
+    public List<CrawlJob> websiteJobs(UUID websiteId, int limit, long offset) {
+        return jdbc.query("""
+                SELECT j.* FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id
+                WHERE o.website_id = ? ORDER BY j.submitted_at DESC, j.id DESC LIMIT ? OFFSET ?
+                """, CrawlHistory::readJob, websiteId, limit, offset);
+    }
+
+    public Optional<UUID> latestAudit(UUID websiteId) {
+        return jdbc.query("""
+                SELECT j.id FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id
+                JOIN audit_reports r ON r.job_id = j.id
+                WHERE o.website_id = ? ORDER BY j.finished_at DESC, j.id DESC LIMIT 1
+                """, (row, index) -> row.getObject("id", UUID.class), websiteId).stream().findFirst();
     }
 
     private static CrawlJob readJob(java.sql.ResultSet row, int index) throws SQLException {

@@ -148,3 +148,23 @@ through test construction. Server mode uses the public-destination policy.
 | Job timeout | Stop execution and record a timeout reason. |
 | Retention limit reached | Evict eligible terminal jobs. |
 | Server shutdown | Stop accepting jobs and terminate workers gracefully. |
+
+## Historical audits
+
+The history endpoints are available in PostgreSQL server mode under
+`/api/v1/history`. Report IDs are the UUIDs of the jobs that produced them.
+The existing `GET /api/v1/jobs/{id}/report` endpoint also serves persisted reports.
+
+| GET path | Result |
+| --- | --- |
+| `/websites` | Websites with at least one persisted report |
+| `/websites/{websiteId}/jobs` | Jobs across the website's origins, newest submission first |
+| `/reports/{jobId}` | Original versioned JSON report |
+| `/compare?before={jobId}&after={jobId}` | Comparison using the same engine as `POST /api/v1/compare` |
+| `/reports/{jobId}/summary` | Finding totals by severity and category, plus URL counts by coverage state |
+| `/websites/{websiteId}/summary` | Summary for the most recently completed audit |
+
+Website and job listings accept a zero-based `page` and a `size` from 1 to 50.
+The defaults are page 0 and size 20. Each response includes `items`, `page`,
+`size`, and `hasMore`. An unknown website or missing persisted report returns
+HTTP 404. A valid page beyond the available results returns an empty list.

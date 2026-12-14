@@ -43,6 +43,7 @@ public final class CrawlJobService implements AutoCloseable {
     private final ThreadPoolExecutor workers;
     private final ScheduledThreadPoolExecutor timers;
     private boolean closed;
+    private final CrawlJobConfiguration.ExecutionLease lease;
     private int admitting;
     private final Map<UUID, CrawlJob> pendingTerminal = new LinkedHashMap<>();
     private final ScheduledThreadPoolExecutor persistence;
@@ -61,6 +62,12 @@ public final class CrawlJobService implements AutoCloseable {
 
     CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
                     CrawlHistory history) {
+        this(destinations, work, limits, retainedReportBytes, history, null);
+    }
+
+    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
+                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease) {
+        this.lease = lease;
         this.history = history;
         this.work = Objects.requireNonNull(work);
         this.limits = Objects.requireNonNull(limits);
@@ -108,11 +115,12 @@ public final class CrawlJobService implements AutoCloseable {
             history.enqueue(job, options.maxPages(), options.delayMillis(),
                     CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
             synchronized (lock) {
-                if (!closed) {
+                if (!closed && (lease == null || !lease.lost())) {
                     dispatch(entry);
                     return job;
                 }
             }
+            if (lease != null && lease.lost()) throw new ExecutionUnavailable();
             history.terminal(new CrawlJob(job.id(), job.destination(), State.CANCELLED,
                     job.submittedAt(), null, Instant.now(), "Server shutting down.", job.progress()));
             throw new IllegalStateException("The job service is shutting down.");
@@ -194,6 +202,7 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     private void persistTerminal(CrawlJob job) {
+        if (lease != null && lease.lost()) return;
         try {
             history.terminal(job);
             synchronized (lock) {
@@ -205,6 +214,7 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     private void requireOpen() {
+        if (lease != null && lease.lost()) throw new ExecutionUnavailable();
         if (closed) throw new IllegalStateException("The job service is shutting down.");
     }
 
@@ -241,6 +251,16 @@ public final class CrawlJobService implements AutoCloseable {
                     && entry.job.finishedAt().isAfter(cutoff)) break;
             jobs.remove(entry.job.id());
             if (entry.report != null) reportBytes -= entry.report.length;
+        }
+    }
+
+    void leaseLost() {
+        synchronized (lock) {
+            for (Entry entry : List.copyOf(jobs.values())) {
+                if (!entry.job.state().terminal() && !entry.completing) {
+                    stop(entry, State.FAILED, "PostgreSQL execution ownership was lost.");
+                }
+            }
         }
     }
 
@@ -313,7 +333,7 @@ public final class CrawlJobService implements AutoCloseable {
         public void run() {
             CrawlJob running;
             synchronized (lock) {
-                if (job.state() != State.QUEUED) return;
+                if (job.state() != State.QUEUED || (lease != null && lease.lost())) return;
                 runner = Thread.currentThread();
                 startedNanos = System.nanoTime();
                 job = new CrawlJob(job.id(), job.destination(), State.RUNNING, job.submittedAt(),
@@ -378,8 +398,10 @@ public final class CrawlJobService implements AutoCloseable {
 
             boolean saved = false;
             try {
-                history.completeRunning(completed, AuditJson.SCHEMA_VERSION, completedReport);
-                saved = true;
+                if (lease == null || !lease.lost()) {
+                    history.completeRunning(completed, AuditJson.SCHEMA_VERSION, completedReport);
+                    saved = true;
+                }
             } catch (DataAccessException | TransactionException exception) {
                 // Surface a stable failure reason in the job snapshot.
             } finally {
@@ -402,6 +424,8 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     record CrawlOptions(int maxPages, long delayMillis) {}
+
+    static final class ExecutionUnavailable extends IllegalStateException {}
 
     static final class UnknownJob extends IllegalArgumentException {}
 

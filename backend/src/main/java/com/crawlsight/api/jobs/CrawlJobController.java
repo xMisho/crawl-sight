@@ -86,7 +86,7 @@ public class CrawlJobController {
     }
 
     @ExceptionHandler({org.springframework.dao.DataAccessException.class,
-            org.springframework.transaction.TransactionException.class})
+            org.springframework.transaction.TransactionException.class, CrawlJobService.ExecutionUnavailable.class})
     ResponseEntity<ApiError> persistenceUnavailable() {
         return error(503, "JOB_STORAGE_UNAVAILABLE", "The job database is temporarily unavailable.");
     }

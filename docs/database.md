@@ -65,3 +65,8 @@ Other jobs can continue while the write is in flight.
 Run the PostgreSQL integration test with Docker running using
 `mvn -f backend/pom.xml -Dcrawlsight.test.postgres=true verify`. GitHub Actions
 enables it on every backend build.
+
+The API checks its PostgreSQL advisory lock every second. If ownership is lost
+or cannot be verified, crawl admission returns HTTP 503 and active execution
+is stopped. Restart the API to acquire a new lock. Admission and report
+transactions also check ownership and coordinate with restart recovery.

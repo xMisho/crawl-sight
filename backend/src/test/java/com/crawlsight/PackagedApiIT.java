@@ -251,6 +251,13 @@ class PackagedApiIT {
                     var jobs = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/jobs")).GET());
                     assertEquals(3, JSON.readTree(jobs.body()).size());
                 }
+                var sites = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/history/websites")).GET());
+                assertEquals(200, sites.statusCode());
+                assertEquals(1, JSON.readTree(sites.body()).path("items").size());
+                var historical = send(client, HttpRequest.newBuilder(
+                        origin.resolve("/api/v1/history/reports/" + first.id())).GET());
+                assertEquals(200, historical.statusCode());
+                assertEquals("{}", historical.body());
                 String path = "/api/v1/jobs/" + first.id();
                 var job = send(client, HttpRequest.newBuilder(origin.resolve(path)).GET());
                 assertEquals(200, job.statusCode());

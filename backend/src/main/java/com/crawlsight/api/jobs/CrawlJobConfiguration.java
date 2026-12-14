@@ -30,8 +30,7 @@ class CrawlJobConfiguration {
     @Bean
     CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history,
                               ObjectProvider<ExecutionLease> lease) {
-        lease.getIfAvailable();
-        return createJobs(new DestinationPolicy(), crawler, audits, history.getIfAvailable());
+        return createJobs(new DestinationPolicy(), crawler, audits, history.getIfAvailable(), lease.getIfAvailable());
     }
 
     @Bean
@@ -50,21 +49,63 @@ class CrawlJobConfiguration {
         return new ExecutionLease(history.acquireExecutionLease());
     }
 
-    record ExecutionLease(java.sql.Connection connection) implements AutoCloseable {
+    static final class ExecutionLease implements AutoCloseable {
+        private final java.sql.Connection connection;
+        private final java.util.concurrent.ScheduledExecutorService monitor =
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+                        Thread.ofPlatform().daemon().name("crawlsight-postgres-lease").factory());
+        private volatile boolean lost;
+
+        ExecutionLease(java.sql.Connection connection) throws java.sql.SQLException {
+            this.connection = connection;
+            try {
+                connection.setNetworkTimeout(Runnable::run, 5000);
+            } catch (java.sql.SQLException exception) {
+                try {
+                    CrawlHistory.releaseExecutionLease(connection);
+                } catch (java.sql.SQLException releaseFailure) {
+                    exception.addSuppressed(releaseFailure);
+                }
+                throw exception;
+            }
+        }
+
+        void watch(Runnable onLoss) {
+            monitor.scheduleWithFixedDelay(() -> {
+                synchronized (this) {
+                    try {
+                        if (CrawlHistory.ownsExecutionLease(connection)) return;
+                    } catch (java.sql.SQLException exception) {
+                        // A failed probe cannot establish ownership.
+                    }
+                    lost = true;
+                    monitor.shutdown();
+                }
+                onLoss.run();
+            }, 0, 1, java.util.concurrent.TimeUnit.SECONDS);
+        }
+
+        boolean lost() {
+            return lost;
+        }
+
         @Override
-        public void close() throws java.sql.SQLException {
-            CrawlHistory.releaseExecutionLease(connection);
+        public synchronized void close() throws java.sql.SQLException {
+            monitor.shutdownNow();
+            if (!connection.isClosed()) {
+                CrawlHistory.releaseExecutionLease(connection);
+            }
         }
     }
 
     static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits) {
-        return createJobs(destinations, crawler, audits, null);
+        return createJobs(destinations, crawler, audits, null, null);
     }
 
     static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
-                                      CrawlHistory history) {
+                                      CrawlHistory history, ExecutionLease lease) {
         var limits = new CrawlJobService.Limits(2, 8, Duration.ofMinutes(2), 20, Duration.ofMinutes(15));
-        return new CrawlJobService(destinations, (destination, options, progress) -> {
+        var jobs = new CrawlJobService(destinations, (destination, options, progress) -> {
             var started = Instant.now();
             var crawl = crawler.crawlApproved(destination, options.maxPages(), Duration.ofMillis(options.delayMillis()),
                     MAX_DISCOVERED, MAX_PENDING, progress);
@@ -75,7 +116,9 @@ class CrawlJobConfiguration {
             var output = new ReportOutput();
             AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
             return output.bytes.toByteArray();
-        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history);
+        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease);
+        if (lease != null) lease.watch(jobs::leaseLost);
+        return jobs;
     }
 
     private static final class ReportOutput extends OutputStream {

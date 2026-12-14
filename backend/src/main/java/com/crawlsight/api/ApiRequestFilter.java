@@ -51,9 +51,12 @@ public final class ApiRequestFilter extends OncePerRequestFilter {
                 return;
             }
         }
-        boolean comparison = "POST".equals(request.getMethod())
+        boolean uploadedComparison = "POST".equals(request.getMethod())
                 && "/api/v1/compare".equals(request.getRequestURI());
-        int maxBytes = comparison ? MAX_COMPARISON_BYTES : MAX_BODY_BYTES;
+        boolean historicalComparison = ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && "/api/v1/history/compare".equals(request.getRequestURI());
+        boolean comparison = uploadedComparison || historicalComparison;
+        int maxBytes = uploadedComparison ? MAX_COMPARISON_BYTES : MAX_BODY_BYTES;
         if (request.getContentLengthLong() > maxBytes) {
             rejectOversized(response, maxBytes);
             return;
