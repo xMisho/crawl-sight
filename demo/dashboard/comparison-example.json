@@ -1,0 +1,1932 @@
+{
+  "schemaVersion" : 1,
+  "originMismatch" : null,
+  "changes" : [ {
+    "status" : "NEW",
+    "key" : {
+      "rule" : "MISSING_PAGE_TITLE",
+      "source" : "https://example.test/pricing",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing page title",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/pricing",
+        "observation" : {
+          "url" : "https://example.test/pricing",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Pricing",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : { },
+      "observations" : [ {
+        "url" : "https://example.test/pricing",
+        "observation" : {
+          "url" : "https://example.test/pricing",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "STILL_PRESENT",
+    "key" : {
+      "rule" : "BROKEN_INTERNAL_LINK",
+      "source" : "https://example.test/en",
+      "target" : "https://example.test/old-guide",
+      "qualifier" : ""
+    },
+    "message" : "Broken internal link",
+    "severity" : "MEDIUM",
+    "category" : "INTERNAL_LINKS",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "statusCode" : 404
+      },
+      "observations" : [ {
+        "url" : "https://example.test/en",
+        "observation" : {
+          "url" : "https://example.test/en",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Example | English",
+            "internalLinks" : [ "https://example.test/tr", "https://example.test/contact", "https://example.test/pricing", "https://example.test/old-guide", "https://example.test/guide", "https://example.test/faq", "https://example.test/on-page/", "https://example.test/international/" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/en"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/old-guide",
+        "observation" : {
+          "url" : "https://example.test/old-guide",
+          "state" : "FETCHED",
+          "statusCode" : 404,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Page not found",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "statusCode" : 404
+      },
+      "observations" : [ {
+        "url" : "https://example.test/en",
+        "observation" : {
+          "url" : "https://example.test/en",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Example | English",
+            "internalLinks" : [ "https://example.test/tr", "https://example.test/contact", "https://example.test/pricing", "https://example.test/old-guide", "https://example.test/guide", "https://example.test/faq", "https://example.test/on-page/", "https://example.test/international/" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/en"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/old-guide",
+        "observation" : {
+          "url" : "https://example.test/old-guide",
+          "state" : "FETCHED",
+          "statusCode" : 404,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Page not found",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CANONICAL_TARGET_ERROR",
+      "source" : "https://example.test/international/",
+      "target" : "https://example.test/international/gone",
+      "qualifier" : ""
+    },
+    "message" : "Canonical target returns an HTTP error",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "statusCode" : 503
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 503,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CANONICAL_TARGET_REDIRECT",
+      "source" : "https://example.test/international/",
+      "target" : "https://example.test/international/moved",
+      "qualifier" : ""
+    },
+    "message" : "Canonical target redirects",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "redirectLocation" : {
+          "rawValue" : "/international/tr",
+          "resolvedUrl" : "https://example.test/international/tr"
+        },
+        "statusCode" : 308
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/moved",
+        "observation" : {
+          "url" : "https://example.test/international/moved",
+          "state" : "FETCHED",
+          "statusCode" : 308,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/moved" ],
+            "metaDescription" : "FAQ description",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : {
+            "rawValue" : "/international/tr",
+            "resolvedUrl" : "https://example.test/international/tr"
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/moved",
+        "observation" : {
+          "url" : "https://example.test/international/moved",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/moved" ],
+            "metaDescription" : "FAQ description",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CONFLICTING_CANONICALS",
+      "source" : "https://example.test/guide",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Conflicting canonical URLs",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "destinations" : [ "https://example.test/faq", "https://example.test/guide" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/guide",
+        "observation" : {
+          "url" : "https://example.test/guide",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/guide", "https://example.test/faq" ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/guide",
+        "observation" : {
+          "url" : "https://example.test/guide",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/guide" ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CONFLICTING_CANONICALS",
+      "source" : "https://example.test/international/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Conflicting canonical URLs",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "destinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CONFLICTING_HREFLANG",
+      "source" : "https://example.test/international/",
+      "target" : "",
+      "qualifier" : "tr"
+    },
+    "message" : "Conflicting hreflang declarations",
+    "severity" : "MEDIUM",
+    "category" : "INTERNATIONAL_SEO",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "destinations" : [ "https://example.test/international/gone", "https://example.test/international/tr" ],
+        "language" : "tr"
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "CONFLICTING_INDEXABILITY",
+      "source" : "https://example.test/international/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Conflicting indexability directives",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "metaRobots" : [ "index" ],
+        "xRobotsTags" : [ "Googlebot: noindex" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "DUPLICATE_META_DESCRIPTION",
+      "source" : "https://example.test/",
+      "target" : "",
+      "qualifier" : "Product help"
+    },
+    "message" : "Duplicate meta descriptions",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "description" : "Product help",
+        "urls" : [ "https://example.test/on-page/faq.html", "https://example.test/on-page/guide.html" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/",
+        "observation" : null
+      }, {
+        "url" : "https://example.test/on-page/faq.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/faq.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/faq.html" ],
+            "metaDescription" : "Product help",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/faq.html",
+              "resolvedUrl" : "https://example.test/on-page/faq.html"
+            } ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/on-page/guide.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/guide.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/guide.html" ],
+            "metaDescription" : "Product help",
+            "h1Headings" : [ "Guide", "Support" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/guide.html",
+              "resolvedUrl" : "https://example.test/on-page/guide.html"
+            } ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/",
+        "observation" : null
+      }, {
+        "url" : "https://example.test/on-page/faq.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/faq.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/faq.html" ],
+            "metaDescription" : "Answers",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/faq.html",
+              "resolvedUrl" : "https://example.test/on-page/faq.html"
+            } ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/on-page/guide.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/guide.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/guide.html" ],
+            "metaDescription" : "Product help",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/guide.html",
+              "resolvedUrl" : "https://example.test/on-page/guide.html"
+            } ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "DUPLICATE_PAGE_TITLE",
+      "source" : "https://example.test/",
+      "target" : "",
+      "qualifier" : "Product guide"
+    },
+    "message" : "Duplicate page title: Product guide",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "title" : "Product guide",
+        "urls" : [ "https://example.test/faq", "https://example.test/guide" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/",
+        "observation" : null
+      }, {
+        "url" : "https://example.test/faq",
+        "observation" : {
+          "url" : "https://example.test/faq",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/faq" ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/guide",
+        "observation" : {
+          "url" : "https://example.test/guide",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/guide", "https://example.test/faq" ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/",
+        "observation" : null
+      }, {
+        "url" : "https://example.test/faq",
+        "observation" : {
+          "url" : "https://example.test/faq",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/faq" ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/guide",
+        "observation" : {
+          "url" : "https://example.test/guide",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Product guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/guide" ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "HREFLANG_RECIPROCITY",
+      "source" : "https://example.test/international/",
+      "target" : "https://example.test/international/gone",
+      "qualifier" : "tr"
+    },
+    "message" : "target not verified",
+    "severity" : "INFO",
+    "category" : "INTERNATIONAL_SEO",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "language" : "tr",
+        "outcome" : "UNVERIFIED"
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 503,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "HREFLANG_TARGET_ERROR",
+      "source" : "https://example.test/international/",
+      "target" : "https://example.test/international/gone",
+      "qualifier" : "tr"
+    },
+    "message" : "Hreflang target returns an HTTP error",
+    "severity" : "MEDIUM",
+    "category" : "INTERNATIONAL_SEO",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "statusCode" : 503
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 503,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/gone",
+        "observation" : {
+          "url" : "https://example.test/international/gone",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone" ],
+            "metaDescription" : "Guide description",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "INTERNAL_LINK_REDIRECT",
+      "source" : "https://example.test/international/",
+      "target" : "https://example.test/international/moved",
+      "qualifier" : ""
+    },
+    "message" : "Internal link points to a redirect",
+    "severity" : "LOW",
+    "category" : "INTERNAL_LINKS",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "redirectLocation" : {
+          "rawValue" : "/international/tr",
+          "resolvedUrl" : "https://example.test/international/tr"
+        },
+        "statusCode" : 308
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/moved",
+        "observation" : {
+          "url" : "https://example.test/international/moved",
+          "state" : "FETCHED",
+          "statusCode" : 308,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/moved" ],
+            "metaDescription" : "FAQ description",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : {
+            "rawValue" : "/international/tr",
+            "resolvedUrl" : "https://example.test/international/tr"
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      }, {
+        "url" : "https://example.test/international/moved",
+        "observation" : {
+          "url" : "https://example.test/international/moved",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "FAQ",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/moved" ],
+            "metaDescription" : "FAQ description",
+            "h1Headings" : [ "FAQ" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MISSING_CANONICAL",
+      "source" : "https://example.test/on-page/contact.html",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing canonical tag",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "canonicalDeclarations" : [ ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ],
+            "metaDescription" : "",
+            "h1Headings" : [ ],
+            "canonicalDeclarations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/contact.html" ],
+            "metaDescription" : "Contact information",
+            "h1Headings" : [ "Contact" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/contact.html",
+              "resolvedUrl" : "https://example.test/on-page/contact.html"
+            } ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MISSING_H1",
+      "source" : "https://example.test/on-page/contact.html",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing H1 heading",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "h1Headings" : [ ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ],
+            "metaDescription" : "",
+            "h1Headings" : [ ],
+            "canonicalDeclarations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/contact.html" ],
+            "metaDescription" : "Contact information",
+            "h1Headings" : [ "Contact" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/contact.html",
+              "resolvedUrl" : "https://example.test/on-page/contact.html"
+            } ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MISSING_HREFLANG_SELF_REFERENCE",
+      "source" : "https://example.test/international/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing hreflang self-reference",
+    "severity" : "MEDIUM",
+    "category" : "INTERNATIONAL_SEO",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "hreflang" : [ {
+          "language" : "tr",
+          "target" : "https://example.test/international/gone"
+        }, {
+          "language" : "tr",
+          "target" : "https://example.test/international/tr"
+        } ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MISSING_META_DESCRIPTION",
+      "source" : "https://example.test/on-page/contact.html",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing meta description",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "metaDescription" : ""
+      },
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ],
+            "metaDescription" : "",
+            "h1Headings" : [ ],
+            "canonicalDeclarations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/on-page/contact.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/contact.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/contact.html" ],
+            "metaDescription" : "Contact information",
+            "h1Headings" : [ "Contact" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/contact.html",
+              "resolvedUrl" : "https://example.test/on-page/contact.html"
+            } ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MISSING_PAGE_TITLE",
+      "source" : "https://example.test/contact",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing page title",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : { },
+      "observations" : [ {
+        "url" : "https://example.test/contact",
+        "observation" : {
+          "url" : "https://example.test/contact",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/contact",
+        "observation" : {
+          "url" : "https://example.test/contact",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Contact us",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "MULTIPLE_H1",
+      "source" : "https://example.test/on-page/guide.html",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Multiple H1 headings",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "h1Headings" : [ "Guide", "Support" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/on-page/guide.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/guide.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/guide.html" ],
+            "metaDescription" : "Product help",
+            "h1Headings" : [ "Guide", "Support" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/guide.html",
+              "resolvedUrl" : "https://example.test/on-page/guide.html"
+            } ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/on-page/guide.html",
+        "observation" : {
+          "url" : "https://example.test/on-page/guide.html",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Guide",
+            "internalLinks" : [ ],
+            "hreflang" : [ ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/on-page/guide.html" ],
+            "metaDescription" : "Product help",
+            "h1Headings" : [ "Guide" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/on-page/guide.html",
+              "resolvedUrl" : "https://example.test/on-page/guide.html"
+            } ]
+          }
+        }
+      } ]
+    }
+  }, {
+    "status" : "RESOLVED",
+    "key" : {
+      "rule" : "NOINDEX",
+      "source" : "https://example.test/international/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Noindex directive",
+    "severity" : "INFO",
+    "category" : "ON_PAGE",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "metaRobots" : [ "index" ],
+        "xRobotsTags" : [ "Googlebot: noindex" ]
+      },
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/international/gone"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/gone", "https://example.test/international/moved" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/gone",
+              "resolvedUrl" : "https://example.test/international/gone"
+            }, {
+              "rawValue" : "/international/moved",
+              "resolvedUrl" : "https://example.test/international/moved"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ "Googlebot: noindex" ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : null,
+      "observations" : [ {
+        "url" : "https://example.test/international/",
+        "observation" : {
+          "url" : "https://example.test/international/",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Home",
+            "internalLinks" : [ "https://example.test/international/gone", "https://example.test/international/moved", "https://example.test/international/tr" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/international/"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/international/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ "https://example.test/international/" ],
+            "metaDescription" : "Home description",
+            "h1Headings" : [ "Home" ],
+            "canonicalDeclarations" : [ {
+              "rawValue" : "/international/",
+              "resolvedUrl" : "https://example.test/international/"
+            } ],
+            "metaRobots" : [ "index" ],
+            "xRobotsTags" : [ ]
+          },
+          "redirectLocation" : null
+        }
+      } ]
+    }
+  }, {
+    "status" : "UNVERIFIED",
+    "key" : {
+      "rule" : "HREFLANG_RECIPROCITY",
+      "source" : "https://example.test/en",
+      "target" : "https://example.test/tr",
+      "qualifier" : "tr"
+    },
+    "message" : "target not verified",
+    "severity" : "INFO",
+    "category" : "INTERNATIONAL_SEO",
+    "before" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "outcome" : "MISSING_RETURN_LINK",
+        "language" : "tr"
+      },
+      "observations" : [ {
+        "url" : "https://example.test/en",
+        "observation" : {
+          "url" : "https://example.test/en",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Example | English",
+            "internalLinks" : [ "https://example.test/tr", "https://example.test/contact", "https://example.test/pricing", "https://example.test/old-guide", "https://example.test/guide", "https://example.test/faq", "https://example.test/on-page/", "https://example.test/international/" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/en"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/tr",
+        "observation" : {
+          "url" : "https://example.test/tr",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Example | Türkçe",
+            "internalLinks" : [ ],
+            "hreflang" : [ {
+              "language" : "tr",
+              "target" : "https://example.test/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      } ]
+    },
+    "after" : {
+      "origin" : "https://example.test/",
+      "findingEvidence" : {
+        "outcome" : "UNVERIFIED",
+        "language" : "tr"
+      },
+      "observations" : [ {
+        "url" : "https://example.test/en",
+        "observation" : {
+          "url" : "https://example.test/en",
+          "state" : "FETCHED",
+          "statusCode" : 200,
+          "fetchError" : null,
+          "html" : {
+            "title" : "Example | English",
+            "internalLinks" : [ "https://example.test/tr", "https://example.test/contact", "https://example.test/pricing", "https://example.test/old-guide", "https://example.test/guide", "https://example.test/faq", "https://example.test/on-page/", "https://example.test/international/" ],
+            "hreflang" : [ {
+              "language" : "en",
+              "target" : "https://example.test/en"
+            }, {
+              "language" : "tr",
+              "target" : "https://example.test/tr"
+            } ],
+            "invalidHreflang" : [ ],
+            "canonicalDestinations" : [ ]
+          }
+        }
+      }, {
+        "url" : "https://example.test/tr",
+        "observation" : {
+          "url" : "https://example.test/tr",
+          "state" : "SKIPPED_ROBOTS",
+          "statusCode" : null,
+          "fetchError" : null,
+          "html" : null
+        }
+      } ]
+    }
+  } ]
+}

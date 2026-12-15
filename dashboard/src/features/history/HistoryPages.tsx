@@ -3,15 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, requestMessage } from '../../api/client';
 import { deleteAudit, summaryQuery, websiteJobsQuery, websitesQuery } from '../../api/history';
-import type { AuditSummary, Website } from '../../api/history';
+import type { AuditSummary } from '../../api/history';
 import { jobQuery, jobsQuery } from '../../api/jobs';
 import type { CrawlJob } from '../../api/jobs';
 import { reportQuery } from '../../api/reports';
 import { Button, Card, EmptyState, ErrorState, Modal, Pagination, Skeleton, Table } from '../../components/ui';
 import { JobBadge, JobTime } from '../crawls/CrawlJobsPage';
-import { categoryLabel } from '../reports/FindingsTable';
+import { categoryLabel } from '../reports/guidance';
 import { coverageLabels, readPage } from '../reports/ReportCoverage';
-import { AuditTrends } from './AuditTrends';
+import { lazy, Suspense } from 'react';
+import { WebsiteCard } from './WebsiteCard';
+
+const AuditTrends = lazy(() => import('./AuditTrends').then(module => ({ default: module.AuditTrends })));
 
 function useHistoryPage() {
   const [params, setParams] = useSearchParams();
@@ -39,21 +42,6 @@ export function WebsitesPage({ history = false }: { history?: boolean }) {
     </EmptyState></Card>}
     {(page > 0 || hasMore) && <Pagination page={page} hasMore={hasMore} onChange={setPage} />}
   </>;
-}
-
-export function WebsiteCard({ site }: { site: Website }) {
-  const latest = useQuery(summaryQuery('websites', site.id));
-  return <Card className="report-section">
-    <h2><Link className="crawl-link data-value" to={`/websites/${encodeURIComponent(site.id)}`}>{site.initialOrigin}</Link></h2>
-    {latest.isPending ? <Skeleton /> : latest.isError
-      ? <p className="muted">Latest audit summary unavailable.</p>
-      : <dl className="report-counts">
-        <div><dt className="muted">Latest audit</dt><dd><JobTime value={latest.data.finishedAt} /></dd></div>
-        <div><dt className="muted">Findings</dt><dd>{latest.data.findings}</dd></div>
-        <div><dt className="muted">Fetched URLs</dt><dd>{latest.data.byCoverageState.FETCHED ?? 0}</dd></div>
-      </dl>}
-    <Link className="text-link" to={`/websites/${encodeURIComponent(site.id)}`}>Browse audit history</Link>
-  </Card>;
 }
 
 export function WebsiteDetailsPage() {
@@ -92,7 +80,7 @@ function WebsiteDetails({ id }: { id: string }) {
       : <LatestSummary summary={latest.data} />}
     {recent.isPending ? <Card><Skeleton /></Card> : recent.isError
       ? <ErrorState message={requestMessage(recent.error)} busy={recent.isFetching} retry={() => void recent.refetch()} />
-      : <AuditTrends jobs={recent.data.items} />}
+      : <Suspense fallback={<Card><Skeleton /></Card>}><AuditTrends jobs={recent.data.items} /></Suspense>}
     <Card className="report-section">
       <h2>Audit history</h2>
       {jobs.isPending ? <Skeleton /> : jobs.isError

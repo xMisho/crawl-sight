@@ -1,3 +1,4 @@
+import { categoryLabel } from './guidance';
 import { useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
@@ -15,8 +16,7 @@ const filterNames = ['q', 'url', 'severity', 'rule', 'category', 'outcome'] as c
 type FilterName = typeof filterNames[number];
 type Row = { finding: AuditFinding; id: string };
 
-export const categoryLabel = (value: string) => ({ ON_PAGE: 'On-page SEO', INTERNAL_LINKS: 'Internal links',
-  INTERNATIONAL_SEO: 'International SEO' }[value] ?? value.replaceAll('_', ' '));
+
 
 function matches(stored: string | null, value: string) {
   return !stored || stored === value;

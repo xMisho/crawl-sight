@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { rulesQuery } from '../../api/rules';
 import { Card, EmptyState, ErrorState, Input, Skeleton } from '../../components/ui';
-import { categoryLabel } from '../reports/FindingsTable';
+import { categoryLabel } from '../reports/guidance';
 import { recommendation, ruleDescription, ruleLabel } from '../reports/guidance';
 
 export function RulesPage() {

@@ -76,3 +76,6 @@ const descriptions: Record<string, string> = {
 export function ruleDescription(rule: string) {
   return descriptions[rule] ?? 'This check is registered in the server’s SEO audit engine.';
 }
+
+export const categoryLabel = (value: string) => ({ ON_PAGE: 'On-page SEO', INTERNAL_LINKS: 'Internal links',
+  INTERNATIONAL_SEO: 'International SEO' }[value] ?? value.replaceAll('_', ' '));

@@ -9,8 +9,8 @@ import type { AuditReport } from '../../api/reports';
 import { statusQuery } from '../../api/status';
 import { Card, EmptyState, ErrorState, MetricCard, Skeleton, Table } from '../../components/ui';
 import { JobBadge, JobTime } from '../crawls/CrawlJobsPage';
-import { WebsiteCard } from '../history/HistoryPages';
-import { categoryLabel } from '../reports/FindingsTable';
+import { WebsiteCard } from '../history/WebsiteCard';
+import { categoryLabel } from '../reports/guidance';
 import { coverageLabels } from '../reports/ReportCoverage';
 
 export function OverviewPage() {

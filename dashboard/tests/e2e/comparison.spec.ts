@@ -15,7 +15,10 @@ test('temporary mode compares two uploaded reports through the real API', async 
   await expect(page.getByRole('heading', { name: 'Crawl coverage differs' })).toBeVisible();
   await expect(page.getByText('Later evidence verifies the fix.')).toBeVisible();
   const changes = page.getByRole('table', { name: 'Audit comparison changes' });
-  await expect(changes.getByText('Resolved', { exact: true })).toBeVisible();
-  await page.getByLabel('Outcome', { exact: true }).selectOption('UNVERIFIED');
-  await expect(changes.getByText('Unverified', { exact: true })).toBeVisible();
+  for (const [value, label] of [
+    ['NEW', 'New'], ['STILL_PRESENT', 'Still present'], ['RESOLVED', 'Resolved'], ['UNVERIFIED', 'Unverified'],
+  ]) {
+    await page.getByLabel('Outcome', { exact: true }).selectOption(value);
+    await expect(changes.getByText(label, { exact: true }).first()).toBeVisible();
+  }
 });

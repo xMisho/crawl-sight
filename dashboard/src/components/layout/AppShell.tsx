@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Database } from 'lucide-react';
 import { Link, Outlet, useLocation, useMatches } from 'react-router-dom';
 import { statusQuery } from '../../api/status';
+import { useHistoryFreshness } from '../../hooks/useHistoryFreshness';
 import { useTheme } from '../../hooks/useTheme';
 import { NewCrawlDialog } from '../../features/crawls/NewCrawlDialog';
 import { Header } from './Header';
@@ -18,6 +19,7 @@ export function AppShell() {
   const matches = useMatches();
   const current = matches.at(-1)?.handle as { title: string; parent?: { path: string; title: string } } | undefined;
   const query = useQuery(statusQuery);
+  useHistoryFreshness(query.data?.capabilities?.historicalAudits === true);
   const status = query.isPending ? 'Connecting' : query.isError || query.data?.status !== 'ok' ? 'Unavailable' : 'Connected';
   const storage = query.data?.capabilities?.storageMode === 'postgresql' ? 'PostgreSQL'
     : query.data?.capabilities?.storageMode === 'memory' ? 'Temporary (in memory)' : 'Storage unknown';
@@ -45,7 +47,7 @@ export function AppShell() {
         <span className="connection-dot" aria-hidden="true" />{status}
       </Link>
       <span className="storage"><Database size={15} aria-hidden="true" />{storage}</span>
-      <span className="app-version">v0.6.0-dev</span>
+      <span className="app-version">v0.6.0</span>
     </footer>
     <MobileNav open={mobilePath === location.key} onClose={() => setMobilePath(null)} />
     <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />

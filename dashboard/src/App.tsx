@@ -1,18 +1,21 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
-import { Card, EmptyState } from './components/ui';
+import { Card, EmptyState, Skeleton } from './components/ui';
 import { CrawlJobsPage } from './features/crawls/CrawlJobsPage';
 import { CrawlJobPage } from './features/crawls/CrawlJobPage';
-import { ReportPage } from './features/reports/ReportPage';
 import { StatusPage } from './features/status/StatusPage';
 
 import { HistoryGate } from './features/history/HistoryGate';
-import { WebsiteDetailsPage, WebsitesPage } from './features/history/HistoryPages';
-import { ComparePage } from './features/comparison/ComparePage';
 
 import { OverviewPage } from './features/overview/OverviewPage';
 import { RulesPage } from './features/rules/RulesPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+
+const ReportPage = lazy(() => import('./features/reports/ReportPage').then(module => ({ default: module.ReportPage })));
+const WebsitesPage = lazy(() => import('./features/history/HistoryPages').then(module => ({ default: module.WebsitesPage })));
+const WebsiteDetailsPage = lazy(() => import('./features/history/HistoryPages').then(module => ({ default: module.WebsiteDetailsPage })));
+const ComparePage = lazy(() => import('./features/comparison/ComparePage').then(module => ({ default: module.ComparePage })));
 
 const router = createBrowserRouter([{
   path: '/',
@@ -40,5 +43,5 @@ const router = createBrowserRouter([{
 }], { basename: '/dashboard' });
 
 export default function App() {
-  return <RouterProvider router={router} />;
+  return <Suspense fallback={<Card><Skeleton /></Card>}><RouterProvider router={router} /></Suspense>;
 }

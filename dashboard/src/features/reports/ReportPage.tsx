@@ -4,7 +4,8 @@ import { ApiError, getJsonBlob, requestMessage } from '../../api/client';
 import { isUnverified, reportQuery } from '../../api/reports';
 import type { AuditReport } from '../../api/reports';
 import { Button, Card, ErrorState, MetricCard, Skeleton } from '../../components/ui';
-import { FindingsTable, categoryLabel } from './FindingsTable';
+import { FindingsTable } from './FindingsTable';
+import { categoryLabel } from './guidance';
 import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
 
 export function ReportPage() {

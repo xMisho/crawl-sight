@@ -4,10 +4,10 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:8768' },
   webServer: [{
-    command: 'java -jar ../backend/target/crawl-sight-0.5.0.jar serve 8768',
+    command: 'java -jar ../backend/target/crawl-sight-0.6.0.jar serve 8768',
     url: 'http://127.0.0.1:8768/api/v1/status',
   }, {
-    command: 'java -Dloader.path=../backend/target/test-classes -Dloader.main=com.crawlsight.api.jobs.BrowserCrawlFixture -cp ../backend/target/crawl-sight-0.5.0.jar org.springframework.boot.loader.launch.PropertiesLauncher',
+    command: 'java -Dloader.path=../backend/target/test-classes -Dloader.main=com.crawlsight.api.jobs.BrowserCrawlFixture -cp ../backend/target/crawl-sight-0.6.0.jar org.springframework.boot.loader.launch.PropertiesLauncher',
     url: 'http://127.0.0.1:8770/api/v1/status',
   }],
 });
