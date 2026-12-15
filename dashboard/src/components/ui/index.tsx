@@ -1,0 +1,95 @@
+import { useEffect, useId, useRef } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import { CircleAlert, FolderOpen, X } from 'lucide-react';
+
+export function Button({ variant = 'secondary', className = '', type = 'button', ...props }:
+  ComponentPropsWithoutRef<'button'> & { variant?: 'primary' | 'secondary' | 'icon' }) {
+  return <button {...props} type={type} className={`button button-${variant} ${className}`} />;
+}
+
+export function Card({ className = '', ...props }: ComponentPropsWithoutRef<'section'>) {
+  return <section {...props} className={`card ${className}`} />;
+}
+
+const badgeLabels = {
+  severity: { high: 'High', medium: 'Medium', low: 'Low', info: 'Info' },
+  job: { queued: 'Queued', running: 'Running', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed', timed_out: 'Timed out' },
+  outcome: { new: 'New', still_present: 'Still present', resolved: 'Resolved', unverified: 'Unverified' },
+};
+
+type BadgeProps = { [K in keyof typeof badgeLabels]: { kind: K; value: keyof typeof badgeLabels[K] } }[keyof typeof badgeLabels];
+
+export function Badge({ kind, value }: BadgeProps) {
+  const labels: Record<string, string> = badgeLabels[kind];
+  return <span className={`badge ${kind}-${value}`}>{labels[value]}</span>;
+}
+
+export function Input({ label, className = '', id, ...props }: ComponentPropsWithoutRef<'input'> & { label: string }) {
+  const generatedId = useId();
+  return <label className="field" htmlFor={id ?? generatedId}>{label}
+    <input {...props} id={id ?? generatedId} className={`input ${className}`} />
+  </label>;
+}
+
+export function Modal({ open, title, onClose, children, drawer = false }:
+  { open: boolean; title: string; onClose: () => void; children: ReactNode; drawer?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return <dialog ref={ref} aria-labelledby={titleId} className={drawer ? 'modal drawer' : 'modal'}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header className="dialog-heading">
+      <h2 id={titleId}>{title}</h2>
+      <Button variant="icon" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}><X size={19} /></Button>
+    </header>
+    {children}
+  </dialog>;
+}
+
+export function EmptyState({ title, children, icon = <FolderOpen /> }:
+  { title?: string; children: ReactNode; icon?: ReactNode }) {
+  return <div className="empty-state">
+    <span className="empty-icon" aria-hidden="true">{icon}</span>
+    {title && <h2>{title}</h2>}
+    <div>{children}</div>
+  </div>;
+}
+
+export function ErrorState({ message, retry, busy }: { message: string; retry: () => void; busy: boolean }) {
+  return <div className="error-state">
+    <p role="alert"><CircleAlert size={18} aria-hidden="true" /> {message}</p>
+    <Button onClick={retry} disabled={busy}>Retry connection</Button>
+  </div>;
+}
+
+export function Skeleton() {
+  return <div role="status" aria-label="Loading" className="skeleton"><span /><span /><span /></div>;
+}
+
+export function Table({ children, label }: { children: ReactNode; label: string }) {
+  return <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
+    <table className="data-table" aria-label={label}>{children}</table>
+  </div>;
+}
+
+export function Pagination({ page, hasMore, onChange }: { page: number; hasMore: boolean; onChange: (value: number) => void }) {
+  return <nav className="pagination" aria-label="Pagination">
+    <Button disabled={page === 0} onClick={() => onChange(page - 1)}>Previous</Button>
+    <span>Page {page + 1}</span>
+    <Button disabled={!hasMore} onClick={() => onChange(page + 1)}>Next</Button>
+  </nav>;
+}
+
+export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return <span className="tooltip" aria-describedby={id}>{children}<span id={id} role="tooltip">{label}</span></span>;
+}
+
+export function MetricCard({ label, value }: { label: string; value: ReactNode }) {
+  return <Card><dl><dt className="muted">{label}</dt><dd className="metric-value">{value}</dd></dl></Card>;
+}
