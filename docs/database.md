@@ -28,7 +28,7 @@ Flyway applies migrations at startup. Hibernate validates the resulting
 schema. Version 1 creates the job metadata table. Version 2 adds websites,
 origins, configuration snapshots, and report storage. Version 3 adds indexes
 for job listing and interrupted-job recovery. Migration V4 adds an index on
-job finish time and ID for batched retention cleanup.
+job finish time and ID for batched retention cleanup. Migration V5 adds persistent crawl schedules and enforces a single active job per schedule.
 
 Standard `serve [port]` and the standalone inspection, crawl, compare, and
 viewer commands work without a database. Stop the local database with
@@ -54,9 +54,10 @@ database failures. Archived jobs and reports remain in PostgreSQL until
 removed and do not count against the in-memory report retention budget.
 
 Run one CrawlSight API process per PostgreSQL database. On startup the API
-takes a PostgreSQL advisory lock and marks leftover queued and running jobs
-as failed with an interrupted-by-restart reason. Submit a new crawl to retry.
-Recovery never replays a prior outbound request.
+takes a PostgreSQL advisory lock. It marks interrupted running jobs and
+leftover manual queued jobs as failed. Scheduled jobs that were durably queued
+and had never transitioned to running are eligible for dispatch after restart.
+The server revalidates the destination before starting recovered jobs.
 
 Once a job claims completion, cancellation returns the current running snapshot
 while PostgreSQL saves the report. The crawl deadline governs the crawl up to
@@ -95,3 +96,36 @@ and websites with no remaining jobs are removed.
 The API returns HTTP 503 for unavailable database reads and admissions. After
 execution ownership is lost, restart the server to resume crawling. Lifecycle
 writes, report storage, and deletion are fenced against a previous owner.
+
+## Scheduled crawls
+
+Scheduling infrastructure runs only in PostgreSQL mode. This phase provides
+persistent schedule configuration and a background dispatcher. The schedule
+management API and dashboard controls are planned for later phases.
+
+Daily and weekly schedules use fixed 24-hour and seven-day intervals. Custom
+intervals range from 15 minutes to 30 days. Execution timestamps represent UTC
+instants. When multiple runs are missed, the dispatcher submits one eligible
+crawl and advances to the first scheduled instant strictly after admission.
+
+The schedule claim, crawl configuration, queued job and next-run timestamp
+commit together. Queue saturation and database quota failures leave the run
+due. Destination rejection defers admission for one minute and records a
+reason without connecting. A subsequent occurrence waits while the previous
+job is queued or running. Recovery resumes persisted scheduled jobs that
+had never started, while interrupted running jobs remain visible as failed.
+
+For development, use the configured PostgreSQL account to insert a schedule
+for a website you are authorized to crawl. Replace the URL in this example.
+
+```sql
+INSERT INTO crawl_schedules
+    (id, destination, max_pages, delay_millis, recurrence,
+     interval_seconds, created_at, next_run_at)
+VALUES
+    (gen_random_uuid(), 'https://example.com/', 20, 1000, 'DAILY',
+     86400, now(), now());
+```
+
+The new job appears in the existing job list. The schedule's `last_job_id`,
+`next_run_at`, and `last_error` columns expose its admission status.

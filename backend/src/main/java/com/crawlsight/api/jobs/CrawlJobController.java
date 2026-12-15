@@ -33,9 +33,6 @@ public class CrawlJobController {
         }
         int maxPages = request.maxPages() == null ? 20 : request.maxPages();
         long delayMillis = request.delayMillis() == null ? 1000 : request.delayMillis();
-        if (maxPages < 1 || maxPages > 50 || delayMillis < 100 || delayMillis > 10_000) {
-            throw new IllegalArgumentException("Use maxPages 1–50 and delayMillis 100–10000.");
-        }
         var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis));
         return ResponseEntity.accepted().location(URI.create("/api/v1/jobs/" + job.id())).body(job);
     }

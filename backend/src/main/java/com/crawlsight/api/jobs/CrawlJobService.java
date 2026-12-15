@@ -95,42 +95,86 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     CrawlJob submit(URI url, CrawlOptions options) {
+        return submit(url, options, null, null).orElseThrow();
+    }
+
+    void submitSchedule(CrawlSchedule schedule, Instant now) {
+        submit(schedule.destination(), schedule.options(), schedule, now);
+    }
+
+    private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now) {
         synchronized (lock) {
             requireOpen();
         }
         ApprovedDestination destination = destinations.approve(url);
-        var job = new CrawlJob(UUID.randomUUID(), destination.url(), State.QUEUED, Instant.now(), null, null, null, EMPTY_PROGRESS, options.maxPages());
+        UUID id = schedule == null ? UUID.randomUUID() : schedule.jobId();
+        var job = new CrawlJob(id, destination.url(), State.QUEUED, schedule == null ? Instant.now() : now,
+                null, null, null, EMPTY_PROGRESS, options.maxPages());
         var entry = new Entry(job, destination, options);
         if (history == null) {
             synchronized (lock) {
                 requireOpen();
                 dispatch(entry);
             }
-            return job;
+            return Optional.of(job);
         }
-        synchronized (lock) {
-            requireOpen();
-            int capacity = workers.getQueue().remainingCapacity();
-            if (admitting >= capacity || pendingTerminal.size() >= limits.retainedJobs()) throw new QueueFullException();
-            admitting++;
-        }
+        reserveAdmission();
         try {
-            history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
+            if (schedule == null) {
+                history.enqueue(job, options.maxPages(), options.delayMillis(),
+                        CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
+            } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
+                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule)) {
+                return Optional.empty();
+            }
             synchronized (lock) {
                 if (!closed && (lease == null || !lease.lost())) {
-                    dispatch(entry);
-                    return job;
+                    if (!jobs.containsKey(job.id())) dispatch(entry);
+                    return Optional.of(job);
                 }
             }
             if (lease != null && lease.lost()) throw new ExecutionUnavailable();
             history.terminal(job.snapshot(State.CANCELLED, null, Instant.now(), "Server shutting down.", job.progress()));
             throw new IllegalStateException("The job service is shutting down.");
         } finally {
+            releaseAdmission();
+        }
+    }
+
+    void resumeScheduled(CrawlHistory.QueuedScheduleJob queued) {
+        CrawlJob job = queued.job();
+        synchronized (lock) {
+            if (jobs.containsKey(job.id())) return;
+        }
+        reserveAdmission();
+        try {
+            var options = new CrawlOptions(job.maxPages(), queued.delayMillis());
+            var destination = destinations.approve(job.destination());
             synchronized (lock) {
-                admitting--;
-                lock.notifyAll();
+                requireOpen();
+                if (!jobs.containsKey(job.id())) dispatch(new Entry(job, destination, options));
             }
+        } catch (DestinationPolicy.ProhibitedDestinationException exception) {
+            history.update(job.snapshot(State.FAILED, null, Instant.now(),
+                    "Scheduled destination is no longer permitted.", job.progress()), State.QUEUED);
+        } finally {
+            releaseAdmission();
+        }
+    }
+
+    private void reserveAdmission() {
+        synchronized (lock) {
+            requireOpen();
+            int capacity = workers.getQueue().remainingCapacity();
+            if (admitting >= capacity || pendingTerminal.size() >= limits.retainedJobs()) throw new QueueFullException();
+            admitting++;
+        }
+    }
+
+    private void releaseAdmission() {
+        synchronized (lock) {
+            admitting--;
+            lock.notifyAll();
         }
     }
 
@@ -438,7 +482,13 @@ public final class CrawlJobService implements AutoCloseable {
         byte[] run(ApprovedDestination destination, CrawlOptions options, Consumer<Progress> progress) throws Exception;
     }
 
-    record CrawlOptions(int maxPages, long delayMillis) {}
+    public record CrawlOptions(int maxPages, long delayMillis) {
+        public CrawlOptions {
+            if (maxPages < 1 || maxPages > 50 || delayMillis < 100 || delayMillis > 10_000) {
+                throw new IllegalArgumentException("Use maxPages 1–50 and delayMillis 100–10000.");
+            }
+        }
+    }
 
     static final class ExecutionUnavailable extends IllegalStateException {}
 

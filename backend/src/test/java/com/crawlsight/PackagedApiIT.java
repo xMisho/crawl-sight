@@ -276,8 +276,8 @@ class PackagedApiIT {
                 var capabilities = JSON.readTree(status.body()).path("capabilities");
                 assertEquals("postgresql", capabilities.path("storageMode").asString());
                 assertTrue(capabilities.path("historicalAudits").asBoolean());
-                assertEquals(4, jdbc.queryForObject("""
-                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4')
+                assertEquals(5, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5')
                         """, Integer.class));
                 if (run == 0) {
                     var competing = new ProcessBuilder(command.command()).redirectErrorStream(true)

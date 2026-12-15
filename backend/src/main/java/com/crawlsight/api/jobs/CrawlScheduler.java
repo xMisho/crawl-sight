@@ -1,0 +1,62 @@
+package com.crawlsight.api.jobs;
+
+import com.crawlsight.persistence.CrawlHistory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Clock;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+final class CrawlScheduler implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(CrawlScheduler.class);
+    private static final int BATCH_SIZE = 8;
+
+    private final CrawlHistory history;
+    private final CrawlJobService jobs;
+    private final Clock clock;
+    private final java.util.concurrent.ScheduledExecutorService executor =
+            Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("crawlsight-scheduler").factory());
+
+    CrawlScheduler(CrawlHistory history, CrawlJobService jobs, Clock clock) {
+        this.history = history;
+        this.jobs = jobs;
+        this.clock = clock;
+    }
+
+    void start() {
+        executor.scheduleWithFixedDelay(this::poll, 0, 5, TimeUnit.SECONDS);
+    }
+
+    private void poll() {
+        try {
+            tick();
+        } catch (RuntimeException exception) {
+            LOG.warn("Crawl scheduling sweep could not finish; the next sweep will retry. ({})",
+                    exception.getClass().getSimpleName());
+        }
+    }
+
+    void tick() {
+        var now = clock.instant();
+        try {
+            for (var queued : history.queuedScheduleJobs(BATCH_SIZE)) jobs.resumeScheduled(queued);
+            for (var schedule : history.dueSchedules(now, BATCH_SIZE)) {
+                try {
+                    jobs.submitSchedule(schedule, now);
+                } catch (DestinationPolicy.ProhibitedDestinationException exception) {
+                    history.deferSchedule(schedule, now, "Scheduled destination is not permitted.");
+                } catch (DestinationAdmission.Unavailable exception) {
+                    history.deferSchedule(schedule, now, "Destination validation is temporarily unavailable.");
+                }
+            }
+        } catch (CrawlJobService.QueueFullException | CrawlHistory.StorageQuotaExceeded exception) {
+            // Capacity exhaustion leaves the due occurrence eligible.
+        }
+    }
+
+    @Override
+    public void close() {
+        executor.shutdownNow();
+    }
+}

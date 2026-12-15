@@ -56,6 +56,13 @@ class CrawlJobConfiguration {
         return new ExecutionLease(history.acquireExecutionLease());
     }
 
+    @Bean(initMethod = "start")
+    @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
+    CrawlScheduler crawlScheduler(CrawlHistory history, CrawlJobService jobs,
+                                  ObjectProvider<java.time.Clock> clock) {
+        return new CrawlScheduler(history, jobs, clock.getIfAvailable(java.time.Clock::systemUTC));
+    }
+
     static final class ExecutionLease implements AutoCloseable {
         private final java.sql.Connection connection;
         private final java.util.concurrent.ScheduledExecutorService monitor =
