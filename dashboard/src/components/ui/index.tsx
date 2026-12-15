@@ -31,8 +31,8 @@ export function Input({ label, className = '', id, ...props }: ComponentPropsWit
   </label>;
 }
 
-export function Modal({ open, title, onClose, children, drawer = false }:
-  { open: boolean; title: string; onClose: () => void; children: ReactNode; drawer?: boolean }) {
+export function Modal({ open, title, onClose, children, drawer = false, busy = false }:
+  { open: boolean; title: string; onClose: () => void; children: ReactNode; drawer?: boolean; busy?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -42,10 +42,10 @@ export function Modal({ open, title, onClose, children, drawer = false }:
     if (!open && dialog.open) dialog.close();
   }, [open]);
   return <dialog ref={ref} aria-labelledby={titleId} className={drawer ? 'modal drawer' : 'modal'}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header className="dialog-heading">
       <h2 id={titleId}>{title}</h2>
-      <Button variant="icon" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}><X size={19} /></Button>
+      <Button variant="icon" aria-label={`Close ${title.toLowerCase()}`} disabled={busy} onClick={onClose}><X size={19} /></Button>
     </header>
     {children}
   </dialog>;

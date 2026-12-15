@@ -170,3 +170,21 @@ code, .data-value { font-family: var(--font-data); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
+
+.crawl-form, .job-summary { display: grid; justify-items: start; gap: var(--space-4); }
+.crawl-form > div { width: 100%; }
+.field-error { color: var(--danger); font-size: var(--type-small); margin-top: var(--space-1); }
+.input[aria-invalid='true'] { border-color: var(--danger); }
+.job-heading { display: flex; align-items: start; justify-content: space-between; gap: var(--space-4); }
+.job-heading, .job-times { width: 100%; }
+.job-heading .badge { flex-shrink: 0; }
+.job-times, .crawl-metrics { display: grid; gap: var(--space-4); }
+.job-times { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.crawl-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.crawl-limit { color: var(--muted); font-size: var(--type-small); font-weight: 400; }
+.crawl-link { color: var(--accent); text-decoration: underline; }
+.data-table th { white-space: nowrap; }
+@media (max-width: 360px) {
+  .app-header .brand svg { display: none; }
+  .app-header .button-primary { padding-inline: var(--space-2); }
+}

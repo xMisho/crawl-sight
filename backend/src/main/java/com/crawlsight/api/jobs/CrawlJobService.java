@@ -99,7 +99,7 @@ public final class CrawlJobService implements AutoCloseable {
             requireOpen();
         }
         ApprovedDestination destination = destinations.approve(url);
-        var job = new CrawlJob(UUID.randomUUID(), destination.url(), State.QUEUED, Instant.now(), null, null, null, EMPTY_PROGRESS);
+        var job = new CrawlJob(UUID.randomUUID(), destination.url(), State.QUEUED, Instant.now(), null, null, null, EMPTY_PROGRESS, options.maxPages());
         var entry = new Entry(job, destination, options);
         if (history == null) {
             synchronized (lock) {
@@ -124,8 +124,7 @@ public final class CrawlJobService implements AutoCloseable {
                 }
             }
             if (lease != null && lease.lost()) throw new ExecutionUnavailable();
-            history.terminal(new CrawlJob(job.id(), job.destination(), State.CANCELLED,
-                    job.submittedAt(), null, Instant.now(), "Server shutting down.", job.progress()));
+            history.terminal(job.snapshot(State.CANCELLED, null, Instant.now(), "Server shutting down.", job.progress()));
             throw new IllegalStateException("The job service is shutting down.");
         } finally {
             synchronized (lock) {
@@ -244,8 +243,7 @@ public final class CrawlJobService implements AutoCloseable {
 
     private void finish(Entry entry, State state, String reason) {
         var job = entry.job;
-        entry.job = new CrawlJob(job.id(), job.destination(), state, job.submittedAt(), job.startedAt(),
-                Instant.now(), reason, job.progress());
+        entry.job = job.snapshot(state, job.startedAt(), Instant.now(), reason, job.progress());
         if (history != null) pendingTerminal.put(job.id(), entry.job);
         if (entry.deadline != null) entry.deadline.cancel(false);
         trimRetention(entry.job.finishedAt());
@@ -335,8 +333,7 @@ public final class CrawlJobService implements AutoCloseable {
             CrawlJob snapshot = null;
             synchronized (lock) {
                 if (job.state() != State.RUNNING) return;
-                job = new CrawlJob(job.id(), job.destination(), job.state(), job.submittedAt(),
-                        job.startedAt(), null, null, progress);
+                job = job.snapshot(job.state(), job.startedAt(), null, null, progress);
                 long now = System.nanoTime();
                 if (history != null && now - lastProgressWrite >= PROGRESS_INTERVAL) {
                     lastProgressWrite = now;
@@ -353,8 +350,7 @@ public final class CrawlJobService implements AutoCloseable {
                 if (job.state() != State.QUEUED || (lease != null && lease.lost())) return;
                 runner = Thread.currentThread();
                 startedNanos = System.nanoTime();
-                job = new CrawlJob(job.id(), job.destination(), State.RUNNING, job.submittedAt(),
-                        Instant.now(), null, null, job.progress());
+                job = job.snapshot(State.RUNNING, Instant.now(), null, null, job.progress());
                 running = job;
                 lastProgressWrite = startedNanos - PROGRESS_INTERVAL;
                 deadline = timers.schedule(() -> {
@@ -409,8 +405,7 @@ public final class CrawlJobService implements AutoCloseable {
                 // can win before this point. The database transaction decides the result afterward.
                 completing = true;
                 deadline.cancel(false);
-                completed = new CrawlJob(job.id(), job.destination(), State.COMPLETED,
-                        job.submittedAt(), job.startedAt(), Instant.now(), null, job.progress());
+                completed = job.snapshot(State.COMPLETED, job.startedAt(), Instant.now(), null, job.progress());
             }
 
             boolean saved = false;

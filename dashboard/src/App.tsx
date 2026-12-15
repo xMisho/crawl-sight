@@ -4,6 +4,8 @@ import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom';
 import { statusQuery } from './api/status';
 import { AppShell } from './components/layout/AppShell';
 import { Card, EmptyState, ErrorState, Skeleton } from './components/ui';
+import { CrawlJobsPage } from './features/crawls/CrawlJobsPage';
+import { CrawlJobPage, ReportRoute } from './features/crawls/CrawlJobPage';
 import { StatusPage } from './features/status/StatusPage';
 
 function ComingSoon({ message, historical = false }: { message: string; historical?: boolean }) {
@@ -31,11 +33,11 @@ const router = createBrowserRouter([{
     { path: 'websites', handle: { title: 'Websites' }, element: <ComingSoon historical message="Audited websites will be available in the history phase." /> },
     { path: 'websites/:websiteId', handle: { title: 'Website details', parent: { path: '/websites', title: 'Websites' } },
       element: <ComingSoon historical message="Website details will be available in the history phase." /> },
-    { path: 'crawls', handle: { title: 'Crawl jobs' }, element: <ComingSoon message="Crawl submission and monitoring will be available in Phase 3." /> },
+    { path: 'crawls', handle: { title: 'Crawl jobs' }, element: <CrawlJobsPage /> },
     { path: 'crawls/:jobId', handle: { title: 'Job details', parent: { path: '/crawls', title: 'Crawl jobs' } },
-      element: <ComingSoon message="Live job details will be available in Phase 3." /> },
+      element: <CrawlJobPage /> },
     { path: 'reports/:jobId', handle: { title: 'Audit report', parent: { path: '/crawls', title: 'Crawl jobs' } },
-      element: <ComingSoon message="Findings, evidence, and crawl coverage will be available in the audit investigation phase." /> },
+      element: <ReportRoute /> },
     { path: 'history', handle: { title: 'Audit history' }, element: <ComingSoon historical message="Saved audit history will be available in the history phase." /> },
     { path: 'compare', handle: { title: 'Compare' }, element: <ComingSoon message="Report comparison will be available in an upcoming phase." /> },
     { path: 'rules', handle: { title: 'SEO rules' }, element: <ComingSoon message="The SEO rule catalogue will be available in an upcoming phase." /> },

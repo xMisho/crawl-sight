@@ -33,4 +33,5 @@ export const statusQuery = queryOptions({
   queryKey: ['server-status'],
   queryFn: ({ signal }) => fetchStatus(signal),
   retry: false,
+  refetchInterval: 5000,
 });

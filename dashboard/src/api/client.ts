@@ -10,10 +10,25 @@ export class ApiError extends Error {
 }
 
 export async function getJson(path: `/${string}`, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(`/api/v1${path}`, {
-    signal,
-    headers: { Accept: 'application/json' },
+  return requestJson(path, { signal });
+}
+
+export function postJson(path: `/${string}`, payload?: unknown): Promise<unknown> {
+  return requestJson(path, {
+    method: 'POST',
+    ...(payload === undefined ? {} : {
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   });
+}
+
+async function requestJson(path: `/${string}`, options: RequestInit): Promise<unknown> {
+  const response = await fetch(`/api/v1${path}`, {
+    ...options,
+    headers: { Accept: 'application/json', ...options.headers },
+  });
+  if (response.status === 204) return undefined;
 
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {

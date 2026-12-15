@@ -4,7 +4,7 @@ import { Database } from 'lucide-react';
 import { Link, Outlet, useLocation, useMatches } from 'react-router-dom';
 import { statusQuery } from '../../api/status';
 import { useTheme } from '../../hooks/useTheme';
-import { Button, Modal } from '../ui';
+import { NewCrawlDialog } from '../../features/crawls/NewCrawlDialog';
 import { Header } from './Header';
 import { MobileNav } from './MobileNav';
 import { Sidebar } from './Sidebar';
@@ -48,9 +48,6 @@ export function AppShell() {
       <span className="app-version">v0.6.0-dev</span>
     </footer>
     <MobileNav open={mobilePath === location.key} onClose={() => setMobilePath(null)} />
-    <Modal open={crawlOpen} onClose={() => setCrawlOpen(false)} title="New crawl">
-      <p className="muted">Crawl submission will be available in Phase 3.</p>
-      <div className="dialog-actions"><Button onClick={() => setCrawlOpen(false)}>Done</Button></div>
-    </Modal>
+    <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />
   </div>;
 }

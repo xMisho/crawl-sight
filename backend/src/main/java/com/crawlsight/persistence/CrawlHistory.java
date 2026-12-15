@@ -293,7 +293,7 @@ public final class CrawlHistory {
                 State.valueOf(row.getString("state")), row.getTimestamp("submitted_at").toInstant(),
                 instant(row.getTimestamp("started_at")), instant(row.getTimestamp("finished_at")),
                 row.getString("reason"), new Progress(row.getInt("attempted_pages"), row.getInt("discovered_urls"),
-                row.getInt("pending_urls"), row.getInt("robots_skipped")));
+                row.getInt("pending_urls"), row.getInt("robots_skipped")), row.getObject("max_pages", Integer.class));
     }
 
     private static Timestamp timestamp(Instant value) {

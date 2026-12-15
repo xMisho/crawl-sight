@@ -19,7 +19,7 @@ test('desktop shell preserves theme, navigation history, and keyboard dialog foc
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole('heading', { name: 'Crawl jobs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Crawl jobs', exact: true })).toBeVisible();
 
   const action = page.getByRole('button', { name: 'New crawl' });
   await action.focus();
@@ -31,7 +31,7 @@ test('desktop shell preserves theme, navigation history, and keyboard dialog foc
   expect(violations).toEqual([]);
 });
 
-for (const width of [390, 768]) {
+for (const width of [320, 390, 768]) {
   test(`navigation drawer works at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/dashboard/');
