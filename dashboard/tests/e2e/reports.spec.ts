@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+const job = 'c6a67cc8-f22d-41de-9f09-52993c44fb50';
+const sample = JSON.parse(readFileSync(new URL('../../../demo/reports/full/before.json', import.meta.url), 'utf8'));
+const path = `/dashboard/reports/${job}`;
+const endpoint = `**/api/v1/jobs/${job}/report`;
+
+test('real browser submits a crawl to the test-only backend and inspects its saved report', async ({ page }) => {
+  await page.goto('http://127.0.0.1:8770/dashboard/');
+  await page.getByRole('button', { name: 'New crawl' }).click();
+  await page.getByLabel('Website URL').fill('http://127.0.0.1:8769/');
+  await page.getByLabel('Maximum pages').fill('3');
+  await page.getByLabel('Request delay (ms)').fill('100');
+  await page.getByRole('button', { name: 'Start crawl' }).click();
+  const report = page.getByRole('link', { name: 'Open audit report' });
+  await expect(report).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('region', { name: 'Crawl progress' })).toContainText('1 · limit 3');
+  await report.click();
+  await expect(page.getByRole('heading', { name: 'Audit report', exact: true })).toBeVisible();
+  const finding = page.getByRole('button', { name: 'Missing page title', exact: true });
+  await expect(finding).toBeVisible();
+  await finding.click();
+  await expect(page.getByText('Add a descriptive, nonblank title', { exact: false })).toBeVisible();
+  const coverage = page.getByRole('table', { name: 'Crawl coverage' });
+  await expect(coverage.getByText('Blocked by robots.txt')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON report' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^audit-.*\.json$/);
+  await page.reload();
+  await expect(finding).toBeVisible();
+});
+
+test('filters, sorts, paginates, and preserves inspection through refresh', async ({ page }) => {
+  await page.route(endpoint, route => route.fulfill({ json: sample }));
+  await page.goto(path);
+  const findings = page.getByRole('table', { name: 'Audit findings' });
+  await page.getByRole('navigation', { name: 'Pagination' }).first().getByRole('button', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await findings.getByRole('button', { name: 'Severity' }).click();
+  await expect(page).toHaveURL(/sort=severity%3Aasc/);
+  await page.getByLabel('Verification', { exact: true }).selectOption('unverified');
+  await expect(findings.getByRole('row')).toHaveCount(2);
+  await findings.getByRole('button', { name: 'Hreflang reciprocity', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'How to verify' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Verification', { exact: true })).toHaveValue('unverified');
+  await expect(page.getByRole('heading', { name: 'How to verify' })).toBeVisible();
+  await page.getByLabel('Filter by URL').fill('not-in-report');
+  await expect(page.getByRole('heading', { name: 'No matching findings' })).toBeVisible();
+});
+
+test('reports schema errors and exposes failed downloads and removed reports', async ({ page }) => {
+  let mode: 'invalid' | 'valid' | 'outage' | 'expired' = 'invalid';
+  await page.route(endpoint, route => {
+    if (mode === 'outage') return route.fulfill({ status: 503, json: { code: 'OFFLINE', message: 'Storage is offline.' } });
+    if (mode === 'expired') return route.fulfill({ status: 404, json: { code: 'JOB_NOT_FOUND', message: 'Missing audit.' } });
+    return route.fulfill({ json: mode === 'invalid' ? { schemaVersion: 9 } : sample });
+  });
+  await page.goto(path);
+  await expect(page.getByRole('alert')).toContainText('Expected schema v1');
+  mode = 'valid';
+  await page.getByRole('button', { name: 'Retry connection' }).click();
+  const download = page.getByRole('button', { name: 'Download JSON report' });
+  await expect(download).toBeVisible();
+  mode = 'outage';
+  await download.click();
+  await expect(page.getByRole('alert')).toContainText('Download failed. Storage is offline.');
+  mode = 'expired';
+  await download.click();
+  await expect(page.getByText('This audit expired or was deleted.')).toBeVisible();
+  await expect(download).toHaveCount(0);
+});
+
+test('on a narrow viewport selecting a finding moves focus to the evidence', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.route(endpoint, route => route.fulfill({ json: sample }));
+  await page.goto(path + '?outcome=unverified');
+  await page.getByRole('button', { name: 'Hreflang reciprocity', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Finding evidence' })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('report headline shows coverage and desktop navigation stays visible with evidence', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.route(endpoint, route => route.fulfill({ json: sample }));
+  await page.goto(path + '?outcome=unverified');
+  const fetched = sample.coverage.urls.filter((entry: { state: string }) => entry.state === 'FETCHED').length;
+  await expect(page.getByText(`${fetched} fetched of ${sample.coverage.discoveredUrls} discovered`)).toBeVisible();
+
+  const search = page.getByLabel('Search findings');
+  const select = page.getByLabel('Verification', { exact: true });
+  expect((await search.boundingBox())?.height).toBe((await select.boundingBox())?.height);
+  const table = page.getByRole('table', { name: 'Audit findings' });
+  await expect(table.getByRole('columnheader', { name: 'Target / qualifier' })).toBeVisible();
+  const finding = sample.findings.find((entry: { evidence?: { outcome?: string } }) => entry.evidence?.outcome === 'UNVERIFIED');
+  const target = new URL(finding.key.target);
+  await expect(table.getByText(target.pathname, { exact: true })).toBeVisible();
+  await expect(table.getByText(finding.evidence.language, { exact: true })).toBeVisible();
+  await select.selectOption('');
+  await table.locator('tbody').getByRole('button').first().click();
+
+  const investigation = page.getByRole('heading', { name: 'Findings', exact: true });
+  await investigation.evaluate(element => window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top + 100));
+  const header = page.getByRole('banner');
+  const nav = page.getByRole('navigation', { name: 'Workspace', exact: true });
+  const evidence = page.getByRole('region', { name: 'Finding evidence' });
+  await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+  expect((await nav.boundingBox())?.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height);
+  expect((await evidence.boundingBox())?.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height);
+});

@@ -27,6 +27,10 @@ test('validates, submits, observes progress, stops polling, and opens the comple
     requests++;
     return route.fulfill({ json: completed ? snapshot('COMPLETED', 4) : snapshot('RUNNING', 3) });
   });
+  await page.route(`**/api/v1/jobs/${id}/report`, route => route.fulfill({ json: {
+    schemaVersion: 1, startUrl: destination, findings: [],
+    coverage: { discoveredUrls: 0, discoveryTruncated: false, queueTruncated: false, urls: [] },
+  } }));
   await page.goto('/dashboard/');
   await page.getByRole('button', { name: 'New crawl' }).click();
   await page.getByRole('button', { name: 'Start crawl' }).click();
@@ -47,7 +51,7 @@ test('validates, submits, observes progress, stops polling, and opens the comple
   expect(requests).toBe(terminalRequests);
   await page.getByRole('link', { name: 'Open audit report' }).click();
   await expect(page.getByRole('heading', { name: 'Audit report' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Download JSON report' })).toHaveAttribute('href', `/api/v1/jobs/${id}/report`);
+  await expect(page.getByRole('button', { name: 'Download JSON report' })).toBeVisible();
 });
 
 for (const terminal of ['CANCELLED', 'COMPLETED']) {
@@ -90,4 +94,16 @@ test('renders a real backend destination rejection inside the dialog', async ({ 
   await page.getByRole('button', { name: 'Start crawl' }).click();
   await expect(page.getByRole('alert')).toHaveText('The crawl destination is not permitted.');
   await expect(page.getByRole('dialog', { name: 'New crawl' })).toBeVisible();
+});
+
+test('an expired cached job stops displaying its outdated controls', async ({ page }) => {
+  let expired = false;
+  await page.route(`**/api/v1/jobs/${id}`, route => expired
+    ? route.fulfill({ status: 404, json: { code: 'JOB_NOT_FOUND', message: 'No retained job.' } })
+    : route.fulfill({ json: snapshot('RUNNING') }));
+  await page.goto(`/dashboard/crawls/${id}`);
+  await expect(page.getByRole('button', { name: 'Cancel crawl' })).toBeVisible();
+  expired = true;
+  await expect(page.getByText('This crawl job expired or was deleted.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel crawl' })).toHaveCount(0);
 });

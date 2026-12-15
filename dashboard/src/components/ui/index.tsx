@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import type { ComponentPropsWithRef, ComponentPropsWithoutRef, ReactNode } from 'react';
 import { CircleAlert, FolderOpen, X } from 'lucide-react';
 
 export function Button({ variant = 'secondary', className = '', type = 'button', ...props }:
@@ -7,7 +7,7 @@ export function Button({ variant = 'secondary', className = '', type = 'button',
   return <button {...props} type={type} className={`button button-${variant} ${className}`} />;
 }
 
-export function Card({ className = '', ...props }: ComponentPropsWithoutRef<'section'>) {
+export function Card({ className = '', ...props }: ComponentPropsWithRef<'section'>) {
   return <section {...props} className={`card ${className}`} />;
 }
 

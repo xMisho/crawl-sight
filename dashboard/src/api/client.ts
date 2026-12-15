@@ -24,13 +24,32 @@ export function postJson(path: `/${string}`, payload?: unknown): Promise<unknown
 }
 
 async function requestJson(path: `/${string}`, options: RequestInit): Promise<unknown> {
-  const response = await fetch(`/api/v1${path}`, {
-    ...options,
-    headers: { Accept: 'application/json', ...options.headers },
-  });
-  if (response.status === 204) return undefined;
+  const deadline = AbortSignal.timeout(20_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+  try {
+    const response = await fetch(`/api/v1${path}`, {
+      ...options, signal,
+      headers: { Accept: 'application/json', ...options.headers },
+    });
+    if (response.status === 204) return undefined;
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    return decodeResponse(response, body);
+  } catch (error) {
+    if (deadline.aborted && !options.signal?.aborted) {
+      throw new ApiError(0, 'REQUEST_TIMEOUT', options.method === 'POST'
+        ? 'The request timed out. Check Crawl jobs before trying again, since the server may have accepted it.'
+        : 'The request timed out. Try again.');
+    }
+    throw error;
+  }
+}
 
-  const body: unknown = await response.json().catch(() => undefined);
+function decodeResponse(response: Response, body: unknown): unknown {
   if (!response.ok) {
     const error = asRecord(body);
     throw new ApiError(

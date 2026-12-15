@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '../../api/client';
 import { Link, useParams } from 'react-router-dom';
 import { cancelCrawl, isActive, jobQuery, jobsQuery } from '../../api/jobs';
 import { Button, Card, ErrorState, MetricCard, Modal, Skeleton } from '../../components/ui';
@@ -31,6 +32,10 @@ function JobDetails({ id }: { id: string }) {
   if (query.isPending) return <Card><Skeleton /></Card>;
   const error = query.isError
     ? <ErrorState message={query.error.message} busy={query.isFetching} retry={() => void query.refetch()} /> : null;
+  if (query.error instanceof ApiError && query.error.status === 404) {
+    return <Card><p role="status">This crawl job expired or was deleted.</p>
+      <Link className="text-link" to="/crawls">Back to crawl jobs</Link></Card>;
+  }
   if (!job) return <Card>{error}</Card>;
 
   const active = isActive(job);
@@ -69,22 +74,4 @@ function JobDetails({ id }: { id: string }) {
       </div>
     </Modal>
   </>;
-}
-
-export function ReportRoute() {
-  const { jobId } = useParams();
-  const query = useQuery({ ...jobQuery(jobId ?? ''), enabled: !!jobId });
-  if (query.isPending) return <Card><Skeleton /></Card>;
-  if (query.isError) return <Card><ErrorState message={query.error.message} busy={query.isFetching} retry={() => void query.refetch()} /></Card>;
-  const job = query.data;
-  return <Card className="job-summary">
-    <h2 className="data-value">{job.destination}</h2>
-    <JobBadge state={job.state} />
-    {job.state === 'COMPLETED' ? <>
-      <p className="muted">The JSON report is ready. Findings and evidence will be displayed here in the audit investigation phase.</p>
-      <a className="button button-primary" download={`audit-${job.id}.json`}
-        href={`/api/v1/jobs/${encodeURIComponent(job.id)}/report`}>Download JSON report</a>
-    </> : <p>{job.reason ?? 'A report is available only after the crawl completes.'}</p>}
-    <Link className="text-link" to={`/crawls/${encodeURIComponent(job.id)}`}>Back to job details</Link>
-  </Card>;
 }

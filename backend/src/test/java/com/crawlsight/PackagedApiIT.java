@@ -361,6 +361,7 @@ class PackagedApiIT {
                 var job = send(client, HttpRequest.newBuilder(origin.resolve(path)).GET());
                 assertEquals(200, job.statusCode());
                 assertEquals("COMPLETED", JSON.readTree(job.body()).path("state").asString());
+                assertEquals(1, JSON.readTree(job.body()).path("maxPages").asInt());
                 var saved = send(client, HttpRequest.newBuilder(origin.resolve(path + "/report")).GET());
                 assertEquals(200, saved.statusCode());
                 assertEquals("{}", saved.body());

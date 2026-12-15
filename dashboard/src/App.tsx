@@ -5,7 +5,8 @@ import { statusQuery } from './api/status';
 import { AppShell } from './components/layout/AppShell';
 import { Card, EmptyState, ErrorState, Skeleton } from './components/ui';
 import { CrawlJobsPage } from './features/crawls/CrawlJobsPage';
-import { CrawlJobPage, ReportRoute } from './features/crawls/CrawlJobPage';
+import { CrawlJobPage } from './features/crawls/CrawlJobPage';
+import { ReportPage } from './features/reports/ReportPage';
 import { StatusPage } from './features/status/StatusPage';
 
 function ComingSoon({ message, historical = false }: { message: string; historical?: boolean }) {
@@ -37,7 +38,7 @@ const router = createBrowserRouter([{
     { path: 'crawls/:jobId', handle: { title: 'Job details', parent: { path: '/crawls', title: 'Crawl jobs' } },
       element: <CrawlJobPage /> },
     { path: 'reports/:jobId', handle: { title: 'Audit report', parent: { path: '/crawls', title: 'Crawl jobs' } },
-      element: <ReportRoute /> },
+      element: <ReportPage /> },
     { path: 'history', handle: { title: 'Audit history' }, element: <ComingSoon historical message="Saved audit history will be available in the history phase." /> },
     { path: 'compare', handle: { title: 'Compare' }, element: <ComingSoon message="Report comparison will be available in an upcoming phase." /> },
     { path: 'rules', handle: { title: 'SEO rules' }, element: <ComingSoon message="The SEO rule catalogue will be available in an upcoming phase." /> },

@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
+import type { ColumnDef } from '@tanstack/react-table';
+import { isUnverified } from '../../api/reports';
+import type { AuditFinding, AuditReport } from '../../api/reports';
+import { Badge, Button, Card, EmptyState, Input, Pagination, Table } from '../../components/ui';
+import { EvidencePanel } from './EvidencePanel';
+import { ruleLabel } from './guidance';
+import { readPage } from './ReportCoverage';
+
+const severityOrder = { HIGH: 4, MEDIUM: 3, LOW: 2, INFO: 1 };
+const pageSize = 15;
+const filterNames = ['q', 'url', 'severity', 'rule', 'category', 'outcome'] as const;
+type FilterName = typeof filterNames[number];
+type Row = { finding: AuditFinding; id: string };
+
+export const categoryLabel = (value: string) => ({ ON_PAGE: 'On-page SEO', INTERNAL_LINKS: 'Internal links',
+  INTERNATIONAL_SEO: 'International SEO' }[value] ?? value.replaceAll('_', ' '));
+
+function matches(stored: string | null, value: string) {
+  return !stored || stored === value;
+}
+
+const languages = new Intl.DisplayNames(undefined, { type: 'language', fallback: 'none' });
+
+function targetContext(finding: AuditFinding) {
+  const { source, target, qualifier, rule } = finding.key;
+  let destination = target ?? '';
+  if (target) {
+    try {
+      const parsed = new URL(target);
+      if (parsed.origin === new URL(source).origin) {
+        destination = parsed.pathname + parsed.search + parsed.hash;
+      }
+    } catch {
+      // Keep the observed value if it is not an absolute URL.
+    }
+  }
+  const declared = finding.evidence?.language;
+  const code = typeof declared === 'string' && declared ? declared : qualifier;
+  let language: string | undefined;
+  if (code && rule.includes('HREFLANG')) {
+    try {
+      language = code.toLowerCase() === 'x-default' ? 'Default language' : languages.of(code);
+    } catch {
+      // Invalid declarations still show the original code.
+    }
+  }
+  return { destination, qualifier: code, language };
+}
+
+const columns: ColumnDef<Row>[] = [
+  { id: 'rule', accessorFn: row => ruleLabel(row.finding.key.rule), header: 'Finding' },
+  { id: 'url', accessorFn: row => row.finding.key.source, header: 'Source URL', cell: info => <code>{String(info.getValue())}</code> },
+  { id: 'target', header: 'Target / qualifier',
+    accessorFn: ({ finding }) => {
+      const context = targetContext(finding);
+      return [context.destination, context.qualifier].filter(Boolean).join(' ');
+    },
+    cell: ({ row }) => {
+      const { finding } = row.original;
+      const { destination, qualifier, language } = targetContext(finding);
+      if (!destination && !qualifier) return <span className="muted">—</span>;
+      return <div className="finding-target">
+        {destination && <code title={finding.key.target ?? undefined}>{destination}</code>}
+        {qualifier && <span className="muted">{language && <>{language} · </>}<code>{qualifier}</code></span>}
+      </div>;
+    } },
+  { id: 'severity', accessorFn: row => row.finding.severity ? severityOrder[row.finding.severity] : 0, header: 'Severity',
+    cell: ({ row }) => row.original.finding.severity
+      ? <Badge kind="severity" value={row.original.finding.severity.toLowerCase() as Lowercase<keyof typeof severityOrder>} />
+      : <span className="muted">Unknown</span> },
+  { id: 'outcome', accessorFn: row => isUnverified(row.finding) ? 'Unverified' : 'Confirmed', header: 'Verification' },
+];
+
+export function FindingsTable({ report }: { report: AuditReport }) {
+  const [params, setParams] = useSearchParams();
+  const requestedFocus = useRef(false);
+  const panel = useRef<HTMLElement>(null);
+  const selectedId = params.get('finding');
+  const rows = useMemo(() => report.findings.map((finding, index) => ({ finding, id: String(index + 1) })), [report]);
+  const observations = useMemo(() => new Map(report.coverage.urls.map(entry => [entry.url, entry])), [report]);
+  const terms = (params.get('q') ?? '').trim().toLowerCase();
+  const url = (params.get('url') ?? '').trim().toLowerCase();
+  const filtered = useMemo(() => rows.filter(({ finding }) => {
+    const { key } = finding;
+    const affected = Array.isArray(finding.evidence?.urls) ? finding.evidence.urls : [];
+    const urls = [key.source, key.target, ...affected.filter((value): value is string => typeof value === 'string')].join(' ').toLowerCase();
+    const { destination, qualifier, language } = targetContext(finding);
+    return (!terms || [ruleLabel(key.rule), key.rule, finding.message, qualifier, language, destination, urls].join(' ').toLowerCase().includes(terms))
+      && (!url || urls.includes(url))
+      && matches(params.get('severity'), finding.severity ?? 'UNKNOWN')
+      && matches(params.get('rule'), key.rule)
+      && matches(params.get('category'), finding.category ?? 'UNKNOWN')
+      && matches(params.get('outcome'), isUnverified(finding) ? 'unverified' : 'confirmed');
+  }), [rows, params, terms, url]);
+
+  function update(key: string, value: string) {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value); else next.delete(key);
+      if (key === 'sort' || filterNames.includes(key as FilterName)) {
+        next.delete('page');
+        next.delete('finding');
+      }
+      return next;
+    }, { replace: key === 'q' || key === 'url' });
+  }
+
+  const [sortId, direction] = (params.get('sort') ?? 'severity:desc').split(':');
+  const sorting = columns.some(column => column.id === sortId) ? [{ id: sortId, desc: direction === 'desc' }] : [];
+  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
+  const pageIndex = Math.min(lastPage, readPage(params.get('page')));
+  const table = useReactTable({
+    data: filtered, columns, autoResetPageIndex: false, getRowId: row => row.id, state: { sorting, pagination: { pageIndex, pageSize } },
+    getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getPaginationRowModel: getPaginationRowModel(),
+  });
+  const options = {
+    severity: ['HIGH', 'MEDIUM', 'LOW', 'INFO', ...(rows.some(({ finding }) => !finding.severity) ? ['UNKNOWN'] : [])],
+    rule: [...new Set(rows.map(({ finding }) => finding.key.rule))].sort(),
+    category: [...new Set(rows.map(({ finding }) => finding.category ?? 'UNKNOWN'))].sort(),
+    outcome: ['confirmed', 'unverified'],
+  };
+  const optionLabel = { severity: (value: string) => value[0] + value.slice(1).toLowerCase(), rule: ruleLabel,
+    category: categoryLabel, outcome: (value: string) => value === 'confirmed' ? 'Confirmed issues' : 'Unverified checks' };
+  const selected = filtered.find(row => row.id === selectedId)?.finding;
+
+  useEffect(() => {
+    if (requestedFocus.current) {
+      requestedFocus.current = false;
+      panel.current?.focus();
+    }
+  }, [selectedId]);
+
+  return <div className="investigation">
+    <Card className="report-section findings-card" aria-labelledby="findings-heading">
+      <h2 id="findings-heading">Findings</h2>
+      <div className="report-filters">
+        <Input label="Search findings" type="search" value={params.get('q') ?? ''} onChange={event => update('q', event.target.value)} />
+        <Input label="Filter by URL" type="search" value={params.get('url') ?? ''} onChange={event => update('url', event.target.value)} />
+        {(['severity', 'rule', 'category', 'outcome'] as const).map(key => <div key={key} className="field">
+          <label htmlFor={`findings-${key}`}>{key === 'outcome' ? 'Verification' : key[0].toUpperCase() + key.slice(1)}</label>
+          <select id={`findings-${key}`} className="input" value={params.get(key) ?? ''} onChange={event => update(key, event.target.value)}>
+            <option value="">All</option>
+            {options[key].map(value => <option value={value} key={value}>{optionLabel[key](value)}</option>)}
+          </select>
+        </div>)}
+      </div>
+      <p className="muted" aria-live="polite">{filtered.length} of {rows.length} findings</p>
+      {table.getRowModel().rows.length === 0 ? <EmptyState title="No matching findings">
+        {rows.length ? 'Adjust your filters to see more findings.' : 'This audit recorded no findings.'}
+      </EmptyState> : <Table label="Audit findings">
+        <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => {
+          const sorted = header.column.getIsSorted();
+          return <th key={header.id} scope="col" aria-sort={sorted ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
+            <Button variant="icon" onClick={() => update('sort', `${header.id}:${sorted === 'asc' ? 'desc' : 'asc'}`)}>
+              {flexRender(header.column.columnDef.header, header.getContext())}
+              {sorted && <span aria-hidden="true">{sorted === 'asc' ? '↑' : '↓'}</span>}
+            </Button>
+          </th>;
+        })}</tr>)}</thead>
+        <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className={row.id === selectedId ? 'selected-finding' : undefined}>
+          {row.getVisibleCells().map(cell => <td key={cell.id}>
+            {cell.column.id === 'rule' ? <Button className="finding-select" aria-pressed={row.id === selectedId}
+              onClick={() => {
+                if (window.matchMedia('(max-width: 1000px)').matches) {
+                  if (selectedId === row.id) panel.current?.focus();
+                  else requestedFocus.current = true;
+                }
+                update('finding', row.id);
+              }}>{ruleLabel(row.original.finding.key.rule)}</Button>
+              : flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>)}
+        </tr>)}</tbody>
+      </Table>}
+      {lastPage > 0 && <Pagination page={pageIndex} hasMore={pageIndex < lastPage}
+        onChange={page => update('page', page ? String(page + 1) : '')} />}
+    </Card>
+    <EvidencePanel finding={selected} coverage={observations} panelRef={panel} />
+  </div>;
+}

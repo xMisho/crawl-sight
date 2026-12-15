@@ -13,7 +13,7 @@ describe('fetchStatus', () => {
     const signal = new AbortController().signal;
 
     await expect(fetchStatus(signal)).resolves.toEqual({ ...status, capabilities });
-    expect(fetch).toHaveBeenCalledWith('/api/v1/status', { signal, headers: { Accept: 'application/json' } });
+    expect(fetch).toHaveBeenCalledWith('/api/v1/status', { signal: expect.any(AbortSignal), headers: { Accept: 'application/json' } });
   });
 
   it('keeps capabilities unknown for older servers', async () => {
