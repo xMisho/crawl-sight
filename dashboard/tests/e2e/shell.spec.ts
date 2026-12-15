@@ -49,16 +49,5 @@ test('temporary mode guards history while compare remains reachable', async ({ p
   await page.goto('/dashboard/history');
   await expect(page.getByText('Saved audits require PostgreSQL mode.')).toBeVisible();
   await page.getByRole('link', { name: 'Compare', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Compare' })).toBeVisible();
-});
-
-test('advertised PostgreSQL capability unlocks history routes', async ({ page }) => {
-  await page.route('**/api/v1/status', async route => {
-    await route.fulfill({ json: { service: 'CrawlSight', status: 'ok', apiVersion: 1,
-      capabilities: { storageMode: 'postgresql', historicalAudits: true } } });
-  });
-  await page.goto('/dashboard/websites/example');
-  await expect(page.getByRole('heading', { name: 'Website details' })).toBeVisible();
-  await expect(page.getByText('Website details will be available in the history phase.')).toBeVisible();
-  await expect(page.getByText('PostgreSQL', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Compare', exact: true })).toBeVisible();
 });

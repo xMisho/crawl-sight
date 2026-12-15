@@ -30,8 +30,9 @@ class CrawlJobConfiguration {
 
     @Bean
     CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history,
-                              ObjectProvider<ExecutionLease> lease) {
-        return createJobs(new DestinationPolicy(), crawler, audits, history.getIfAvailable(), lease.getIfAvailable());
+                              ObjectProvider<ExecutionLease> lease, ObjectProvider<DestinationPolicy> destinationPolicy) {
+        return createJobs(destinationPolicy.getIfAvailable(DestinationPolicy::new), crawler, audits,
+                history.getIfAvailable(), lease.getIfAvailable());
     }
 
     @Bean

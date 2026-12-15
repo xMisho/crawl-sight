@@ -345,3 +345,5 @@ to see the live connection status. For PostgreSQL capabilities, start with
 From `dashboard/`, run `npm run typecheck` and `npm test` for the frontend
 checks. With the packaged JAR built, run `npx playwright install chromium`
 and `npm run test:e2e` to test the dashboard from the same origin as the API.
+Keep Docker running for the browser test that starts a disposable PostgreSQL
+database and verifies audit history across an API restart.

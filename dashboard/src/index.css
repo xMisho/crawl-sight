@@ -228,3 +228,10 @@ code, .data-value { font-family: var(--font-data); overflow-wrap: anywhere; }
 .finding-target > code { color: var(--accent); }
 .coverage-preview { border-block: var(--line); padding-block: var(--space-3); }
 .coverage-limit { color: var(--warning); font-size: var(--type-small); }
+
+.website-grid, .trend-charts, .comparison-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.trend-charts > section, .comparison-grid > section { min-width: 0; }
+.history-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.history-actions a { white-space: nowrap; }
+.history-actions button[aria-pressed='true'] { color: var(--accent); background: var(--active); }
+.trend-charts .recharts-legend-item-text { color: var(--text) !important; }

@@ -5,7 +5,7 @@ import { Card } from '../../components/ui';
 import { recommendation, ruleLabel } from './guidance';
 import { coverageLabels } from './ReportCoverage';
 
-function EvidenceValues({ values }: { values: Record<string, unknown> }) {
+export function EvidenceValues({ values }: { values: Record<string, unknown> }) {
   return <dl className="evidence-values">
     {Object.entries(values).map(([label, value]) => <div key={label}>
       <dt className="muted">{label.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ')}</dt>

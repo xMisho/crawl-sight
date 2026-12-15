@@ -23,7 +23,17 @@ export function postJson(path: `/${string}`, payload?: unknown): Promise<unknown
   });
 }
 
-async function requestJson(path: `/${string}`, options: RequestInit): Promise<unknown> {
+export async function deleteRequest(path: `/${string}`): Promise<void> {
+  await requestJson(path, { method: 'DELETE' });
+}
+
+export async function getJsonBlob(path: `/${string}`): Promise<Blob> {
+  const result = await requestJson(path, {}, true);
+  if (!(result instanceof Blob)) throw new ApiError(200, 'INVALID_RESPONSE', 'No report was returned.');
+  return result;
+}
+
+async function requestJson(path: `/${string}`, options: RequestInit, asBlob = false): Promise<unknown> {
   const deadline = AbortSignal.timeout(20_000);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   try {
@@ -31,6 +41,7 @@ async function requestJson(path: `/${string}`, options: RequestInit): Promise<un
       ...options, signal,
       headers: { Accept: 'application/json', ...options.headers },
     });
+    if (asBlob && response.ok && response.status !== 204) return await response.blob();
     if (response.status === 204) return undefined;
     let body: unknown;
     try {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError } from '../../api/client';
-import { fetchReport, isUnverified, reportQuery } from '../../api/reports';
+import { ApiError, getJsonBlob } from '../../api/client';
+import { isUnverified, reportQuery } from '../../api/reports';
 import type { AuditReport } from '../../api/reports';
 import { Button, Card, ErrorState, MetricCard, Skeleton } from '../../components/ui';
 import { FindingsTable, categoryLabel } from './FindingsTable';
@@ -17,9 +17,9 @@ function Report({ id }: { id: string }) {
   const query = useQuery(options);
   const cache = useQueryClient();
   const download = useMutation({
-    mutationFn: () => fetchReport(id),
-    onSuccess: ({ raw }) => {
-      const url = URL.createObjectURL(new Blob([JSON.stringify(raw, null, 2)], { type: 'application/json' }));
+    mutationFn: () => getJsonBlob(`/jobs/${encodeURIComponent(id)}/report`),
+    onSuccess: blob => {
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = `audit-${id}.json`;
@@ -72,7 +72,7 @@ function Report({ id }: { id: string }) {
     </Card>
     <div className="crawl-metrics">
       <MetricCard label="Total findings" value={report.findings.length} />
-      <MetricCard label="Confirmed issues" value={report.findings.length - unverified} />
+      <MetricCard label="Confirmed findings" value={report.findings.length - unverified} />
       <MetricCard label="Unverified checks" value={unverified} />
     </div>
     <Card className="report-distributions report-section">

@@ -26,7 +26,14 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   await expect(coverage.getByText('Blocked by robots.txt')).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download JSON report' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^audit-.*\.json$/);
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^audit-.*\.json$/);
+  const reportUrl = new URL(page.url());
+  reportUrl.pathname = reportUrl.pathname.replace('/dashboard/reports/', '/api/v1/jobs/') + '/report';
+  reportUrl.search = '';
+  const response = await page.request.get(reportUrl.href);
+  expect(response.ok()).toBe(true);
+  expect(readFileSync(await file.path())).toEqual(await response.body());
   await page.reload();
   await expect(finding).toBeVisible();
 });

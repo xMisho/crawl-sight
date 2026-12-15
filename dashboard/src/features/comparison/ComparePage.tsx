@@ -1,0 +1,284 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { comparisonQuery, compareUploads, savedReportQuery, websiteJobsQuery, websitesQuery } from '../../api/history';
+import type { Comparison, ComparisonChange } from '../../api/history';
+import { decodeReport } from '../../api/reports';
+import type { AuditFinding, AuditReport } from '../../api/reports';
+import { statusQuery } from '../../api/status';
+import { Badge, Button, Card, EmptyState, ErrorState, Input, MetricCard, Pagination, Skeleton, Table } from '../../components/ui';
+import { JobTime } from '../crawls/CrawlJobsPage';
+import { EvidenceValues } from '../reports/EvidencePanel';
+import { coverageLabels, readPage } from '../reports/ReportCoverage';
+import { ruleLabel } from '../reports/guidance';
+
+const outcomes = {
+  NEW: 'New', STILL_PRESENT: 'Still present', RESOLVED: 'Resolved', UNVERIFIED: 'Unverified',
+} as const;
+
+export function ComparePage() {
+  const status = useQuery(statusQuery);
+  const [params, setParams] = useSearchParams();
+  const saved = status.data?.status === 'ok' && status.data.capabilities?.historicalAudits === true;
+  const mode = saved && params.get('mode') !== 'upload' ? 'saved' : 'upload';
+  return <>
+    {saved && <nav className="history-actions" aria-label="Comparison source">
+      {(['saved', 'upload'] as const).map(value => <Button key={value} aria-pressed={mode === value}
+        onClick={() => setParams(current => {
+          const next = new URLSearchParams(current);
+          next.set('mode', value);
+          return next;
+        })}>{value === 'saved' ? 'Saved audits' : 'Upload JSON reports'}</Button>)}
+    </nav>}
+    {mode === 'saved' ? <SavedComparison /> : <UploadComparison />}
+  </>;
+}
+
+function SavedComparison() {
+  const [params] = useSearchParams();
+  const before = params.get('before') ?? '';
+  const after = params.get('after') ?? '';
+  const ready = !!before && !!after && before !== after;
+  const result = useQuery({ ...comparisonQuery(before, after), enabled: ready });
+  const earlier = useQuery({ ...savedReportQuery(before), enabled: ready });
+  const later = useQuery({ ...savedReportQuery(after), enabled: ready });
+  const error = [result.error, earlier.error, later.error].find(value => value !== null);
+
+  return <>
+    <Card className="comparison-grid">
+      <AuditPicker slot="before" />
+      <AuditPicker slot="after" />
+    </Card>
+    {before && before === after && <p role="alert">Choose two different audits.</p>}
+    {ready && (error ? <ErrorState message={error.message} busy={result.isFetching || earlier.isFetching || later.isFetching}
+      retry={() => { void result.refetch(); void earlier.refetch(); void later.refetch(); }} />
+      : result.data && earlier.data && later.data
+        ? <ComparisonResults key={`${before}:${after}`} result={result.data} before={earlier.data} after={later.data} />
+        : <Card><Skeleton /></Card>)}
+  </>;
+}
+
+function AuditPicker({ slot }: { slot: 'before' | 'after' }) {
+  const [params, setParams] = useSearchParams();
+  const siteKey = `${slot}Site`;
+  const site = params.get(siteKey) ?? '';
+  const id = params.get(slot) ?? '';
+  const [sitePage, setSitePage] = useState(0);
+  const [auditPage, setAuditPage] = useState(0);
+  const sites = useQuery(websitesQuery(sitePage));
+  const jobs = useQuery({ ...websiteJobsQuery(site, auditPage), enabled: !!site });
+  const completed = (jobs.data?.items ?? []).filter(job => job.state === 'COMPLETED');
+  const label = slot === 'before' ? 'Before' : 'After';
+
+  function select(key: string, value: string) {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      if (key === siteKey) next.delete(slot);
+      next.delete('change');
+      next.delete('changePage');
+      return next;
+    });
+  }
+
+  return <section className="report-section">
+    <h2>{label} audit</h2>
+    <div className="field">
+      <label htmlFor={siteKey}>{label} website</label>
+      <select id={siteKey} className="input" value={site}
+        onChange={event => { setAuditPage(0); select(siteKey, event.target.value); }}>
+        <option value="">Choose website</option>
+        {site && !sites.data?.items.some(item => item.id === site) && <option value={site}>Selected website</option>}
+        {sites.data?.items.map(item => <option key={item.id} value={item.id}>{item.initialOrigin}</option>)}
+      </select>
+    </div>
+    {sites.isPending && <p role="status" className="muted">Loading websites…</p>}
+    {sites.isError && <ErrorState message={sites.error.message} busy={sites.isFetching} retry={() => void sites.refetch()} />}
+    {(sitePage > 0 || sites.data?.hasMore) && <Pagination page={sitePage} hasMore={!!sites.data?.hasMore} onChange={setSitePage} />}
+    <div className="field">
+      <label htmlFor={slot}>{label} report</label>
+      <select id={slot} className="input" value={id} disabled={!site}
+        onChange={event => select(slot, event.target.value)}>
+        <option value="">Choose completed audit</option>
+        {id && !completed.some(job => job.id === id) && <option value={id}>Selected audit · {id.slice(0, 8)}</option>}
+        {completed.map(job => <option key={job.id} value={job.id}>
+          {new Date(job.finishedAt ?? job.submittedAt).toLocaleString()} · {job.id.slice(0, 8)}
+        </option>)}
+      </select>
+    </div>
+    {site && jobs.isError && <ErrorState message={jobs.error.message} busy={jobs.isFetching} retry={() => void jobs.refetch()} />}
+    {site && jobs.isSuccess && !completed.length && <p className="muted">No completed audits on this page.</p>}
+    {(auditPage > 0 || jobs.data?.hasMore) && <Pagination page={auditPage} hasMore={!!jobs.data?.hasMore} onChange={setAuditPage} />}
+  </section>;
+}
+
+function UploadComparison() {
+  const [before, setBefore] = useState<File>();
+  const [after, setAfter] = useState<File>();
+  const compare = useMutation({
+    mutationFn: async ({ first, second }: { first: File; second: File }) => {
+      if (first.size + second.size > 20 * 1024 * 1024) throw new Error('The two reports exceed the 20 MiB comparison limit.');
+      const parse = async (file: File) => {
+        let raw: unknown;
+        try { raw = JSON.parse(await file.text()); }
+        catch { throw new Error(`${file.name} is not valid JSON.`); }
+        return decodeReport(raw);
+      };
+      const [earlier, later] = await Promise.all([parse(first), parse(second)]);
+      return { result: await compareUploads(earlier.raw, later.raw), before: earlier.report, after: later.report };
+    },
+  });
+
+  return <>
+    <Card className="report-section">
+      <h2>Compare JSON reports</h2>
+      <div className="comparison-grid">
+        <Input label="Before JSON report" type="file" accept=".json,application/json" disabled={compare.isPending}
+          onChange={event => { setBefore(event.target.files?.[0]); compare.reset(); }} />
+        <Input label="After JSON report" type="file" accept=".json,application/json" disabled={compare.isPending}
+          onChange={event => { setAfter(event.target.files?.[0]); compare.reset(); }} />
+      </div>
+      <Button variant="primary" disabled={!before || !after || compare.isPending}
+        onClick={() => { if (before && after) compare.mutate({ first: before, second: after }); }}>
+        {compare.isPending ? 'Comparing…' : 'Compare reports'}
+      </Button>
+      {compare.isError && <p role="alert" className="field-error">{compare.error.message}</p>}
+    </Card>
+    {compare.data && <ComparisonResults {...compare.data} />}
+  </>;
+}
+
+function ComparisonResults({ result, before, after }: { result: Comparison; before: AuditReport; after: AuditReport }) {
+  const [params, setParams] = useSearchParams();
+  const filter = params.get('changeStatus') ?? '';
+  const rule = params.get('changeRule') ?? '';
+  const terms = (params.get('changeSearch') ?? '').trim().toLowerCase();
+  const selected = params.get('change') ?? '';
+  const rows = result.changes.map((change, index) => ({ change, id: String(index + 1) })).filter(({ change }) =>
+    (!filter || change.status === filter) && (!rule || change.key.rule === rule) &&
+    (!terms || [change.key.source, change.key.target, change.key.qualifier, ruleLabel(change.key.rule), change.message]
+      .join(' ').toLowerCase().includes(terms)));
+  const pageSize = 15;
+  const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
+  const page = Math.min(lastPage, readPage(params.get('changePage')));
+  const active = rows.find(row => row.id === selected)?.change;
+  const beforeFinding = active && matchingFinding(before, active);
+  const afterFinding = active && matchingFinding(after, active);
+  const affected = new Set(active ? [active.key.source, active.key.target] : []);
+  for (const finding of [beforeFinding, afterFinding]) {
+    const urls = finding?.evidence?.urls;
+    if (Array.isArray(urls)) for (const url of urls) if (typeof url === 'string') affected.add(url);
+  }
+  affected.delete('');
+  const rules = [...new Set(result.changes.map(change => change.key.rule))].sort();
+
+  function update(key: string, value: string) {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value); else next.delete(key);
+      if (key !== 'changePage' && key !== 'change') {
+        next.delete('change');
+        next.delete('changePage');
+      }
+      return next;
+    }, { replace: key === 'changeSearch' });
+  }
+
+  return <>
+    {result.originMismatch && <Card className="coverage-warning">
+      <p role="status">These reports are from different origins: <code>{result.originMismatch.before}</code> and <code>{result.originMismatch.after}</code>.</p>
+    </Card>}
+    <div className="comparison-grid">
+      <ReportContext label="Before" report={before} />
+      <ReportContext label="After" report={after} />
+    </div>
+    <div className="crawl-metrics">{Object.entries(outcomes).map(([key, label]) => <MetricCard key={key}
+      label={label} value={result.changes.filter(change => change.status === key).length} />)}</div>
+    <Card className="report-section">
+      <h2>Changes</h2>
+      <div className="report-filters">
+        <Input label="Search changes" value={params.get('changeSearch') ?? ''} onChange={event => update('changeSearch', event.target.value)} />
+        <div className="field"><label htmlFor="change-status">Outcome</label>
+          <select id="change-status" className="input" value={filter} onChange={event => update('changeStatus', event.target.value)}>
+            <option value="">All outcomes</option>
+            {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        <div className="field"><label htmlFor="change-rule">Rule</label>
+          <select id="change-rule" className="input" value={rule} onChange={event => update('changeRule', event.target.value)}>
+            <option value="">All rules</option>
+            {rules.map(value => <option key={value} value={value}>{ruleLabel(value)}</option>)}
+          </select>
+        </div>
+      </div>
+      {rows.length ? <Table label="Audit comparison changes">
+        <thead><tr><th scope="col">Finding</th><th scope="col">Source / target</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map(({ change, id }) => <tr key={id}>
+          <ButtonCell label={ruleLabel(change.key.rule)} selected={id === selected} onClick={() => update('change', id)} />
+          <td><code>{change.key.source}</code>{change.key.target && <div><code>{change.key.target}</code></div>}
+            {change.key.qualifier && <div><code>{change.key.qualifier}</code></div>}</td>
+          <td><Badge kind="outcome" value={change.status.toLowerCase() as Lowercase<ComparisonChange['status']>} /></td>
+        </tr>)}</tbody>
+      </Table> : <EmptyState title="No matching changes">Adjust the filters or choose another pair of audits.</EmptyState>}
+      {lastPage > 0 && <Pagination page={page} hasMore={page < lastPage}
+        onChange={target => update('changePage', target ? String(target + 1) : '')} />}
+    </Card>
+    {active && <Card className="report-section">
+      <h2>Before and after evidence</h2>
+      <p>{ruleLabel(active.key.rule)} · {outcomes[active.status]} </p>
+      <div className="comparison-grid"><EvidenceSide label="Before" report={before} finding={beforeFinding} urls={affected} />
+        <EvidenceSide label="After" report={after} finding={afterFinding} urls={affected} /></div>
+    </Card>}
+  </>;
+}
+
+function ButtonCell({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return <td><Button className="finding-select" aria-pressed={selected} onClick={onClick}>{label}</Button></td>;
+}
+
+function ReportContext({ label, report }: { label: string; report: AuditReport }) {
+  return <Card className="report-section"><h2>{label}</h2><code>{report.startUrl}</code>
+    <p><JobTime value={report.finishedAt ?? null} /></p>
+    <p>{report.coverage.urls.filter(url => url.state === 'FETCHED').length} fetched of {report.coverage.discoveredUrls} discovered
+      {' · '}Page limit {report.configuration?.maxPages ?? 'unknown'}</p>
+  </Card>;
+}
+
+function comparableUrl(value: string) {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+
+function matchingFinding(report: AuditReport, { key }: ComparisonChange) {
+  return report.findings.find(({ key: candidate }) => candidate.rule === key.rule
+    && comparableUrl(candidate.source) === comparableUrl(key.source)
+    && (candidate.target ?? '') === key.target && (candidate.qualifier ?? '') === key.qualifier);
+}
+
+function EvidenceSide({ label, report, finding, urls }: {
+  label: string; report: AuditReport; finding?: AuditFinding; urls: Set<string>;
+}) {
+  const observations = useMemo(() => new Map(report.coverage.urls.map(url => [comparableUrl(url.url), url])), [report.coverage.urls]);
+  return <section className="report-section" aria-label={`${label} evidence`}>
+    <h3>{label}</h3>
+    <p>{finding?.message ?? 'No matching finding recorded.'}</p>
+    {finding?.evidence && <EvidenceValues values={finding.evidence} />}
+    {[...urls].map((url, index) => {
+      const observation = observations.get(comparableUrl(url));
+      return <details key={url} className="observation" open={index < 2}>
+        <summary><code>{url}</code></summary>
+        <p>{observation ? coverageLabels[observation.state] : 'Outside observed coverage'}
+          {observation?.statusCode != null && <> · <code>HTTP {observation.statusCode}</code></>}</p>
+        {observation?.fetchError && <p>{observation.fetchError}</p>}
+        {observation?.redirectLocation && <EvidenceValues values={observation.redirectLocation} />}
+        {observation?.html && <EvidenceValues values={observation.html} />}
+      </details>;
+    })}
+  </section>;
+}

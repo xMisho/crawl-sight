@@ -123,7 +123,7 @@ export function FindingsTable({ report }: { report: AuditReport }) {
     outcome: ['confirmed', 'unverified'],
   };
   const optionLabel = { severity: (value: string) => value[0] + value.slice(1).toLowerCase(), rule: ruleLabel,
-    category: categoryLabel, outcome: (value: string) => value === 'confirmed' ? 'Confirmed issues' : 'Unverified checks' };
+    category: categoryLabel, outcome: (value: string) => value === 'confirmed' ? 'Confirmed findings' : 'Unverified checks' };
   const selected = filtered.find(row => row.id === selectedId)?.finding;
 
   useEffect(() => {
