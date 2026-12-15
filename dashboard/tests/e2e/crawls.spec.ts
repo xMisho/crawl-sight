@@ -19,6 +19,7 @@ test('validates, submits, observes progress, stops polling, and opens the comple
   let completed = false;
   await page.clock.install();
   await page.route('**/api/v1/jobs', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] });
     expect(route.request().method()).toBe('POST');
     expect(route.request().postDataJSON()).toEqual({ url: destination, maxPages: 20, delayMillis: 1000 });
     return route.fulfill({ status: 202, json: snapshot('QUEUED') });

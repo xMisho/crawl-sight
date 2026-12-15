@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError, getJsonBlob } from '../../api/client';
+import { ApiError, getJsonBlob, requestMessage } from '../../api/client';
 import { isUnverified, reportQuery } from '../../api/reports';
 import type { AuditReport } from '../../api/reports';
 import { Button, Card, ErrorState, MetricCard, Skeleton } from '../../components/ui';
@@ -39,7 +39,7 @@ function Report({ id }: { id: string }) {
     return <Card className="report-section">
       {error instanceof ApiError && (error.status === 404 || error.status === 409)
         ? <p role="status">{error.status === 404 ? 'This audit expired or was deleted.' : 'This crawl has no completed audit report.'}</p>
-        : <ErrorState message={error.message} busy={query.isFetching} retry={() => void query.refetch()} />}
+        : <ErrorState message={requestMessage(error)} busy={query.isFetching} retry={() => void query.refetch()} />}
       <Link className="text-link" to="/crawls">Back to crawl jobs</Link>
     </Card>;
   }
@@ -61,7 +61,7 @@ function Report({ id }: { id: string }) {
           {download.isPending ? 'Preparing download…' : 'Download JSON report'}
         </Button>
       </div>
-      {download.isError && <p className="field-error" role="alert">Download failed. {download.error.message}</p>}
+      {download.isError && <p className="field-error" role="alert">Download failed. {requestMessage(download.error, 'report')}</p>}
       <div className="coverage-preview">
         <p><strong>{fetched} fetched of {report.coverage.discoveredUrls} discovered</strong>
           {attempted > fetched && <span className="muted"> · {attempted - fetched} fetch failures</span>}

@@ -37,7 +37,7 @@ export function AppShell() {
           <span aria-hidden="true">/</span><span aria-current="page">{current?.title}</span>
         </nav>
         <h1>{current?.title}</h1>
-        <Outlet />
+        <Outlet context={theme} />
       </main>
     </div>
     <footer className="app-footer">

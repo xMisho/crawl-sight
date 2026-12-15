@@ -342,6 +342,12 @@ Start the API with the command above and open `http://127.0.0.1:8080/dashboard/`
 to see the live connection status. For PostgreSQL capabilities, start with
 `serve --postgres` using the database setup guide.
 
+The overview shows recent crawl activity and coverage from the latest available
+audit. PostgreSQL mode adds saved website summaries and comparisons by audit
+ID. Temporary mode keeps recent reports in memory and supports uploaded-report
+comparisons. The comparison view explains its four outcomes and warns when
+the audits used different budgets or observed different coverage.
+
 From `dashboard/`, run `npm run typecheck` and `npm test` for the frontend
 checks. With the packaged JAR built, run `npx playwright install chromium`
 and `npm run test:e2e` to test the dashboard from the same origin as the API.

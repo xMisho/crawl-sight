@@ -12,6 +12,8 @@ test('temporary mode compares two uploaded reports through the real API', async 
   });
   await page.getByRole('button', { name: 'Compare reports' }).click();
   await expect(page.getByText('These reports are from different origins:', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Crawl coverage differs' })).toBeVisible();
+  await expect(page.getByText('Later evidence verifies the fix.')).toBeVisible();
   const changes = page.getByRole('table', { name: 'Audit comparison changes' });
   await expect(changes.getByText('Resolved', { exact: true })).toBeVisible();
   await page.getByLabel('Outcome', { exact: true }).selectOption('UNVERIFIED');

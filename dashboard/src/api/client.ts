@@ -52,7 +52,7 @@ async function requestJson(path: `/${string}`, options: RequestInit, asBlob = fa
     return decodeResponse(response, body);
   } catch (error) {
     if (deadline.aborted && !options.signal?.aborted) {
-      throw new ApiError(0, 'REQUEST_TIMEOUT', options.method === 'POST'
+      throw new ApiError(0, 'REQUEST_TIMEOUT', options.method === 'POST' && path === '/jobs'
         ? 'The request timed out. Check Crawl jobs before trying again, since the server may have accepted it.'
         : 'The request timed out. Try again.');
     }
@@ -79,4 +79,19 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined;
+}
+
+export function requestMessage(error: Error, resource?: 'report') {
+  if (error instanceof ApiError) {
+    if (error.status === 404 && resource === 'report') {
+      return 'This report is no longer available. It may have expired or been deleted. Choose another audit or run a new crawl.';
+    }
+    if (error.code === 'JOB_STORAGE_UNAVAILABLE') {
+      return 'PostgreSQL storage is temporarily unavailable. Check the server connection and retry when storage is available.';
+    }
+    if (error.code === 'JOB_STORAGE_FULL') {
+      return 'Persistent storage is at its quota. Delete an audit you no longer need from Audit history before retrying.';
+    }
+  }
+  return error.message;
 }

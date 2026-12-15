@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { ApiError, requestMessage } from '../../api/client';
 import { comparisonQuery, compareUploads, savedReportQuery, websiteJobsQuery, websitesQuery } from '../../api/history';
 import type { Comparison, ComparisonChange } from '../../api/history';
 import { decodeReport } from '../../api/reports';
@@ -16,10 +17,23 @@ const outcomes = {
   NEW: 'New', STILL_PRESENT: 'Still present', RESOLVED: 'Resolved', UNVERIFIED: 'Unverified',
 } as const;
 
+const outcomeDetails = {
+  NEW: 'Observed in the later audit.',
+  STILL_PRESENT: 'Observed in both audits.',
+  RESOLVED: 'Later evidence verifies the fix.',
+  UNVERIFIED: 'Available evidence could not verify the outcome.',
+} as const;
+
 export function ComparePage() {
   const status = useQuery(statusQuery);
   const [params, setParams] = useSearchParams();
   const saved = status.data?.status === 'ok' && status.data.capabilities?.historicalAudits === true;
+  const prefersSaved = params.get('mode') !== 'upload';
+  if (prefersSaved && status.isPending) return <Card><Skeleton /></Card>;
+  if (prefersSaved && (status.isError || status.data?.status !== 'ok') && (params.has('before') || params.has('after'))) {
+    return <ErrorState message={status.error?.message ?? 'The server is unavailable.'} busy={status.isFetching}
+      retry={() => void status.refetch()} />;
+  }
   const mode = saved && params.get('mode') !== 'upload' ? 'saved' : 'upload';
   return <>
     {saved && <nav className="history-actions" aria-label="Comparison source">
@@ -50,7 +64,9 @@ function SavedComparison() {
       <AuditPicker slot="after" />
     </Card>
     {before && before === after && <p role="alert">Choose two different audits.</p>}
-    {ready && (error ? <ErrorState message={error.message} busy={result.isFetching || earlier.isFetching || later.isFetching}
+    {ready && (error instanceof ApiError && error.status === 404
+      ? <Card><EmptyState title="Saved comparison unavailable">{requestMessage(error, 'report')}</EmptyState></Card>
+      : error ? <ErrorState message={requestMessage(error, 'report')} busy={result.isFetching || earlier.isFetching || later.isFetching}
       retry={() => { void result.refetch(); void earlier.refetch(); void later.refetch(); }} />
       : result.data && earlier.data && later.data
         ? <ComparisonResults key={`${before}:${after}`} result={result.data} before={earlier.data} after={later.data} />
@@ -143,7 +159,7 @@ function UploadComparison() {
         onClick={() => { if (before && after) compare.mutate({ first: before, second: after }); }}>
         {compare.isPending ? 'Comparing…' : 'Compare reports'}
       </Button>
-      {compare.isError && <p role="alert" className="field-error">{compare.error.message}</p>}
+      {compare.isError && <p role="alert" className="field-error">{requestMessage(compare.error)}</p>}
     </Card>
     {compare.data && <ComparisonResults {...compare.data} />}
   </>;
@@ -155,10 +171,24 @@ function ComparisonResults({ result, before, after }: { result: Comparison; befo
   const rule = params.get('changeRule') ?? '';
   const terms = (params.get('changeSearch') ?? '').trim().toLowerCase();
   const selected = params.get('change') ?? '';
-  const rows = result.changes.map((change, index) => ({ change, id: String(index + 1) })).filter(({ change }) =>
+  const { indexed, counts, rules } = useMemo(() => {
+    const counts = { NEW: 0, STILL_PRESENT: 0, RESOLVED: 0, UNVERIFIED: 0 };
+    const rules = new Set<string>();
+    const indexed = result.changes.map((change, index) => {
+      counts[change.status]++;
+      rules.add(change.key.rule);
+      return {
+        change, id: String(index + 1),
+        searchText: [change.key.source, change.key.target, change.key.qualifier, ruleLabel(change.key.rule), change.message]
+          .join(' ').toLowerCase(),
+      };
+    });
+    return { indexed, counts, rules: [...rules].sort() };
+  }, [result.changes]);
+  const warnings = useMemo(() => coverageWarnings(before, after), [before, after]);
+  const rows = useMemo(() => indexed.filter(({ change, searchText }) =>
     (!filter || change.status === filter) && (!rule || change.key.rule === rule) &&
-    (!terms || [change.key.source, change.key.target, change.key.qualifier, ruleLabel(change.key.rule), change.message]
-      .join(' ').toLowerCase().includes(terms)));
+    (!terms || searchText.includes(terms))), [indexed, filter, rule, terms]);
   const pageSize = 15;
   const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
   const page = Math.min(lastPage, readPage(params.get('changePage')));
@@ -171,7 +201,7 @@ function ComparisonResults({ result, before, after }: { result: Comparison; befo
     if (Array.isArray(urls)) for (const url of urls) if (typeof url === 'string') affected.add(url);
   }
   affected.delete('');
-  const rules = [...new Set(result.changes.map(change => change.key.rule))].sort();
+
 
   function update(key: string, value: string) {
     setParams(current => {
@@ -193,8 +223,16 @@ function ComparisonResults({ result, before, after }: { result: Comparison; befo
       <ReportContext label="Before" report={before} />
       <ReportContext label="After" report={after} />
     </div>
-    <div className="crawl-metrics">{Object.entries(outcomes).map(([key, label]) => <MetricCard key={key}
-      label={label} value={result.changes.filter(change => change.status === key).length} />)}</div>
+    {warnings.length > 0 && <Card className="report-section coverage-warning">
+      <h2>Crawl coverage differs</h2>
+      <ul className="comparison-warning-list">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+      <p>Review the affected URLs before treating a change in finding counts as a site-wide improvement.</p>
+    </Card>}
+    <div className="crawl-metrics">{(Object.keys(outcomes) as ComparisonChange['status'][]).map(key =>
+      <MetricCard key={key} label={outcomes[key]} value={<>
+        <span className={`outcome-${key.toLowerCase()}`}>{counts[key]}</span>
+        <span className="outcome-explanation">{outcomeDetails[key]}</span>
+      </>} />)}</div>
     <Card className="report-section">
       <h2>Changes</h2>
       <div className="report-filters">
@@ -226,7 +264,13 @@ function ComparisonResults({ result, before, after }: { result: Comparison; befo
     </Card>
     {active && <Card className="report-section">
       <h2>Before and after evidence</h2>
-      <p>{ruleLabel(active.key.rule)} · {outcomes[active.status]} </p>
+      <div className="history-actions">
+        <strong>{ruleLabel(active.key.rule)}</strong>
+        <Badge kind="outcome" value={active.status.toLowerCase() as Lowercase<ComparisonChange['status']>} />
+        {active.severity && <span className="muted">{active.severity.toLowerCase()} severity</span>}
+      </div>
+      <p>{active.message}</p>
+      <p className="muted">{outcomeDetails[active.status]}</p>
       <div className="comparison-grid"><EvidenceSide label="Before" report={before} finding={beforeFinding} urls={affected} />
         <EvidenceSide label="After" report={after} finding={afterFinding} urls={affected} /></div>
     </Card>}
@@ -253,6 +297,27 @@ function comparableUrl(value: string) {
   } catch {
     return value;
   }
+}
+
+function coverageWarnings(before: AuditReport, after: AuditReport) {
+  const warnings: string[] = [];
+  if (!before.configuration || !after.configuration) {
+    warnings.push('At least one audit did not record its crawl configuration.');
+  } else if (before.configuration.maxPages !== after.configuration.maxPages
+      || before.configuration.maxDiscoveredUrls !== after.configuration.maxDiscoveredUrls
+      || before.configuration.maxPendingUrls !== after.configuration.maxPendingUrls) {
+    warnings.push('The audits used different crawl budgets.');
+  }
+  const earlier = new Map(before.coverage.urls.map(entry => [comparableUrl(entry.url), entry.state]));
+  const later = new Map(after.coverage.urls.map(entry => [comparableUrl(entry.url), entry.state]));
+  if (earlier.size !== later.size || [...earlier].some(([url, state]) => later.get(url) !== state)
+      || before.coverage.discoveredUrls !== after.coverage.discoveredUrls) {
+    warnings.push('The audits observed different URLs or coverage states.');
+  }
+  if ([before, after].some(report => report.coverage.discoveryTruncated || report.coverage.queueTruncated || report.coverage.robotsError)) {
+    warnings.push('At least one audit recorded truncated discovery or a robots.txt error.');
+  }
+  return warnings;
 }
 
 function matchingFinding(report: AuditReport, { key }: ComparisonChange) {

@@ -80,8 +80,14 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     const first = await crawl(page, '2');
     await stopServer(server);
     server = await startServer(port, password, true);
-    await page.goto(origin + '/dashboard/websites');
-    await expect(page.getByRole('link', { name: fixtureSite.replace(/\/$/, '') })).toBeVisible();
+    await page.goto(origin + '/dashboard/');
+    await expect(page.getByRole('heading', { name: 'Latest completed audit' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Inspect findings' })).toHaveAttribute('href', `/dashboard/reports/${first}`);
+    await expect(page.getByRole('heading', { name: 'Saved websites' })).toBeVisible();
+    await expect(page.getByText('Confirmed findings')).toBeVisible();
+    await page.getByRole('link', { name: 'View all websites' }).click();
+    await expect(page).toHaveURL(origin + '/dashboard/websites');
+    await expect(page.getByRole('link', { name: fixtureSite.replace(/\/$/, ''), exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Browse audit history' }).click();
     await expect(page).toHaveURL(/\/dashboard\/websites\/[a-f0-9-]+$/);
     const websitePath = new URL(page.url()).pathname;
@@ -94,12 +100,18 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await expect(page.getByRole('table', { name: 'Audit trend values' }).locator('tbody tr')).toHaveCount(2);
     await expect(page.getByText('Crawl budgets or coverage counts differ across these audits.')).toBeVisible();
     await expect(page.locator('.trend-charts .recharts-cartesian-grid')).toHaveCount(2);
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expect(page.locator('.trend-charts .recharts-cartesian-grid')).toHaveCount(2);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.setViewportSize(desktop);
     expect(violations).toEqual([]);
 
     const table = page.getByRole('table', { name: 'Website audit history' });
     await table.getByRole('row').filter({ hasText: 'Page limit 3' }).getByRole('link', { name: 'Compare', exact: true }).click();
     await page.getByLabel('Before report').selectOption(first);
     await expect(page.getByLabel('After report')).toHaveValue(second);
+    await expect(page.getByText('The audits used different crawl budgets.')).toBeVisible();
     await page.getByLabel('Outcome', { exact: true }).selectOption('RESOLVED');
     const changes = page.getByRole('table', { name: 'Audit comparison changes' });
     await changes.getByRole('button', { name: 'Missing page title', exact: true }).click();

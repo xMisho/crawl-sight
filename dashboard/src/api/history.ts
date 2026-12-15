@@ -52,6 +52,7 @@ export const websiteJobsQuery = (id: string, page: number, size = 10) => queryOp
 
 export const summaryQuery = (kind: 'websites' | 'reports', id: string) => queryOptions({
   queryKey: ['history', 'summary', kind, id],
+  staleTime: kind === 'websites' ? 0 : 30_000,
   queryFn: async ({ signal }) => validate(summarySchema,
     await getJson(`/history/${kind}/${encodeURIComponent(id)}/summary`, signal)),
   retry: false,

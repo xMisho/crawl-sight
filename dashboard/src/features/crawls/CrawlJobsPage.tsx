@@ -1,3 +1,4 @@
+import { requestMessage } from '../../api/client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { jobsQuery } from '../../api/jobs';
@@ -21,7 +22,7 @@ export function CrawlJobsPage() {
   if (query.isPending) return <Card><Skeleton /></Card>;
   const jobs = [...(query.data ?? [])].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   return <Card>
-    {query.isError && <ErrorState message={query.error.message} busy={query.isFetching} retry={() => void query.refetch()} />}
+    {query.isError && <ErrorState message={requestMessage(query.error)} busy={query.isFetching} retry={() => void query.refetch()} />}
     {!query.isError && jobs.length === 0 && <EmptyState title="No crawl jobs yet">Use New crawl to start a crawl.</EmptyState>}
     {jobs.length > 0 && <Table label="Crawl jobs">
       <thead><tr><th scope="col">Website</th><th scope="col">Status</th><th scope="col">Submitted</th>

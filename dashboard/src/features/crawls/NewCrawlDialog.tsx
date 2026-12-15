@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { requestMessage } from '../../api/client';
 import { jobQuery, jobsQuery, submitCrawl } from '../../api/jobs';
 import { Button, Input, Modal } from '../../components/ui';
 import { crawlLimits, validateCrawl } from './crawlForm';
@@ -70,7 +71,7 @@ export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () =
           }} />
         {errors[name] && <p id={`crawl-${name}-error`} className="field-error" role="alert">{errors[name]}</p>}
       </div>)}
-      {mutation.isError && <p className="field-error" role="alert">{mutation.error.message}</p>}
+      {mutation.isError && <p className="field-error" role="alert">{requestMessage(mutation.error)}</p>}
       <div className="dialog-actions">
         <Button disabled={mutation.isPending} onClick={close}>Close</Button>
         <Button type="submit" variant="primary" disabled={mutation.isPending}>

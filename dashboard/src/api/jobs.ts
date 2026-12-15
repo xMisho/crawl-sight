@@ -55,7 +55,7 @@ export const jobsQuery = queryOptions({
     if (!Array.isArray(body)) throw invalidResponse();
     return body.map(decodeJob);
   },
-  refetchInterval: query => query.state.data?.some(isActive) ? 1000 : false,
+  refetchInterval: query => query.state.data?.some(isActive) ? 1000 : 10_000,
   retry: false,
 });
 

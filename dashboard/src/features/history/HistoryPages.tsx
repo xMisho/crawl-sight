@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError } from '../../api/client';
+import { ApiError, requestMessage } from '../../api/client';
 import { deleteAudit, summaryQuery, websiteJobsQuery, websitesQuery } from '../../api/history';
 import type { AuditSummary, Website } from '../../api/history';
 import { jobQuery, jobsQuery } from '../../api/jobs';
@@ -28,7 +28,7 @@ export function WebsitesPage({ history = false }: { history?: boolean }) {
   const [page, setPage] = useHistoryPage();
   const query = useQuery(websitesQuery(page));
   if (query.isPending) return <Card><Skeleton /></Card>;
-  if (query.isError) return <ErrorState message={query.error.message} busy={query.isFetching} retry={() => void query.refetch()} />;
+  if (query.isError) return <ErrorState message={requestMessage(query.error)} busy={query.isFetching} retry={() => void query.refetch()} />;
   const { items, hasMore } = query.data;
   return <>
     {history && <p className="muted">Choose a website to browse its crawl history.</p>}
@@ -41,7 +41,7 @@ export function WebsitesPage({ history = false }: { history?: boolean }) {
   </>;
 }
 
-function WebsiteCard({ site }: { site: Website }) {
+export function WebsiteCard({ site }: { site: Website }) {
   const latest = useQuery(summaryQuery('websites', site.id));
   return <Card className="report-section">
     <h2><Link className="crawl-link data-value" to={`/websites/${encodeURIComponent(site.id)}`}>{site.initialOrigin}</Link></h2>
@@ -88,15 +88,15 @@ function WebsiteDetails({ id }: { id: string }) {
 
   return <>
     {latest.isPending ? <Card><Skeleton /></Card> : latest.isError
-      ? <ErrorState message={latest.error.message} busy={latest.isFetching} retry={() => void latest.refetch()} />
+      ? <ErrorState message={requestMessage(latest.error)} busy={latest.isFetching} retry={() => void latest.refetch()} />
       : <LatestSummary summary={latest.data} />}
     {recent.isPending ? <Card><Skeleton /></Card> : recent.isError
-      ? <ErrorState message={recent.error.message} busy={recent.isFetching} retry={() => void recent.refetch()} />
+      ? <ErrorState message={requestMessage(recent.error)} busy={recent.isFetching} retry={() => void recent.refetch()} />
       : <AuditTrends jobs={recent.data.items} />}
     <Card className="report-section">
       <h2>Audit history</h2>
       {jobs.isPending ? <Skeleton /> : jobs.isError
-        ? <ErrorState message={jobs.error.message} busy={jobs.isFetching} retry={() => void jobs.refetch()} />
+        ? <ErrorState message={requestMessage(jobs.error)} busy={jobs.isFetching} retry={() => void jobs.refetch()} />
         : <>
           {jobs.data.items.length > 0 ? <Table label="Website audit history">
             <thead><tr><th scope="col">Crawl</th><th scope="col">Status</th><th scope="col">Submitted</th>
@@ -121,7 +121,7 @@ function WebsiteDetails({ id }: { id: string }) {
         <p>Delete the saved report and crawl record for <code>{selected.destination}</code>, submitted <JobTime value={selected.submittedAt} />?</p>
         <p className="muted data-value">{selected.id}</p>
         <p>This cannot be undone.</p>
-        {removal.isError && <p role="alert" className="field-error">{removal.error.message}</p>}
+        {removal.isError && <p role="alert" className="field-error">{requestMessage(removal.error, 'report')}</p>}
         <div className="dialog-actions">
           <Button disabled={removal.isPending} onClick={() => setSelected(undefined)}>Keep audit</Button>
           <Button disabled={removal.isPending} onClick={() => removal.mutate(selected.id)}>

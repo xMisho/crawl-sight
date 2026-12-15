@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '../../api/client';
+import { ApiError, requestMessage } from '../../api/client';
 import { Link, useParams } from 'react-router-dom';
 import { cancelCrawl, isActive, jobQuery, jobsQuery } from '../../api/jobs';
 import { Button, Card, ErrorState, MetricCard, Modal, Skeleton } from '../../components/ui';
@@ -31,7 +31,7 @@ function JobDetails({ id }: { id: string }) {
   const job = query.data;
   if (query.isPending) return <Card><Skeleton /></Card>;
   const error = query.isError
-    ? <ErrorState message={query.error.message} busy={query.isFetching} retry={() => void query.refetch()} /> : null;
+    ? <ErrorState message={requestMessage(query.error)} busy={query.isFetching} retry={() => void query.refetch()} /> : null;
   if (query.error instanceof ApiError && query.error.status === 404) {
     return <Card><p role="status">This crawl job expired or was deleted.</p>
       <Link className="text-link" to="/crawls">Back to crawl jobs</Link></Card>;
@@ -66,7 +66,7 @@ function JobDetails({ id }: { id: string }) {
     </section>
     <Modal open={confirm} onClose={() => setConfirm(false)} title="Cancel crawl" busy={cancel.isPending}>
       <p className="muted">{active ? 'Request cancellation for this crawl?' : 'This crawl has already ended.'}</p>
-      {cancel.isError && <p role="alert" className="field-error">{cancel.error.message}</p>}
+      {cancel.isError && <p role="alert" className="field-error">{requestMessage(cancel.error)}</p>}
       <div className="dialog-actions">
         <Button disabled={cancel.isPending} onClick={() => setConfirm(false)}>Close</Button>
         {active && <Button variant="primary" disabled={cancel.isPending}

@@ -50,3 +50,29 @@ export function recommendation(rule: string, unverified: boolean) {
   if (unverified) return 'Check why the target was outside the observed coverage, then run an audit that can inspect it.';
   return recommendations[rule] ?? 'Review the recorded evidence for this check and recrawl after making a change.';
 }
+
+const descriptions: Record<string, string> = {
+  NOINDEX: 'Detects noindex in the HTML robots metadata or HTTP X-Robots-Tag header.',
+  CONFLICTING_INDEXABILITY: 'Flags contradictory index and noindex directives for the same crawler.',
+  MISSING_HREFLANG_SELF_REFERENCE: 'Checks whether a page with hreflang alternates includes its own URL.',
+  CONFLICTING_HREFLANG: 'Finds hreflang codes that point to more than one destination from the same page.',
+  CANONICAL_TARGET_ERROR: 'Checks whether an observed canonical destination returned an HTTP error.',
+  CANONICAL_TARGET_REDIRECT: 'Checks whether an observed canonical destination returned a redirect.',
+  HREFLANG_TARGET_ERROR: 'Checks whether an observed hreflang destination returned an HTTP error.',
+  INTERNAL_LINK_REDIRECT: 'Identifies internal links whose observed destination returned a redirect.',
+  MISSING_META_DESCRIPTION: 'Finds successfully inspected HTML pages with a missing or blank meta description.',
+  DUPLICATE_META_DESCRIPTION: 'Groups pages that share a nonblank meta description.',
+  MISSING_H1: 'Finds HTML pages without an H1 heading.',
+  MULTIPLE_H1: 'Identifies HTML pages with more than one H1 heading.',
+  MISSING_CANONICAL: 'Finds HTML pages missing a canonical declaration.',
+  BROKEN_INTERNAL_LINK: 'Identifies internal links with an observed HTTP error at the destination.',
+  CONFLICTING_CANONICALS: 'Finds pages declaring multiple distinct canonical destinations.',
+  DUPLICATE_PAGE_TITLE: 'Groups pages that share a nonblank title.',
+  HREFLANG_RECIPROCITY: 'Checks return links between hreflang alternates and records when coverage prevents verification.',
+  INVALID_HREFLANG: 'Identifies malformed hreflang declarations.',
+  MISSING_PAGE_TITLE: 'Finds successfully inspected HTML pages with a missing or blank title.',
+};
+
+export function ruleDescription(rule: string) {
+  return descriptions[rule] ?? 'This check is registered in the server’s SEO audit engine.';
+}
