@@ -26,7 +26,7 @@ export function AppShell() {
 
   return <div className="app-shell">
     <a className="skip-link" href="#workspace-content">Skip to content</a>
-    <Header {...theme} collapsed={collapsed} toggleSidebar={() => setCollapsed(value => !value)}
+    <Header {...theme} postgres={query.data?.capabilities?.storageMode === 'postgresql'} collapsed={collapsed} toggleSidebar={() => setCollapsed(value => !value)}
       openNavigation={() => setMobilePath(location.key)} openCrawl={() => setCrawlOpen(true)} />
     <div className={`workspace ${collapsed ? 'workspace-collapsed' : ''}`}>
       <aside id="desktop-sidebar" className="desktop-sidebar">

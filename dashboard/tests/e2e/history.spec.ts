@@ -138,3 +138,98 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await docker('docker', ['rm', '-f', container]).catch(() => undefined);
   }
 });
+
+test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifications after resource deletion', async ({ page }) => {
+  test.setTimeout(130000);
+  const password = randomUUID();
+  const { stdout } = await docker('docker', ['run', '--rm', '-d', '-p', '127.0.0.1::5432',
+    '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17-alpine'], { timeout: 30000 });
+  const container = stdout.trim();
+  let server: ChildProcess | undefined;
+  const violations: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && /content.security.policy/i.test(message.text())) violations.push(message.text());
+  });
+  try {
+    const port = (await docker('docker', ['port', container, '5432/tcp'])).stdout.trim().split(':').at(-1)!;
+    await expect.poll(async () => {
+      try {
+        await docker('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1'], { timeout: 3000 });
+        return true;
+      } catch { return false; }
+    }, { timeout: 15000 }).toBe(true);
+
+    server = await startServer(port, password, true);
+    await page.goto(origin + '/dashboard/schedules');
+    await page.getByRole('button', { name: 'New schedule' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New schedule' });
+    await dialog.getByLabel('Website URL').fill(fixtureSite);
+    await dialog.getByLabel('Maximum pages').fill('3');
+    await dialog.getByLabel('Request delay (ms)').fill('8000');
+    await dialog.getByRole('button', { name: 'Save schedule' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/schedules\/[a-f0-9-]+$/);
+    const scheduleUrl = page.url();
+    const executions = page.getByRole('table', { name: 'Schedule execution history' });
+    await expect(executions.getByText(/^(Queued|Running)$/)).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Pause schedule' }).click();
+    await page.getByRole('button', { name: 'Confirm pause' }).click();
+    await expect(page.getByRole('button', { name: 'Resume schedule' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open report' })).toBeVisible({ timeout: 20000 });
+    await stopServer(server);
+
+    server = await startServer(port, password, false);
+    await page.goto(scheduleUrl);
+    await page.getByRole('button', { name: 'Edit schedule' }).click();
+    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit schedule' })).toBeHidden();
+    await page.getByRole('button', { name: 'Resume schedule' }).click();
+    await expect(page.getByRole('button', { name: 'Pause schedule' })).toBeVisible();
+    await page.getByRole('button', { name: 'Run now' }).click();
+    await expect(page.getByRole('link', { name: 'Open audit report' })).toBeVisible({ timeout: 20000 });
+    const reportHref = await page.getByRole('link', { name: 'Open audit report' }).getAttribute('href');
+    const auditId = reportHref?.split('/').at(-1);
+    expect(auditId).toBeTruthy();
+    await page.getByRole('link', { name: 'Notifications, 1 unread', exact: true }).click({ timeout: 20000 });
+    await expect(page.getByRole('heading', { name: 'Confirmed regression', exact: true })).toBeVisible();
+    await page.getByLabel('Read state').selectOption('true');
+    await page.getByText('Related records').click();
+    await page.getByRole('link', { name: 'View regression evidence' }).click();
+    await expect(page.getByRole('heading', { name: 'Confirmed regressions' })).toBeVisible();
+    const changes = page.getByRole('table', { name: 'Audit comparison changes' });
+    await changes.getByRole('button', { name: 'Missing page title', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Before evidence' }).getByText('Fixture', { exact: true })).toBeVisible();
+
+    await page.goto(scheduleUrl);
+    await page.getByRole('button', { name: 'Run now' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/crawls\/[a-f0-9-]+$/);
+    const admittedJobUrl = page.url();
+    await expect(page.getByText(/^(Queued|Running)$/)).toBeVisible();
+    await page.goto(scheduleUrl);
+    await page.getByRole('button', { name: 'Delete schedule' }).click();
+    await page.getByRole('button', { name: 'Confirm deletion' }).click();
+    await expect(page.getByRole('heading', { name: 'Schedules', exact: true })).toBeVisible();
+    await page.goto(admittedJobUrl);
+    await expect(page.getByRole('link', { name: 'Open audit report' })).toBeVisible({ timeout: 20000 });
+    expect((await page.request.get(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(200);
+    expect((await page.request.delete(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(204);
+
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.getByRole('link', { name: 'Notifications, 1 unread', exact: true }).click();
+    await page.getByText('Related records').click();
+    await expect(page.getByText('Schedule was deleted or is no longer available.')).toBeVisible();
+    await expect(page.getByText('The linked audit report or its analysis was deleted or has expired.')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.getByRole('button', { name: 'Mark as read', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('link', { name: 'Notifications, 0 unread', exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByLabel('Read state').selectOption('false');
+    await expect(page.getByRole('heading', { name: 'Confirmed regression', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(violations).toEqual([]);
+  } finally {
+    await stopServer(server);
+    await docker('docker', ['rm', '-f', container]).catch(() => undefined);
+  }
+});

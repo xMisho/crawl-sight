@@ -17,7 +17,7 @@ import java.util.zip.GZIPInputStream;
 public final class MonitoringStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String REGRESSIONS = """
-            SELECT r.*, j.original_schedule_id FROM audit_regressions r JOIN crawl_jobs j ON j.id = r.audit_id
+            SELECT r.*, j.original_schedule_id, j.destination FROM audit_regressions r JOIN crawl_jobs j ON j.id = r.audit_id
             """;
     private final JdbcTemplate jdbc;
 
@@ -82,7 +82,8 @@ public final class MonitoringStore {
 
     private static Regression regression(ResultSet row, int index) throws SQLException {
         return new Regression(row.getObject("audit_id", UUID.class), row.getObject("baseline_audit_id", UUID.class),
-                row.getObject("original_schedule_id", UUID.class), row.getString("state"), instant(row, "queued_at"),
+                row.getObject("original_schedule_id", UUID.class), row.getString("destination"), row.getString("state"),
+                instant(row, "queued_at"),
                 instant(row, "started_at"), instant(row, "finished_at"), row.getObject("new_count", Integer.class),
                 row.getObject("still_present_count", Integer.class), row.getObject("resolved_count", Integer.class),
                 row.getObject("unverified_count", Integer.class), row.getObject("confirmed_regression_count", Integer.class),
@@ -96,7 +97,7 @@ public final class MonitoringStore {
 
     public record Notification(UUID id, String type, String severity, UUID scheduleId, UUID jobId,
                                Instant createdAt, Instant readAt, JsonNode details) {}
-    public record Regression(UUID auditId, UUID baselineAuditId, UUID scheduleId, String state, Instant queuedAt,
+    public record Regression(UUID auditId, UUID baselineAuditId, UUID scheduleId, String destination, String state, Instant queuedAt,
                              Instant startedAt, Instant finishedAt, Integer newCount, Integer stillPresentCount,
                              Integer resolvedCount, Integer unverifiedCount, Integer confirmedRegressionCount,
                              String failureReason) {}

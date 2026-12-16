@@ -23,6 +23,10 @@ export function postJson(path: `/${string}`, payload?: unknown): Promise<unknown
   });
 }
 
+export function putJson(path: `/${string}`, payload: unknown): Promise<unknown> {
+  return requestJson(path, { method: 'PUT', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } });
+}
+
 export async function deleteRequest(path: `/${string}`): Promise<void> {
   await requestJson(path, { method: 'DELETE' });
 }

@@ -51,3 +51,11 @@ test('temporary mode guards history while compare remains reachable', async ({ p
   await page.getByRole('link', { name: 'Compare', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Compare', exact: true })).toBeVisible();
 });
+
+test('temporary mode gates monitoring routes and hides the notification bell', async ({ page }) => {
+  for (const path of ['schedules', 'monitoring', 'notifications']) {
+    await page.goto(`/dashboard/${path}`);
+    await expect(page.getByText('Scheduling and monitoring require PostgreSQL mode.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Notifications' })).toHaveCount(0);
+  }
+});

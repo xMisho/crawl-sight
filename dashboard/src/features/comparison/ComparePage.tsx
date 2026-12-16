@@ -166,7 +166,7 @@ function UploadComparison() {
   </>;
 }
 
-function ComparisonResults({ result, before, after }: { result: Comparison; before: AuditReport; after: AuditReport }) {
+export function ComparisonResults({ result, before, after }: { result: Comparison; before: AuditReport; after: AuditReport }) {
   const [params, setParams] = useSearchParams();
   const filter = params.get('changeStatus') ?? '';
   const rule = params.get('changeRule') ?? '';

@@ -12,7 +12,7 @@ const summarySchema = z.object({
   jobId: z.string(), startUrl: z.string().nullable(), finishedAt: z.string().nullable(), findings: count,
   bySeverity: counts, byCategory: counts, byCoverageState: counts,
 });
-const comparisonSchema = z.object({
+export const comparisonSchema = z.object({
   changes: z.array(z.object({
     status: z.enum(['NEW', 'STILL_PRESENT', 'RESOLVED', 'UNVERIFIED']),
     key: z.object({ rule: z.string(), source: z.string(), target: z.string(), qualifier: z.string() }),

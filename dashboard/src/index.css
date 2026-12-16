@@ -240,3 +240,9 @@ code, .data-value { font-family: var(--font-data); overflow-wrap: anywhere; }
 .rule-card h3 { margin-bottom: var(--space-2); }
 .comparison-warning-list { padding-inline-start: var(--space-4); list-style: disc; }
 .outcome-explanation { display: block; color: var(--muted); font-size: 0.875rem; }
+
+.notification-bell { position: relative; }
+.notification-count {
+  position: absolute; inset: 0 0 auto auto; border-radius: 999px; padding-inline: .25rem;
+  background: var(--surface); color: var(--severity-high); font-size: .7rem; font-variant-numeric: tabular-nums;
+}

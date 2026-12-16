@@ -17,6 +17,12 @@ const WebsitesPage = lazy(() => import('./features/history/HistoryPages').then(m
 const WebsiteDetailsPage = lazy(() => import('./features/history/HistoryPages').then(module => ({ default: module.WebsiteDetailsPage })));
 const ComparePage = lazy(() => import('./features/comparison/ComparePage').then(module => ({ default: module.ComparePage })));
 
+const SchedulesPage = lazy(() => import('./features/schedules/SchedulesPage').then(module => ({ default: module.SchedulesPage })));
+const SchedulePage = lazy(() => import('./features/schedules/SchedulesPage').then(module => ({ default: module.SchedulePage })));
+const MonitoringPage = lazy(() => import('./features/monitoring/MonitoringPage').then(module => ({ default: module.MonitoringPage })));
+const RegressionPage = lazy(() => import('./features/monitoring/MonitoringPage').then(module => ({ default: module.RegressionPage })));
+const NotificationsPage = lazy(() => import('./features/monitoring/NotificationsPage').then(module => ({ default: module.NotificationsPage })));
+
 const router = createBrowserRouter([{
   path: '/',
   element: <AppShell />,
@@ -31,6 +37,13 @@ const router = createBrowserRouter([{
     { path: 'reports/:jobId', handle: { title: 'Audit report', parent: { path: '/crawls', title: 'Crawl jobs' } },
       element: <ReportPage /> },
     { path: 'history', handle: { title: 'Audit history' }, element: <HistoryGate><WebsitesPage history /></HistoryGate> },
+    { path: 'schedules', handle: { title: 'Schedules' }, element: <HistoryGate monitoring><SchedulesPage /></HistoryGate> },
+    { path: 'schedules/:scheduleId', handle: { title: 'Schedule details', parent: { path: '/schedules', title: 'Schedules' } },
+      element: <HistoryGate monitoring><SchedulePage /></HistoryGate> },
+    { path: 'monitoring', handle: { title: 'Monitoring' }, element: <HistoryGate monitoring><MonitoringPage /></HistoryGate> },
+    { path: 'monitoring/:auditId', handle: { title: 'Regression analysis', parent: { path: '/monitoring', title: 'Monitoring' } },
+      element: <HistoryGate monitoring><RegressionPage /></HistoryGate> },
+    { path: 'notifications', handle: { title: 'Notifications' }, element: <HistoryGate monitoring><NotificationsPage /></HistoryGate> },
     { path: 'compare', handle: { title: 'Compare' }, element: <ComparePage /> },
     { path: 'rules', handle: { title: 'SEO rules' }, element: <RulesPage /> },
     { path: 'settings', handle: { title: 'Settings' }, element: <SettingsPage /> },
