@@ -4,6 +4,7 @@ import com.crawlsight.compare.CrawlComparison;
 import com.crawlsight.crawler.SiteCrawler.Progress;
 import com.crawlsight.persistence.AuditRegressionStore;
 import com.crawlsight.persistence.CrawlHistory;
+import com.crawlsight.persistence.MonitoringStore;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -82,14 +83,14 @@ class AuditRegressionWorkerTest {
             var old = store.claim(due.plusSeconds(5)).orElseThrow();
             assertEquals(current, old.auditId());
             assertTrue(store.claim(due.plusSeconds(6)).isEmpty());
-            jdbc.execute("ALTER TABLE audit_regressions ADD CHECK (state <> 'COMPLETED')");
+            jdbc.execute("""
+                    ALTER TABLE crawl_notifications ADD CONSTRAINT force_notification_failure
+                    CHECK (type <> 'CONFIRMED_REGRESSION')
+                    """);
             assertThrows(DataAccessException.class, () -> tick(store, history, due.plusSeconds(126)));
             assertEquals("PROCESSING", state(jdbc, current));
-            String check = jdbc.queryForObject("""
-                    SELECT conname FROM pg_constraint WHERE conrelid = 'audit_regressions'::regclass
-                        AND pg_get_constraintdef(oid) LIKE '%<>%COMPLETED%'
-                    """, String.class);
-            jdbc.execute("ALTER TABLE audit_regressions DROP CONSTRAINT " + check);
+            assertEquals(0L, new MonitoringStore(jdbc).unreadCount());
+            jdbc.execute("ALTER TABLE crawl_notifications DROP CONSTRAINT force_notification_failure");
             tick(store, history, due.plusSeconds(247));
             assertEquals("COMPLETED", state(jdbc, current));
             assertEquals(1, jdbc.queryForObject("""
@@ -97,11 +98,74 @@ class AuditRegressionWorkerTest {
                     """, Integer.class, current));
             store.finishWithoutComparison(old, "Stale worker.", due.plusSeconds(248));
             assertEquals("COMPLETED", state(jdbc, current));
+            var monitoring = new MonitoringStore(jdbc);
+            var alerts = monitoring.notifications(true, "CONFIRMED_REGRESSION", "MEDIUM", schedule, 20, 0);
+            assertEquals(1, alerts.size());
+            assertEquals(current, alerts.getFirst().jobId());
+            assertEquals("MISSING_PAGE_TITLE", alerts.getFirst().details().at("/findings/0/key/rule").asString());
+            assertEquals("/api/v1/regressions/" + current, alerts.getFirst().details().path("evidencePath").asString());
+            assertEquals(URL.toString(), alerts.getFirst().details().at("/affectedUrls/0").asString());
+            assertEquals(baseline, monitoring.regression(current).orElseThrow().summary().baselineAuditId());
+            assertNotNull(monitoring.markRead(alerts.getFirst().id()).orElseThrow().readAt());
+            assertEquals(0L, new MonitoringStore(jdbc).unreadCount());
+            assertEquals(1, monitoring.notifications(false, null, null, null, 1, 0).size());
             assertTrue(history.deleteAudit(baseline));
             byte[] bytes = jdbc.queryForObject("SELECT result_gzip FROM audit_regressions WHERE audit_id = ?", byte[].class, current);
             try (var evidence = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
                 assertEquals("Healthy title", JSON.readTree(evidence).at("/before/coverage/urls/0/html/title").asString());
             }
+            var incompleteAt = due.plusSeconds(900);
+            complete(history, schedule, incompleteAt, report(false, false));
+            tick(store, history, incompleteAt.plusSeconds(5));
+            var finalAt = incompleteAt.plusSeconds(900);
+            UUID uncertain = complete(history, schedule, finalAt, report(true, true));
+            tick(store, history, finalAt.plusSeconds(5));
+            var uncertainSummary = monitoring.regression(uncertain).orElseThrow().summary();
+            assertEquals(1, uncertainSummary.newCount());
+            assertEquals(0, uncertainSummary.confirmedRegressionCount());
+            assertEquals(0L, monitoring.unreadCount());
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void alertsOnceOnScheduledFailuresAndOnlyAfterPersistentAdmissionPressure() {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var source = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            Flyway.configure().dataSource(source).load().migrate();
+            var jdbc = new JdbcTemplate(source);
+            var history = new CrawlHistory(jdbc, new TransactionTemplate(new DataSourceTransactionManager(source)));
+            var monitoring = new MonitoringStore(jdbc);
+            var schedule = config(UUID.randomUUID(), URL, 20, START);
+            history.createSchedule(schedule, true, START);
+            history.recordAdmissionFailure(schedule, START, "QUEUE_FULL", "Queue full.", false);
+            history.recordAdmissionFailure(schedule, START.plusSeconds(299), "QUEUE_FULL", "Queue full.", false);
+            assertEquals(0L, monitoring.unreadCount());
+            history.recordAdmissionFailure(schedule, START.plusSeconds(300), "QUEUE_FULL", "Queue full.", false);
+            history.recordAdmissionFailure(schedule, START.plusSeconds(360), "QUEUE_FULL", "Queue full.", false);
+            assertEquals(1, monitoring.notifications(true, "ADMISSION_BLOCKED", null, schedule.id(), 20, 0).size());
+            history.recordAdmissionFailure(schedule, START.plusSeconds(420), "DESTINATION_PROHIBITED", "Destination rejected.", true);
+            history.recordAdmissionFailure(schedule, START.plusSeconds(480), "DESTINATION_PROHIBITED", "Destination rejected.", true);
+            assertEquals(1, monitoring.notifications(true, "DESTINATION_REJECTED", null, schedule.id(), 20, 0).size());
+
+            var now = START.plusSeconds(540);
+            var job = new CrawlJob(schedule.jobId(), URL, CrawlJob.State.QUEUED, now, null, null, null,
+                    new Progress(0, 0, 0, 0), 20);
+            assertTrue(history.enqueue(job, 20, 100, 1000, 250, schedule));
+            var timedOut = job.snapshot(CrawlJob.State.TIMED_OUT, now, now.plusSeconds(1), "Deadline exceeded.", job.progress());
+            assertTrue(history.terminal(timedOut));
+            assertFalse(history.terminal(timedOut));
+            assertEquals(1, monitoring.notifications(true, "JOB_TIMED_OUT", null, schedule.id(), 20, 0).size());
+
+            var next = history.schedule(schedule.id()).orElseThrow().config();
+            var queued = new CrawlJob(next.jobId(), URL, CrawlJob.State.QUEUED, next.dueAt(), null, null, null,
+                    new Progress(0, 0, 0, 0), 20);
+            assertTrue(history.enqueue(queued, 20, 100, 1000, 250, next));
+            assertTrue(history.terminal(queued.snapshot(CrawlJob.State.CANCELLED, null, next.dueAt(), "Cancelled.", queued.progress())));
+            assertEquals(3, monitoring.markAllRead());
+            assertEquals(0, monitoring.markAllRead());
+            assertEquals(0L, new MonitoringStore(jdbc).unreadCount());
         }
     }
 

@@ -230,3 +230,29 @@ return HTTP 507. The schedule quota defaults to 100 and can be configured with
 `CRAWLSIGHT_SCHEDULES_MAX_COUNT`. Destinations are validated when saved and
 again on admission. Schedule status includes the last admitted job ID, next
 execution, retry timestamp, and any automatic admission failure.
+
+## Monitoring and notifications
+
+These endpoints are available in PostgreSQL mode. List responses use zero-based
+`page` and `size` from 1 to 50, with `items` and `hasMore`.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/regressions` | Regression summaries, optionally filtered by `scheduleId` |
+| GET | `/regressions/{auditId}` | Summary and stored before-and-after evidence |
+| GET | `/notifications` | Notifications filtered by optional `unread`, `type`, `severity`, and `scheduleId` |
+| GET | `/notifications/unread-count` | `unreadCount` |
+| POST | `/notifications/{id}/read` | Notification with its persistent `readAt` timestamp |
+| POST | `/notifications/read-all` | `markedRead` count |
+
+A regression notification groups the confirmed findings from one audit and uses
+the highest severity among them. It includes rule IDs, URLs and a path to the
+stored comparison. Scheduled job failures and timeouts alert on the terminal
+transition. Intentional cancellations produce no alert. Automatic destination
+rejections alert once per scheduled occurrence. Queue, quota and validation
+availability problems defer the occurrence briefly and alert only if the same
+blocker is observed again after at least five minutes. The event identity uses
+the occurrence and blocker code, so repeated sweeps keep the same alert.
+
+Notifications are local records. A report or schedule can be removed while its
+notification remains available, in which case the linked resource returns 404.

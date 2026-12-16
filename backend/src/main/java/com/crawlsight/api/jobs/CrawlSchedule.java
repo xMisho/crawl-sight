@@ -26,7 +26,7 @@ public record CrawlSchedule(UUID id, URI destination, CrawlJobService.CrawlOptio
         }
     }
 
-    UUID jobId() {
+    public UUID jobId() {
         return UUID.nameUUIDFromBytes((id + ":" + dueAt).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 

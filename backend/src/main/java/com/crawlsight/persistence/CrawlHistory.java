@@ -133,7 +133,7 @@ public final class CrawlHistory {
         }
         jdbc.update("""
                 UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ?, next_run_at = ?,
-                    retry_after = NULL, last_error = NULL WHERE id = ?
+                    retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
                 """, timestamp(job.submittedAt()), job.id(), timestamp(schedule.nextAfter(job.submittedAt())), schedule.id());
         return true;
     }
@@ -181,7 +181,7 @@ public final class CrawlHistory {
             }
             jdbc.update("""
                     UPDATE crawl_schedules SET destination = ?, max_pages = ?, delay_millis = ?, recurrence = ?,
-                        interval_seconds = ?, next_run_at = ?, retry_after = NULL, last_error = NULL WHERE id = ?
+                        interval_seconds = ?, next_run_at = ?, retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
                     """, updated.destination().toString(), updated.options().maxPages(), updated.options().delayMillis(),
                     updated.recurrence().name(), updated.intervalSeconds(),
                     timestamp(explicitNextRun == null ? existing.dueAt() : explicitNextRun), updated.id());
@@ -233,14 +233,34 @@ public final class CrawlHistory {
                 """, CrawlHistory::readSchedule, timestamp(now), timestamp(now), limit);
     }
 
-    public void deferSchedule(CrawlSchedule schedule, Instant now, String reason) {
-        lifecycleWrite(() -> jdbc.update("""
-                UPDATE crawl_schedules SET retry_after = ?, last_error = ?
-                WHERE id = ? AND enabled AND next_run_at = ? AND destination = ?
-                    AND max_pages = ? AND delay_millis = ? AND recurrence = ? AND interval_seconds = ?
-                """, timestamp(now.plusSeconds(60)), reason, schedule.id(), timestamp(schedule.dueAt()),
-                schedule.destination().toString(), schedule.options().maxPages(), schedule.options().delayMillis(),
-                schedule.recurrence().name(), schedule.intervalSeconds()));
+    public void recordAdmissionFailure(CrawlSchedule schedule, Instant now, String code, String reason,
+                                       boolean rejected) {
+        transactions.executeWithoutResult(status -> {
+            fenceWrite();
+            jdbc.update("""
+                    WITH failed AS (
+                        UPDATE crawl_schedules SET retry_after = ?, last_error = ?,
+                            blocked_since = CASE WHEN blocked_code = ? THEN blocked_since ELSE ? END,
+                            blocked_code = ?
+                        WHERE id = ? AND enabled AND next_run_at = ? AND destination = ?
+                            AND max_pages = ? AND delay_millis = ? AND recurrence = ? AND interval_seconds = ?
+                            AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE schedule_id = crawl_schedules.id
+                                AND state IN ('QUEUED', 'RUNNING'))
+                        RETURNING id, blocked_since
+                    )
+                    INSERT INTO crawl_notifications (event_key, type, severity, schedule_id, created_at, details)
+                    SELECT ?, ?, 'MEDIUM', id, ?, jsonb_build_object(
+                        'destination', ?::text, 'reason', ?::text, 'code', ?::text,
+                        'schedulePath', '/api/v1/schedules/' || id)
+                    FROM failed WHERE ? OR blocked_since <= ?
+                    ON CONFLICT (event_key) DO NOTHING
+                    """, timestamp(now.plusSeconds(60)), reason, code, timestamp(now), code,
+                    schedule.id(), timestamp(schedule.dueAt()), schedule.destination().toString(),
+                    schedule.options().maxPages(), schedule.options().delayMillis(), schedule.recurrence().name(),
+                    schedule.intervalSeconds(), "admission:" + schedule.jobId() + ":" + code,
+                    rejected ? "DESTINATION_REJECTED" : "ADMISSION_BLOCKED", timestamp(now),
+                    schedule.destination().toString(), reason, code, rejected, timestamp(now.minusSeconds(300)));
+        });
     }
 
     public List<QueuedScheduleJob> queuedScheduleJobs(int limit) {

@@ -1,5 +1,9 @@
 package com.crawlsight.persistence;
 
+import com.crawlsight.compare.CrawlComparison.Change;
+import tools.jackson.databind.json.JsonMapper;
+import java.util.List;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -9,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public final class AuditRegressionStore {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final CrawlHistory history;
@@ -65,13 +70,27 @@ public final class AuditRegressionStore {
                         """, claim.auditId(), claim.token());
                 return;
             }
-            jdbc.update("""
+            int updated = jdbc.update("""
                     UPDATE audit_regressions SET state = 'COMPLETED', baseline_audit_id = ?, finished_at = ?,
                         new_count = ?, still_present_count = ?, resolved_count = ?, unverified_count = ?,
                         confirmed_regression_count = ?, result_gzip = ?, claim_id = NULL, claim_until = NULL
                     WHERE audit_id = ? AND claim_id = ?
                     """, baselineId, Timestamp.from(now), result.added(), result.stillPresent(), result.resolved(),
-                    result.unverified(), result.confirmed(), result.gzip(), claim.auditId(), claim.token());
+                    result.unverified(), result.confirmed().size(), result.gzip(), claim.auditId(), claim.token());
+            if (updated == 1 && !result.confirmed().isEmpty()) {
+                var severity = result.confirmed().stream().map(Change::severity)
+                        .map(AuditRegressionStore::severityRank).mapToInt(Integer::intValue).max().orElse(0);
+                jdbc.update("""
+                        INSERT INTO crawl_notifications (event_key, type, severity, schedule_id, job_id, created_at, details)
+                        SELECT ?, 'CONFIRMED_REGRESSION', ?, original_schedule_id, id, ?, jsonb_build_object(
+                            'findings', ?::jsonb, 'affectedUrls', ?::jsonb, 'baselineAuditId', ?::uuid,
+                            'evidencePath', '/api/v1/regressions/' || id)
+                        FROM crawl_jobs WHERE id = ?
+                        ON CONFLICT (event_key) DO NOTHING
+                        """, "regression:" + claim.auditId(), List.of("INFO", "LOW", "MEDIUM", "HIGH").get(severity),
+                        Timestamp.from(now), JSON.writeValueAsString(result.confirmed()),
+                        JSON.writeValueAsString(result.affectedUrls()), baselineId, claim.auditId());
+            }
         });
     }
 
@@ -86,7 +105,16 @@ public final class AuditRegressionStore {
         });
     }
 
+    private static int severityRank(String severity) {
+        return severity == null ? 0 : switch (severity) {
+            case "HIGH" -> 3;
+            case "MEDIUM" -> 2;
+            case "LOW" -> 1;
+            default -> 0;
+        };
+    }
+
     public record Claim(UUID auditId, UUID token) {}
     public record Report(UUID id, byte[] payload) {}
-    public record Result(int added, int stillPresent, int resolved, int unverified, int confirmed, byte[] gzip) {}
+    public record Result(int added, int stillPresent, int resolved, int unverified, List<Change> confirmed, java.util.Set<java.net.URI> affectedUrls, byte[] gzip) {}
 }

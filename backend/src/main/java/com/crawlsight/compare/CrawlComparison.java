@@ -52,10 +52,27 @@ public final class CrawlComparison {
                             new ResolutionVerifier.PriorFinding(change.key(), finding.evidence()), before.coverage());
                 })
                 .map(Change::key).toList();
-        return new RegressionAnalysis(result, confirmed);
+        var affectedUrls = new LinkedHashSet<URI>();
+        for (var key : confirmed) {
+            affectedUrls.add(key.source());
+            if (!key.rule().equals("INVALID_HREFLANG")) addEvidenceUrl(affectedUrls, key.target());
+            for (var url : after.findings().get(key).evidence().path("urls")) {
+                if (url.isString()) addEvidenceUrl(affectedUrls, url.asString());
+            }
+        }
+        return new RegressionAnalysis(result, confirmed, java.util.Collections.unmodifiableSet(affectedUrls));
     }
 
-    public record RegressionAnalysis(Result comparison, List<Key> confirmedRegressionKeys) {}
+    private static void addEvidenceUrl(java.util.Set<URI> urls, String value) {
+        if (value.isEmpty()) return;
+        try {
+            urls.add(CrawlEvidence.url(value));
+        } catch (IllegalArgumentException ignored) {
+            // Raw declarations remain available in their finding keys.
+        }
+    }
+
+    public record RegressionAnalysis(Result comparison, List<Key> confirmedRegressionKeys, java.util.Set<URI> affectedUrls) {}
 
     private Result compare(AuditSnapshot before, AuditSnapshot after) {
         var keys = new LinkedHashSet<>(before.findings().keySet());

@@ -48,6 +48,8 @@ class PackagedApiIT {
             assertFalse(body.at("/capabilities/historicalAudits").asBoolean());
             assertError(send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/schedules")).GET()),
                     404, "NOT_FOUND");
+            assertError(send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/notifications")).GET()),
+                    404, "NOT_FOUND");
 
             var missing = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/unknown"))
                     .header("Accept", "text/html").GET());
@@ -281,8 +283,18 @@ class PackagedApiIT {
                 var schedules = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/schedules")).GET());
                 assertEquals(200, schedules.statusCode(), schedules.body());
                 assertEquals(0, JSON.readTree(schedules.body()).path("items").size());
-                assertEquals(7, jdbc.queryForObject("""
-                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6', '7')
+                var unread = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/notifications/unread-count")).GET());
+                assertEquals(200, unread.statusCode(), unread.body());
+                assertEquals(0, JSON.readTree(unread.body()).path("unreadCount").asInt());
+                var read = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/notifications/read-all"))
+                        .POST(HttpRequest.BodyPublishers.noBody()));
+                assertEquals(200, read.statusCode(), read.body());
+                assertEquals(0, JSON.readTree(read.body()).path("markedRead").asInt());
+                var regressions = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/regressions")).GET());
+                assertEquals(200, regressions.statusCode(), regressions.body());
+                assertEquals(0, JSON.readTree(regressions.body()).path("items").size());
+                assertEquals(8, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6', '7', '8')
                         """, Integer.class));
                 if (run == 0) {
                     var competing = new ProcessBuilder(command.command()).redirectErrorStream(true)

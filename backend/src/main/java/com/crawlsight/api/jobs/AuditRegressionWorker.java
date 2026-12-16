@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
@@ -73,11 +74,14 @@ final class AuditRegressionWorker implements AutoCloseable {
         try (var compressed = new GZIPOutputStream(bytes)) {
             JSON.writeValue(compressed, new Evidence(analysis, before, after));
         }
+        var confirmed = new HashSet<>(analysis.confirmedRegressionKeys());
+        var alerts = analysis.comparison().changes().stream()
+                .filter(change -> confirmed.contains(change.key())).toList();
         return new AuditRegressionStore.Result(counts.getOrDefault(CrawlComparison.Status.NEW, 0),
                 counts.getOrDefault(CrawlComparison.Status.STILL_PRESENT, 0),
                 counts.getOrDefault(CrawlComparison.Status.RESOLVED, 0),
                 counts.getOrDefault(CrawlComparison.Status.UNVERIFIED, 0),
-                analysis.confirmedRegressionKeys().size(), bytes.toByteArray());
+                alerts, analysis.affectedUrls(), bytes.toByteArray());
     }
 
     private record Evidence(CrawlComparison.RegressionAnalysis analysis, JsonNode before, JsonNode after) {}

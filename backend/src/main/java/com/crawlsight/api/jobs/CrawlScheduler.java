@@ -45,9 +45,15 @@ final class CrawlScheduler implements AutoCloseable {
                 try {
                     jobs.submitSchedule(schedule, now);
                 } catch (DestinationPolicy.ProhibitedDestinationException exception) {
-                    history.deferSchedule(schedule, now, "Scheduled destination is not permitted.");
+                    history.recordAdmissionFailure(schedule, now, "DESTINATION_PROHIBITED",
+                            "Scheduled destination is not permitted.", true);
                 } catch (DestinationAdmission.Unavailable exception) {
-                    history.deferSchedule(schedule, now, "Destination validation is temporarily unavailable.");
+                    history.recordAdmissionFailure(schedule, now, "DESTINATION_VALIDATION_UNAVAILABLE",
+                            "Destination validation is temporarily unavailable.", false);
+                } catch (CrawlJobService.QueueFullException exception) {
+                    history.recordAdmissionFailure(schedule, now, "QUEUE_FULL", "The crawl queue is full.", false);
+                } catch (CrawlHistory.StorageQuotaExceeded exception) {
+                    history.recordAdmissionFailure(schedule, now, "JOB_STORAGE_FULL", "The crawl job quota is full.", false);
                 }
             }
         } catch (CrawlJobService.QueueFullException | CrawlHistory.StorageQuotaExceeded exception) {
