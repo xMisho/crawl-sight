@@ -209,7 +209,16 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await page.getByRole('button', { name: 'Confirm deletion' }).click();
     await expect(page.getByRole('heading', { name: 'Schedules', exact: true })).toBeVisible();
     await page.goto(admittedJobUrl);
-    await expect(page.getByRole('link', { name: 'Open audit report' })).toBeVisible({ timeout: 20000 });
+    const admittedReport = page.getByRole('link', { name: 'Open audit report' });
+    await expect(admittedReport).toBeVisible({ timeout: 20000 });
+    const admittedAuditId = (await admittedReport.getAttribute('href'))?.split('/').at(-1);
+    // Keep the latest baseline available until the background comparison has finished.
+    await expect.poll(async () => {
+      const response = await page.request.get(origin + `/api/v1/regressions/${admittedAuditId}`);
+      if (!response.ok()) return null;
+      const { summary } = await response.json();
+      return { state: summary.state, confirmed: summary.confirmedRegressionCount };
+    }, { timeout: 20000 }).toEqual({ state: 'COMPLETED', confirmed: 0 });
     expect((await page.request.get(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(200);
     expect((await page.request.delete(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(204);
 
@@ -219,8 +228,7 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await expect(page.getByText('Schedule was deleted or is no longer available.')).toBeVisible();
     await expect(page.getByText('The linked audit report or its analysis was deleted or has expired.')).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await page.getByRole('button', { name: 'Mark as read', exact: true }).focus();
-    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Mark as read', exact: true }).press('Enter');
     await expect(page.getByRole('link', { name: 'Notifications, 0 unread', exact: true })).toBeVisible();
     await page.reload();
     await page.getByLabel('Read state').selectOption('false');
