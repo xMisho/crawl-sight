@@ -97,10 +97,16 @@ public final class CrawlHistory {
 
     public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
                            CrawlSchedule schedule, boolean manualRun) {
+        return enqueue(job, maxPages, delayMillis, maxDiscovered, maxPending, schedule, manualRun, false);
+    }
+
+    public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
+                           CrawlSchedule schedule, boolean manualRun, boolean limitOrigin) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
             fenceWrite();
             if (schedule != null && !claimSchedule(schedule, job, manualRun)) return false;
             lockStorage();
+            if (limitOrigin && originBusy(job.destination())) throw new OriginBusy();
             if (jdbc.queryForObject("SELECT count(*) FROM crawl_jobs", Long.class) >= storage.maxJobs()) {
                 throw new StorageQuotaExceeded();
             }
@@ -112,6 +118,16 @@ public final class CrawlHistory {
             return true;
         }));
     }
+
+    private boolean originBusy(URI url) {
+        int port = url.getPort() >= 0 ? url.getPort() : url.getScheme().equalsIgnoreCase("https") ? 443 : 80;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM crawl_jobs j JOIN origins o ON o.id = j.origin_id
+                    WHERE o.scheme = ? AND o.host = ? AND o.port = ? AND j.state IN ('QUEUED', 'RUNNING'))
+                """, Boolean.class, url.getScheme().toLowerCase(Locale.ROOT), url.getHost().toLowerCase(Locale.ROOT), port));
+    }
+
+    public static final class OriginBusy extends IllegalStateException {}
 
     private boolean claimSchedule(CrawlSchedule schedule, CrawlJob job, boolean manualRun) {
         var current = jdbc.query("""
@@ -126,15 +142,25 @@ public final class CrawlHistory {
                 """, Boolean.class, schedule.id()))) {
             return false;
         }
+        if (!manualRun && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT COALESCE(admitted_through >= ?, FALSE) OR EXISTS (SELECT 1 FROM crawl_jobs WHERE id = ?)
+                FROM crawl_schedules WHERE id = ?
+                """, Boolean.class, timestamp(schedule.dueAt()), job.id(), schedule.id()))) {
+            jdbc.update("""
+                    UPDATE crawl_schedules SET next_run_at = ?, admitted_through = GREATEST(admitted_through, ?),
+                        retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
+                    """, timestamp(schedule.nextAfter(job.submittedAt())), timestamp(schedule.dueAt()), schedule.id());
+            return false;
+        }
         if (manualRun) {
             jdbc.update("UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ? WHERE id = ?",
                     timestamp(job.submittedAt()), job.id(), schedule.id());
             return true;
         }
         jdbc.update("""
-                UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ?, next_run_at = ?,
+                UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ?, next_run_at = ?, admitted_through = ?,
                     retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
-                """, timestamp(job.submittedAt()), job.id(), timestamp(schedule.nextAfter(job.submittedAt())), schedule.id());
+                """, timestamp(job.submittedAt()), job.id(), timestamp(schedule.nextAfter(job.submittedAt())), timestamp(schedule.dueAt()), schedule.id());
         return true;
     }
 
@@ -229,7 +255,7 @@ public final class CrawlHistory {
                 WHERE s.enabled AND s.next_run_at <= ? AND (s.retry_after IS NULL OR s.retry_after <= ?)
                     AND NOT EXISTS (SELECT 1 FROM crawl_jobs j
                         WHERE j.schedule_id = s.id AND j.state IN ('QUEUED', 'RUNNING'))
-                ORDER BY s.next_run_at, s.id LIMIT ?
+                ORDER BY GREATEST(s.next_run_at, s.retry_after), s.id LIMIT ?
                 """, CrawlHistory::readSchedule, timestamp(now), timestamp(now), limit);
     }
 
@@ -247,30 +273,53 @@ public final class CrawlHistory {
                             AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE schedule_id = crawl_schedules.id
                                 AND state IN ('QUEUED', 'RUNNING'))
                         RETURNING id, blocked_since
+                    ), eligible AS (
+                        INSERT INTO schedule_notification_watermarks (schedule_id, code, occurrence)
+                        SELECT id, ?, ? FROM failed WHERE ? OR blocked_since <= ?
+                        ON CONFLICT (schedule_id, code) DO UPDATE SET occurrence = EXCLUDED.occurrence
+                        WHERE schedule_notification_watermarks.occurrence < EXCLUDED.occurrence
+                        RETURNING schedule_id
                     )
                     INSERT INTO crawl_notifications (event_key, type, severity, schedule_id, created_at, details)
-                    SELECT ?, ?, 'MEDIUM', id, ?, jsonb_build_object(
+                    SELECT ?, ?, 'MEDIUM', schedule_id, ?, jsonb_build_object(
                         'destination', ?::text, 'reason', ?::text, 'code', ?::text,
-                        'schedulePath', '/api/v1/schedules/' || id)
-                    FROM failed WHERE ? OR blocked_since <= ?
-                    ON CONFLICT (event_key) DO NOTHING
+                        'schedulePath', '/api/v1/schedules/' || schedule_id)
+                    FROM eligible ON CONFLICT (event_key) DO NOTHING
                     """, timestamp(now.plusSeconds(60)), reason, code, timestamp(now), code,
                     schedule.id(), timestamp(schedule.dueAt()), schedule.destination().toString(),
                     schedule.options().maxPages(), schedule.options().delayMillis(), schedule.recurrence().name(),
-                    schedule.intervalSeconds(), "admission:" + schedule.jobId() + ":" + code,
+                    schedule.intervalSeconds(), code, timestamp(schedule.dueAt()), rejected, timestamp(now.minusSeconds(300)), "admission:" + schedule.jobId() + ":" + code,
                     rejected ? "DESTINATION_REJECTED" : "ADMISSION_BLOCKED", timestamp(now),
-                    schedule.destination().toString(), reason, code, rejected, timestamp(now.minusSeconds(300)));
+                    schedule.destination().toString(), reason, code);
         });
     }
 
-    public List<QueuedScheduleJob> queuedScheduleJobs(int limit) {
+    public List<QueuedScheduleJob> queuedScheduleJobs(Instant now, int limit) {
         return jdbc.query("""
                 SELECT * FROM crawl_jobs WHERE scheduled_job AND state = 'QUEUED'
-                ORDER BY submitted_at, id LIMIT ?
-                """, (row, index) -> new QueuedScheduleJob(readJob(row, index), row.getLong("delay_millis")), limit);
+                    AND (recovery_after IS NULL OR recovery_after <= ?)
+                ORDER BY COALESCE(recovery_after, submitted_at), id LIMIT ?
+                """, (row, index) -> new QueuedScheduleJob(readJob(row, index), row.getLong("delay_millis"),
+                        row.getInt("recovery_attempts")), timestamp(now), limit);
     }
 
-    public record QueuedScheduleJob(CrawlJob job, long delayMillis) {}
+    public void deferRecovery(QueuedScheduleJob queued, Instant now, boolean validationFailed) {
+        lifecycleWrite(() -> jdbc.update("""
+                UPDATE crawl_jobs SET recovery_after = ?, recovery_attempts = recovery_attempts + ?
+                WHERE id = ? AND state = 'QUEUED'
+                """, timestamp(now.plusSeconds(validationFailed ? 15L << Math.min(queued.attempts(), 4) : 5L)),
+                validationFailed ? 1 : 0, queued.job().id()));
+    }
+
+    public Optional<CrawlJob> cancelUndispatched(UUID id, Instant now) {
+        lifecycleWrite(() -> jdbc.update("""
+                UPDATE crawl_jobs SET state = 'CANCELLED', finished_at = ?, reason = 'Cancellation requested.'
+                WHERE id = ? AND state = 'QUEUED'
+                """, timestamp(now), id));
+        return find(id);
+    }
+
+    public record QueuedScheduleJob(CrawlJob job, long delayMillis, int attempts) {}
 
     private static CrawlSchedule readSchedule(java.sql.ResultSet row, int index) throws SQLException {
         return new CrawlSchedule(row.getObject("id", UUID.class), URI.create(row.getString("destination")),
@@ -348,18 +397,44 @@ public final class CrawlHistory {
         }));
     }
 
+    public void configureMonitoring(MonitoringLimits limits, Instant now) {
+        transactions.executeWithoutResult(status -> {
+            fenceWrite();
+            jdbc.update("""
+                    UPDATE monitoring_limits SET notification_days = ?, notification_count = ?, notification_bytes = ?,
+                        evidence_bytes = ?, compressed_bytes = ?, decompressed_bytes = ?, analysis_attempts = ?
+                    """, limits.notificationDays(), limits.notificationCount(), limits.notificationBytes(),
+                    limits.evidenceBytes(), limits.compressedBytes(), limits.decompressedBytes(), limits.analysisAttempts());
+            jdbc.query("SELECT prune_crawl_notifications(?)", rows -> {}, timestamp(now));
+            jdbc.update("""
+                    UPDATE audit_regressions SET result_gzip = NULL, evidence_unavailable = 'Evidence storage limit changed.'
+                    WHERE octet_length(result_gzip) > ?
+                    """, limits.compressedBytes());
+            jdbc.update("""
+                    UPDATE audit_regressions r SET result_gzip = NULL, evidence_unavailable = 'Evidence storage quota was reduced.'
+                    FROM (SELECT audit_id, sum(octet_length(result_gzip))
+                        OVER (ORDER BY finished_at DESC, audit_id DESC) AS bytes
+                        FROM audit_regressions WHERE state = 'COMPLETED' AND result_gzip IS NOT NULL) ranked
+                    WHERE r.audit_id = ranked.audit_id AND ranked.bytes > ?
+                    """, limits.evidenceBytes());
+        });
+    }
+
     public void pruneExpired(Instant now) {
         transactions.executeWithoutResult(status -> {
             fenceWrite();
             lockStorage();
             int removed = jdbc.update("""
                     DELETE FROM crawl_jobs WHERE id IN (
-                        SELECT id FROM crawl_jobs
+                        SELECT j.id FROM crawl_jobs j
                         WHERE finished_at < ? AND state IN ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT')
-                        ORDER BY finished_at, id LIMIT 250
+                        AND NOT EXISTS (SELECT 1 FROM audit_regressions r WHERE r.audit_id = j.id
+                                          AND r.state IN ('PENDING', 'PROCESSING'))
+                        ORDER BY finished_at, j.id LIMIT 250
                     )
                     """, timestamp(now.minus(storage.retention())));
             if (removed > 0) pruneUnusedOrigins();
+            jdbc.query("SELECT prune_crawl_notifications(?)", rows -> {}, timestamp(now));
         });
     }
 

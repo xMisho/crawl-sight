@@ -72,6 +72,11 @@ public class CrawlJobController {
         return error(403, "DESTINATION_PROHIBITED", "The crawl destination is not permitted.");
     }
 
+    @ExceptionHandler(com.crawlsight.persistence.CrawlHistory.OriginBusy.class)
+    ResponseEntity<ApiError> originBusy() {
+        return error(429, "ORIGIN_BUSY", "This origin already has a queued or running crawl.");
+    }
+
     @ExceptionHandler(CrawlJobService.QueueFullException.class)
     ResponseEntity<ApiError> queueFull() {
         return error(429, "QUEUE_FULL", "The crawl queue is full.");

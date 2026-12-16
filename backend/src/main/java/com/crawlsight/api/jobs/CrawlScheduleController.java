@@ -119,6 +119,11 @@ public class CrawlScheduleController {
         return error(409, "SCHEDULE_CONFLICT", "The schedule has an active job or changed during admission.");
     }
 
+    @ExceptionHandler(com.crawlsight.persistence.CrawlHistory.OriginBusy.class)
+    ResponseEntity<ApiError> originBusy() {
+        return error(429, "ORIGIN_BUSY", "This origin already has a queued or running crawl.");
+    }
+
     @ExceptionHandler(CrawlJobService.QueueFullException.class)
     ResponseEntity<ApiError> queueFull() {
         return error(429, "QUEUE_FULL", "The crawl queue is full.");

@@ -16,7 +16,7 @@ export SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/crawlsight'
 export SPRING_DATASOURCE_USERNAME=crawlsight
 export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.6.0.jar serve --postgres
+java -jar backend/target/crawl-sight-0.7.0.jar serve --postgres
 ```
 
 Compose supports `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PORT` overrides.
@@ -99,35 +99,25 @@ writes, report storage, and deletion are fenced against a previous owner.
 
 ## Scheduled crawls
 
-Scheduling infrastructure runs only in PostgreSQL mode. This phase provides
-persistent schedule configuration and a background dispatcher. Use the [schedule management API](api.md#schedule-management) to create and manage schedules.
+Scheduling runs in PostgreSQL mode. Manage schedules from **Schedules** in the
+dashboard or through the [schedule management API](api.md#schedule-management).
 
 Daily and weekly schedules use fixed 24-hour and seven-day intervals. Custom
-intervals range from 15 minutes to 30 days. Execution timestamps represent UTC
-instants. When multiple runs are missed, the dispatcher submits one eligible
-crawl and advances to the first scheduled instant strictly after admission.
+intervals range from 15 minutes to 30 days. Execution timestamps are stored as
+UTC instants. The dispatcher coalesces missed runs into one eligible crawl
+and advances to the first scheduled instant strictly after admission.
 
-The schedule claim, crawl configuration, queued job and next-run timestamp
-commit together. Queue saturation and database quota failures leave the run
-due. Destination rejection defers admission for one minute and records a
-reason without connecting. A subsequent occurrence waits while the previous
-job is queued or running. Recovery resumes persisted scheduled jobs that
-had never started, while interrupted running jobs remain visible as failed.
-
-For development, use the configured PostgreSQL account to insert a schedule
-for a website you are authorized to crawl. Replace the URL in this example.
-
-```sql
-INSERT INTO crawl_schedules
-    (id, destination, max_pages, delay_millis, recurrence,
-     interval_seconds, created_at, next_run_at)
-VALUES
-    (gen_random_uuid(), 'https://example.com/', 20, 1000, 'DAILY',
-     86400, now(), now());
-```
-
-The new job appears in the existing job list. The schedule's `last_job_id`,
-`next_run_at`, and `last_error` columns expose its admission status.
+The occurrence claim, queued job and next-run timestamp commit together.
+The automatic occurrence watermark prevents readmission after an already
+admitted occurrence is selected again, including after its job is deleted.
+The scheduler orders eligible schedules by when they are next eligible to run.
+Queue saturation, quota pressure and origin contention defer admission. Destination
+validation runs before dispatch and again when recovering an undispatched
+scheduled job. Transient recovery validation failures back off from 15 seconds
+up to four minutes and fail visibly after five attempts. A permanently
+rejected destination fails without a crawl connection. A durably queued job
+can be cancelled before dispatch. Pausing, editing or deleting a schedule
+leaves previously admitted jobs eligible to run.
 
 ## Automated regressions
 
@@ -149,3 +139,36 @@ baseline evidence that the problem was absent then. For other New findings,
 the regression remains inconclusive. A compressed result retains the
 comparison and both evidence snapshots, including after a baseline is
 deleted. Removing the current audit also removes its regression record.
+
+
+## Monitoring resource limits
+
+Migration V9 bounds retained notifications, regression evidence, and recovery
+attempts. The Spring Boot properties below can be supplied as JVM system
+properties before `-jar`.
+
+| Property under `crawlsight.monitoring` | Default |
+| --- | --- |
+| `notification-days` | 30 days |
+| `notification-count` | 10,000 notifications |
+| `notification-bytes` | 33,554,432 bytes |
+| `evidence-bytes` | 268,435,456 aggregate compressed bytes |
+| `compressed-bytes` | 16,777,216 bytes per comparison |
+| `decompressed-bytes` | 33,554,432 bytes per comparison |
+| `analysis-attempts` | 5 attempts |
+
+Notification retention removes the oldest records first. Persistent occurrence
+watermarks and job or comparison state transitions prevent retries from
+recreating pruned alerts. Notification payloads contain a bounded preview.
+Evidence detail is limited to two concurrent requests. Lists contain summaries
+and omit the full evidence payload. A comparison that exceeds an evidence budget
+retains its counts and confirmed regression alert, with an explicit reason why
+full evidence is unavailable. These are application payload budgets. PostgreSQL
+disk usage and JVM heap also include indexes, runtime objects, and overhead.
+
+An origin can have one active crawl at a time. Manual admissions return HTTP
+429 under origin contention. Automatic schedules defer and remain eligible.
+Regression workers retry expired claims up to the configured attempt limit and
+surface a failed state when it is exhausted. An unavailable PostgreSQL server
+cannot persist alerts while it is down. Recovery resumes from committed jobs,
+claims, and notification state.

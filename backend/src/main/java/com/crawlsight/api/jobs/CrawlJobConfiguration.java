@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.crawlsight.persistence.CrawlHistory;
+import com.crawlsight.persistence.MonitoringLimits;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -67,13 +68,23 @@ class CrawlJobConfiguration {
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
     AuditRegressionWorker auditRegressionWorker(JdbcTemplate jdbc, PlatformTransactionManager transactions,
                                                 CrawlHistory history, ExecutionLease lease,
-                                                ObjectProvider<java.time.Clock> clock) {
+                                                ObjectProvider<java.time.Clock> clock,
+                                                @Value("${crawlsight.monitoring.notification-days:30}") int notificationDays,
+                                                @Value("${crawlsight.monitoring.notification-count:10000}") int notificationCount,
+                                                @Value("${crawlsight.monitoring.notification-bytes:33554432}") long notificationBytes,
+                                                @Value("${crawlsight.monitoring.evidence-bytes:268435456}") long evidenceBytes,
+                                                @Value("${crawlsight.monitoring.compressed-bytes:16777216}") int compressedBytes,
+                                                @Value("${crawlsight.monitoring.decompressed-bytes:33554432}") int decompressedBytes,
+                                                @Value("${crawlsight.monitoring.analysis-attempts:5}") int analysisAttempts) {
         var bounded = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
         bounded.setQueryTimeout(15);
         var transaction = new TransactionTemplate(transactions);
         transaction.setTimeout(15);
         var store = new com.crawlsight.persistence.AuditRegressionStore(bounded, transaction, history);
-        return new AuditRegressionWorker(store, history, clock.getIfAvailable(java.time.Clock::systemUTC));
+        var executionClock = clock.getIfAvailable(java.time.Clock::systemUTC);
+        history.configureMonitoring(new MonitoringLimits(notificationDays, notificationCount, notificationBytes,
+                evidenceBytes, compressedBytes, decompressedBytes, analysisAttempts), executionClock.instant());
+        return new AuditRegressionWorker(store, history, executionClock);
     }
 
     static final class ExecutionLease implements AutoCloseable {
@@ -143,7 +154,7 @@ class CrawlJobConfiguration {
             var output = new ReportOutput();
             AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
             return output.bytes.toByteArray();
-        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease);
+        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease, true);
         if (lease != null) lease.watch(jobs::leaseLost);
         return jobs;
     }

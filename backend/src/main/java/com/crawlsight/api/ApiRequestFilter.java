@@ -33,6 +33,7 @@ public final class ApiRequestFilter extends OncePerRequestFilter {
     private static final int MAX_BODY_BYTES = 16 * 1024;
     private static final int MAX_COMPARISON_BYTES = 20 * 1024 * 1024;
     private final Semaphore comparisonSlots = new Semaphore(2);
+    private final Semaphore regressionEvidenceSlots = new Semaphore(2);
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -61,6 +62,12 @@ public final class ApiRequestFilter extends OncePerRequestFilter {
             rejectOversized(response, maxBytes);
             return;
         }
+        boolean regressionEvidence = ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && request.getRequestURI().startsWith("/api/v1/regressions/");
+        if (regressionEvidence && !regressionEvidenceSlots.tryAcquire()) {
+            reject(response, 429, "REGRESSION_EVIDENCE_BUSY", "Two regression evidence requests are already in progress.");
+            return;
+        }
         if (comparison && !comparisonSlots.tryAcquire()) {
             reject(response, 429, "COMPARISON_BUSY", "Two comparisons are already in progress.");
             return;
@@ -69,6 +76,7 @@ public final class ApiRequestFilter extends OncePerRequestFilter {
             dispatch(request, response, chain, maxBytes);
         } finally {
             if (comparison) comparisonSlots.release();
+            if (regressionEvidence) regressionEvidenceSlots.release();
         }
     }
 

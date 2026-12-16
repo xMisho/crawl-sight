@@ -16,9 +16,13 @@ import java.util.zip.GZIPInputStream;
 
 public final class MonitoringStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String REGRESSIONS = """
-            SELECT r.*, j.original_schedule_id, j.destination FROM audit_regressions r JOIN crawl_jobs j ON j.id = r.audit_id
+    private static final String REGRESSION_FIELDS = """
+            r.audit_id, r.baseline_audit_id, r.state, r.queued_at, r.started_at, r.finished_at,
+            r.new_count, r.still_present_count, r.resolved_count, r.unverified_count,
+            r.confirmed_regression_count, r.failure_reason, r.evidence_unavailable, j.original_schedule_id, j.destination
             """;
+    private static final String REGRESSION_FROM =
+            " FROM audit_regressions r JOIN crawl_jobs j ON j.id = r.audit_id ";
     private final JdbcTemplate jdbc;
 
     public MonitoringStore(JdbcTemplate jdbc) {
@@ -53,24 +57,36 @@ public final class MonitoringStore {
     }
 
     public List<Regression> regressions(UUID scheduleId, int limit, long offset) {
-        return jdbc.query(REGRESSIONS + """
+        return jdbc.query("SELECT " + REGRESSION_FIELDS + REGRESSION_FROM + """
                 WHERE (?::uuid IS NULL OR j.original_schedule_id = ?)
                 ORDER BY r.queued_at DESC, r.audit_id DESC LIMIT ? OFFSET ?
                 """, MonitoringStore::regression, scheduleId, scheduleId, limit, offset);
     }
 
     public Optional<RegressionDetail> regression(UUID id) {
-        return jdbc.query(REGRESSIONS + " WHERE r.audit_id = ?", (row, index) ->
-                new RegressionDetail(regression(row, index), evidence(row.getBytes("result_gzip"))), id)
-                .stream().findFirst();
+        return jdbc.query("SELECT " + REGRESSION_FIELDS + """
+                , CASE WHEN octet_length(r.result_gzip) <= limits.compressed_bytes THEN r.result_gzip END AS bounded_gzip,
+                r.result_gzip IS NOT NULL AS has_evidence, limits.decompressed_bytes
+                """ + REGRESSION_FROM + " CROSS JOIN monitoring_limits limits WHERE r.audit_id = ?",
+                (row, index) -> {
+                    var summary = regression(row, index);
+                    var bytes = row.getBytes("bounded_gzip");
+                    var evidence = evidence(bytes, row.getInt("decompressed_bytes"));
+                    String unavailable = summary.evidenceUnavailable();
+                    if (row.getBoolean("has_evidence") && evidence == null) {
+                        unavailable = "Stored evidence exceeds the current limit or could not be read.";
+                    }
+                    return new RegressionDetail(summary, evidence, unavailable);
+                }, id).stream().findFirst();
     }
 
-    private static JsonNode evidence(byte[] compressed) throws SQLException {
+    private static JsonNode evidence(byte[] compressed, int limit) {
         if (compressed == null) return null;
         try (var input = new GZIPInputStream(new ByteArrayInputStream(compressed))) {
-            return JSON.readTree(input);
-        } catch (IOException exception) {
-            throw new SQLException("Stored regression evidence could not be read.", exception);
+            byte[] decoded = input.readNBytes(limit + 1);
+            return decoded.length <= limit ? JSON.readTree(decoded) : null;
+        } catch (IOException | tools.jackson.core.JacksonException exception) {
+            return null;
         }
     }
 
@@ -87,7 +103,7 @@ public final class MonitoringStore {
                 instant(row, "started_at"), instant(row, "finished_at"), row.getObject("new_count", Integer.class),
                 row.getObject("still_present_count", Integer.class), row.getObject("resolved_count", Integer.class),
                 row.getObject("unverified_count", Integer.class), row.getObject("confirmed_regression_count", Integer.class),
-                row.getString("failure_reason"));
+                row.getString("failure_reason"), row.getString("evidence_unavailable"));
     }
 
     private static Instant instant(ResultSet row, String field) throws SQLException {
@@ -100,6 +116,6 @@ public final class MonitoringStore {
     public record Regression(UUID auditId, UUID baselineAuditId, UUID scheduleId, String destination, String state, Instant queuedAt,
                              Instant startedAt, Instant finishedAt, Integer newCount, Integer stillPresentCount,
                              Integer resolvedCount, Integer unverifiedCount, Integer confirmedRegressionCount,
-                             String failureReason) {}
-    public record RegressionDetail(Regression summary, JsonNode evidence) {}
+                             String failureReason, String evidenceUnavailable) {}
+    public record RegressionDetail(Regression summary, JsonNode evidence, String evidenceUnavailable) {}
 }

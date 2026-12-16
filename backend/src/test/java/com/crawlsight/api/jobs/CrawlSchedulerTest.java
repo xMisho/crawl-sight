@@ -282,6 +282,33 @@ class CrawlSchedulerTest {
         }
     }
 
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void protectsOriginAdmissionAndReconcilesAnOldOccurrenceAfterJobDeletion() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var db = new Database(postgres);
+            var schedule = schedule(PUBLIC, 900);
+            db.history.createSchedule(schedule, true, DUE);
+            var first = new CrawlJob(schedule.jobId(), PUBLIC, CrawlJob.State.QUEUED, DUE, null, null, null,
+                    new Progress(0, 0, 0, 0), OPTIONS.maxPages());
+            assertTrue(db.history.enqueue(first, 10, 500, 1000, 250, schedule, false, true));
+            var competing = new CrawlJob(UUID.randomUUID(), PUBLIC.resolve("/second"), CrawlJob.State.QUEUED, DUE,
+                    null, null, null, first.progress(), OPTIONS.maxPages());
+            assertThrows(CrawlHistory.OriginBusy.class, () ->
+                    db.history.enqueue(competing, 10, 500, 1000, 250, null, false, true));
+            try (var jobs = service(db.history, (destination, options, progress) -> fail("Cancelled recovery job ran."))) {
+                assertEquals(CrawlJob.State.CANCELLED, jobs.cancel(first.id()).orElseThrow().state());
+                assertTrue(db.history.queuedScheduleJobs(DUE, 8).isEmpty());
+            }
+            db.jdbc.update("DELETE FROM crawl_jobs WHERE id = ?", first.id());
+            db.history.editSchedule(schedule, DUE).orElseThrow();
+            assertFalse(db.history.enqueue(first, 10, 500, 1000, 250, schedule, false, true));
+            assertEquals(DUE.plusSeconds(900), db.nextRun(schedule));
+            assertEquals(0, db.countJobs());
+        }
+    }
+
     private static org.springframework.mock.web.MockHttpServletResponse exchange(
             org.springframework.test.web.servlet.MockMvc api, String method, String path, String body) throws Exception {
         var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders

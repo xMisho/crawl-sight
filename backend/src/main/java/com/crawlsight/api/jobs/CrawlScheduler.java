@@ -40,7 +40,22 @@ final class CrawlScheduler implements AutoCloseable {
     void tick() {
         var now = clock.instant();
         try {
-            for (var queued : history.queuedScheduleJobs(BATCH_SIZE)) jobs.resumeScheduled(queued);
+            for (var queued : history.queuedScheduleJobs(now, BATCH_SIZE)) {
+                try {
+                    jobs.resumeScheduled(queued);
+                } catch (DestinationAdmission.Unavailable exception) {
+                    if (queued.attempts() >= 4) {
+                        var job = queued.job();
+                        history.update(job.snapshot(CrawlJob.State.FAILED, null, now,
+                                "Destination validation remained unavailable after five recovery attempts.",
+                                job.progress()), CrawlJob.State.QUEUED);
+                    } else {
+                        history.deferRecovery(queued, now, true);
+                    }
+                } catch (CrawlHistory.OriginBusy exception) {
+                    history.deferRecovery(queued, now, false);
+                }
+            }
             for (var schedule : history.dueSchedules(now, BATCH_SIZE)) {
                 try {
                     jobs.submitSchedule(schedule, now);
@@ -50,6 +65,8 @@ final class CrawlScheduler implements AutoCloseable {
                 } catch (DestinationAdmission.Unavailable exception) {
                     history.recordAdmissionFailure(schedule, now, "DESTINATION_VALIDATION_UNAVAILABLE",
                             "Destination validation is temporarily unavailable.", false);
+                } catch (CrawlHistory.OriginBusy exception) {
+                    history.recordAdmissionFailure(schedule, now, "ORIGIN_BUSY", "The origin already has an active crawl.", false);
                 } catch (CrawlJobService.QueueFullException exception) {
                     history.recordAdmissionFailure(schedule, now, "QUEUE_FULL", "The crawl queue is full.", false);
                 } catch (CrawlHistory.StorageQuotaExceeded exception) {

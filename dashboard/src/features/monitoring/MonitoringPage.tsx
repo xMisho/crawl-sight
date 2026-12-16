@@ -64,12 +64,13 @@ function RegressionDetail({ id }: { id: string }) {
         <Link className="text-link" to="/monitoring">Monitoring</Link></div>
     </EmptyState></Card>
     : <ErrorState message={requestMessage(query.error)} retry={() => void query.refetch()} busy={query.isFetching} />;
-  const { summary, evidence } = query.data;
+  const { summary, evidence, evidenceUnavailable } = query.data;
   return <>
     <Card className="report-section">
       <h2>{states[summary.state]}</h2>
       {summary.destination && <code>{summary.destination}</code>}
       {summary.state === 'NO_BASELINE' && <p>No earlier retained audit matches this schedule’s destination and configuration.</p>}
+      {evidenceUnavailable && <p className="coverage-limit">{evidenceUnavailable}</p>}
       {summary.failureReason && <p className="coverage-limit">{summary.failureReason}</p>}
       <p>Queued <JobTime value={summary.queuedAt} /> · Finished <JobTime value={summary.finishedAt} /></p>
       <div className="history-actions">

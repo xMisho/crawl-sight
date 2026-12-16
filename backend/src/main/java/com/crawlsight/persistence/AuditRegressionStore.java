@@ -28,13 +28,19 @@ public final class AuditRegressionStore {
         var token = UUID.randomUUID();
         return transactions.execute(status -> {
             history.fenceWrite();
+            jdbc.update("""
+                    UPDATE audit_regressions SET state = 'FAILED', failure_reason = 'Analysis retry limit reached.',
+                        finished_at = ?, claim_id = NULL, claim_until = NULL
+                    WHERE (state = 'PENDING' OR (state = 'PROCESSING' AND claim_until <= ?))
+                      AND attempts >= (SELECT analysis_attempts FROM monitoring_limits)
+                    """, Timestamp.from(now), Timestamp.from(now));
             return jdbc.query("""
                     WITH due AS (
                         SELECT audit_id FROM audit_regressions
                         WHERE state = 'PENDING' OR (state = 'PROCESSING' AND claim_until <= ?)
                         ORDER BY queued_at, audit_id LIMIT 1 FOR UPDATE SKIP LOCKED
                     )
-                    UPDATE audit_regressions r SET state = 'PROCESSING', claim_id = ?, claim_until = ?, started_at = ?
+                    UPDATE audit_regressions r SET state = 'PROCESSING', claim_id = ?, claim_until = ?, started_at = ?, attempts = attempts + 1
                     FROM due WHERE r.audit_id = due.audit_id RETURNING r.audit_id
                     """, (row, index) -> new Claim(row.getObject(1, UUID.class), token),
                     Timestamp.from(now), token, Timestamp.from(now.plusSeconds(120)), Timestamp.from(now))
@@ -59,6 +65,13 @@ public final class AuditRegressionStore {
                 .stream().findFirst();
     }
 
+    public EvidenceLimits evidenceLimits() {
+        return jdbc.queryForObject("SELECT compressed_bytes, decompressed_bytes FROM monitoring_limits",
+                (row, index) -> new EvidenceLimits(row.getInt(1), row.getInt(2)));
+    }
+
+    public record EvidenceLimits(int compressed, int decompressed) {}
+
     public void complete(Claim claim, UUID baselineId, Result result, Instant now) {
         transactions.executeWithoutResult(status -> {
             history.fenceWrite();
@@ -70,13 +83,24 @@ public final class AuditRegressionStore {
                         """, claim.auditId(), claim.token());
                 return;
             }
+            jdbc.query("SELECT pg_advisory_xact_lock(?)", rows -> {}, 3175942443111605L);
+            byte[] evidence = result.gzip();
+            String unavailable = result.evidenceUnavailable();
+            if (evidence != null && !Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT ? <= compressed_bytes AND ? <= evidence_bytes -
+                        (SELECT COALESCE(sum(octet_length(result_gzip)), 0) FROM audit_regressions)
+                    FROM monitoring_limits
+                    """, Boolean.class, evidence.length, evidence.length))) {
+                evidence = null;
+                unavailable = "Regression evidence storage quota reached.";
+            }
             int updated = jdbc.update("""
                     UPDATE audit_regressions SET state = 'COMPLETED', baseline_audit_id = ?, finished_at = ?,
                         new_count = ?, still_present_count = ?, resolved_count = ?, unverified_count = ?,
-                        confirmed_regression_count = ?, result_gzip = ?, claim_id = NULL, claim_until = NULL
+                        confirmed_regression_count = ?, result_gzip = ?, evidence_unavailable = ?, claim_id = NULL, claim_until = NULL
                     WHERE audit_id = ? AND claim_id = ?
                     """, baselineId, Timestamp.from(now), result.added(), result.stillPresent(), result.resolved(),
-                    result.unverified(), result.confirmed().size(), result.gzip(), claim.auditId(), claim.token());
+                    result.unverified(), result.confirmed().size(), evidence, unavailable, claim.auditId(), claim.token());
             if (updated == 1 && !result.confirmed().isEmpty()) {
                 var severity = result.confirmed().stream().map(Change::severity)
                         .map(AuditRegressionStore::severityRank).mapToInt(Integer::intValue).max().orElse(0);
@@ -84,12 +108,13 @@ public final class AuditRegressionStore {
                         INSERT INTO crawl_notifications (event_key, type, severity, schedule_id, job_id, created_at, details)
                         SELECT ?, 'CONFIRMED_REGRESSION', ?, original_schedule_id, id, ?, jsonb_build_object(
                             'findings', ?::jsonb, 'affectedUrls', ?::jsonb, 'baselineAuditId', ?::uuid,
-                            'evidencePath', '/api/v1/regressions/' || id)
+                            'confirmedCount', ?::integer, 'evidenceUnavailable', ?::text, 'evidencePath', '/api/v1/regressions/' || id)
                         FROM crawl_jobs WHERE id = ?
                         ON CONFLICT (event_key) DO NOTHING
                         """, "regression:" + claim.auditId(), List.of("INFO", "LOW", "MEDIUM", "HIGH").get(severity),
-                        Timestamp.from(now), JSON.writeValueAsString(result.confirmed()),
-                        JSON.writeValueAsString(result.affectedUrls()), baselineId, claim.auditId());
+                        Timestamp.from(now), JSON.writeValueAsString(result.confirmed().stream().limit(8).toList()),
+                        JSON.writeValueAsString(result.affectedUrls().stream().limit(12).toList()), baselineId,
+                        result.confirmed().size(), unavailable, claim.auditId());
             }
         });
     }
@@ -116,5 +141,5 @@ public final class AuditRegressionStore {
 
     public record Claim(UUID auditId, UUID token) {}
     public record Report(UUID id, byte[] payload) {}
-    public record Result(int added, int stillPresent, int resolved, int unverified, List<Change> confirmed, java.util.Set<java.net.URI> affectedUrls, byte[] gzip) {}
+    public record Result(int added, int stillPresent, int resolved, int unverified, List<Change> confirmed, java.util.Set<java.net.URI> affectedUrls, byte[] gzip, String evidenceUnavailable) {}
 }

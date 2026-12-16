@@ -124,6 +124,28 @@ class AuditRegressionWorkerTest {
             assertEquals(1, uncertainSummary.newCount());
             assertEquals(0, uncertainSummary.confirmedRegressionCount());
             assertEquals(0L, monitoring.unreadCount());
+
+            var healthyAt = finalAt.plusSeconds(900);
+            complete(history, schedule, healthyAt, report(true, false));
+            tick(store, history, healthyAt.plusSeconds(5));
+            history.configureMonitoring(new com.crawlsight.persistence.MonitoringLimits(30, 10000, 65536,
+                    1024, 1024, 32, 2), healthyAt.plusSeconds(6));
+            var oversizedAt = healthyAt.plusSeconds(900);
+            UUID oversized = complete(history, schedule, oversizedAt, report(true, true));
+            tick(store, history, oversizedAt.plusSeconds(5));
+            var stored = monitoring.regression(oversized).orElseThrow();
+            assertEquals("COMPLETED", stored.summary().state());
+            assertEquals(1, stored.summary().confirmedRegressionCount());
+            assertNull(stored.evidence());
+            assertNotNull(stored.evidenceUnavailable());
+            assertEquals(1L, monitoring.unreadCount());
+
+            var abandonedAt = oversizedAt.plusSeconds(900);
+            UUID abandoned = complete(history, schedule, abandonedAt, report(true, false));
+            assertEquals(abandoned, store.claim(abandonedAt.plusSeconds(5)).orElseThrow().auditId());
+            assertEquals(abandoned, store.claim(abandonedAt.plusSeconds(126)).orElseThrow().auditId());
+            assertTrue(store.claim(abandonedAt.plusSeconds(247)).isEmpty());
+            assertEquals("FAILED", state(jdbc, abandoned));
         }
     }
 
@@ -166,6 +188,17 @@ class AuditRegressionWorkerTest {
             assertEquals(3, monitoring.markAllRead());
             assertEquals(0, monitoring.markAllRead());
             assertEquals(0L, new MonitoringStore(jdbc).unreadCount());
+            history.configureMonitoring(new com.crawlsight.persistence.MonitoringLimits(1, 1, 65536, 1024, 1024, 1024, 2),
+                    START.plusSeconds(172800));
+            assertTrue(monitoring.notifications(null, null, null, null, 20, 0).isEmpty());
+
+            var blocked = config(UUID.randomUUID(), URL, 20, START);
+            history.createSchedule(blocked, true, START);
+            history.recordAdmissionFailure(blocked, START, "DESTINATION_PROHIBITED", "Rejected.", true);
+            history.configureMonitoring(new com.crawlsight.persistence.MonitoringLimits(1, 1, 65536, 1024, 1024, 1024, 2),
+                    START.plusSeconds(172800));
+            history.recordAdmissionFailure(blocked, START.plusSeconds(172800), "DESTINATION_PROHIBITED", "Rejected.", true);
+            assertTrue(monitoring.notifications(null, null, null, null, 20, 0).isEmpty());
         }
     }
 

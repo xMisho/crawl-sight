@@ -23,10 +23,10 @@ const regression = z.object({
   state: z.enum(['PENDING', 'PROCESSING', 'COMPLETED', 'NO_BASELINE', 'FAILED']),
   queuedAt: instant, startedAt: instant.nullable(), finishedAt: instant.nullable(),
   newCount: count.nullable(), stillPresentCount: count.nullable(), resolvedCount: count.nullable(),
-  unverifiedCount: count.nullable(), confirmedRegressionCount: count.nullable(), failureReason: z.string().nullable(),
+  unverifiedCount: count.nullable(), confirmedRegressionCount: count.nullable(), failureReason: z.string().nullable(), evidenceUnavailable: z.string().nullish(),
 });
 export type Regression = z.infer<typeof regression>;
-const detail = z.object({ summary: regression, evidence: z.object({
+const detail = z.object({ summary: regression, evidenceUnavailable: z.string().nullish(), evidence: z.object({
   analysis: z.object({ comparison: comparisonSchema, confirmedRegressionKeys: z.array(key) }),
   before: z.unknown(), after: z.unknown(),
 }).nullable() });
@@ -54,8 +54,8 @@ export const regressionsQuery = (page: number) => queryOptions({
 export const regressionQuery = (auditId: string) => queryOptions({
   queryKey: ['regressions', 'detail', auditId],
   queryFn: async ({ signal }) => {
-    const { summary, evidence } = decode(detail, await getJson(`/regressions/${encodeURIComponent(auditId)}`, signal));
-    return { summary, evidence: evidence && {
+    const { summary, evidence, evidenceUnavailable } = decode(detail, await getJson(`/regressions/${encodeURIComponent(auditId)}`, signal));
+    return { summary, evidenceUnavailable, evidence: evidence && {
       result: evidence.analysis.comparison,
       confirmedKeys: evidence.analysis.confirmedRegressionKeys,
       before: decodeReport(evidence.before).report,

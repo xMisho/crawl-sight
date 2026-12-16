@@ -293,8 +293,8 @@ class PackagedApiIT {
                 var regressions = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/regressions")).GET());
                 assertEquals(200, regressions.statusCode(), regressions.body());
                 assertEquals(0, JSON.readTree(regressions.body()).path("items").size());
-                assertEquals(8, jdbc.queryForObject("""
-                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6', '7', '8')
+                assertEquals(9, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9')
                         """, Integer.class));
                 if (run == 0) {
                     var competing = new ProcessBuilder(command.command()).redirectErrorStream(true)

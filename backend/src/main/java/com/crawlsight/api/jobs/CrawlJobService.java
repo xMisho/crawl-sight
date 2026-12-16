@@ -43,6 +43,8 @@ public final class CrawlJobService implements AutoCloseable {
     private final ThreadPoolExecutor workers;
     private final ScheduledThreadPoolExecutor timers;
     private boolean closed;
+    private final boolean limitOrigin;
+    private final java.util.Set<URI> executingOrigins = new java.util.HashSet<>();
     private final CrawlJobConfiguration.ExecutionLease lease;
     private int admitting;
     private final Map<UUID, CrawlJob> pendingTerminal = new LinkedHashMap<>();
@@ -67,8 +69,14 @@ public final class CrawlJobService implements AutoCloseable {
 
     CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
                     CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease) {
+        this(destinations, work, limits, retainedReportBytes, history, lease, false);
+    }
+
+    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
+                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease, boolean limitOrigin) {
         this.lease = lease;
         this.history = history;
+        this.limitOrigin = limitOrigin;
         this.work = Objects.requireNonNull(work);
         this.limits = Objects.requireNonNull(limits);
         if (retainedReportBytes < 1) throw new IllegalArgumentException("Report retention must be positive.");
@@ -123,17 +131,25 @@ public final class CrawlJobService implements AutoCloseable {
         if (history == null) {
             synchronized (lock) {
                 requireOpen();
+                requireOriginCapacity(job.destination());
                 dispatch(entry);
             }
             return Optional.of(job);
         }
+        synchronized (lock) {
+            if (limitOrigin && executingOrigins.contains(job.destination().resolve("/"))
+                    && jobs.values().stream().noneMatch(active -> !active.job.state().terminal()
+                        && active.job.destination().resolve("/").equals(job.destination().resolve("/")))) {
+                throw new CrawlHistory.OriginBusy();
+            }
+        }
         reserveAdmission();
         try {
-            if (schedule == null) {
+            if (schedule == null && !limitOrigin) {
                 history.enqueue(job, options.maxPages(), options.delayMillis(),
                         CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
             } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule, manualRun)) {
+                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule, manualRun, limitOrigin)) {
                 return Optional.empty();
             }
             synchronized (lock) {
@@ -161,13 +177,24 @@ public final class CrawlJobService implements AutoCloseable {
             var destination = destinations.approve(job.destination());
             synchronized (lock) {
                 requireOpen();
-                if (!jobs.containsKey(job.id())) dispatch(new Entry(job, destination, options));
+                if (!jobs.containsKey(job.id())) {
+                    requireOriginCapacity(job.destination());
+                    dispatch(new Entry(job, destination, options));
+                }
             }
         } catch (DestinationPolicy.ProhibitedDestinationException exception) {
             history.update(job.snapshot(State.FAILED, null, Instant.now(),
                     "Scheduled destination is no longer permitted.", job.progress()), State.QUEUED);
         } finally {
             releaseAdmission();
+        }
+    }
+
+    private void requireOriginCapacity(URI destination) {
+        var origin = destination.resolve("/");
+        if (limitOrigin && (executingOrigins.contains(origin) || jobs.values().stream().anyMatch(entry -> !entry.job.state().terminal()
+                && entry.job.destination().resolve("/").equals(origin)))) {
+            throw new CrawlHistory.OriginBusy();
         }
     }
 
@@ -229,9 +256,8 @@ public final class CrawlJobService implements AutoCloseable {
             }
             result = entry == null ? null : entry.job;
         }
-        if (result == null || (history != null && result.state() == State.COMPLETED)) {
-            return history == null ? Optional.empty() : history.find(id);
-        }
+        if (result == null) return history == null ? Optional.empty() : history.cancelUndispatched(id, Instant.now());
+        if (history != null && result.state() == State.COMPLETED) return history.find(id);
         if (history != null && result.state() == State.CANCELLED) persistTerminal(result);
         return Optional.of(result);
     }
@@ -399,8 +425,13 @@ public final class CrawlJobService implements AutoCloseable {
         @Override
         public void run() {
             CrawlJob running;
+            var origin = job.destination().resolve("/");
             synchronized (lock) {
                 if (job.state() != State.QUEUED || (lease != null && lease.lost())) return;
+                if (limitOrigin && !executingOrigins.add(origin)) {
+                    finish(this, State.FAILED, "Previous crawl of this origin is still stopping.");
+                    return;
+                }
                 runner = Thread.currentThread();
                 startedNanos = System.nanoTime();
                 job = job.snapshot(State.RUNNING, Instant.now(), null, null, job.progress());
@@ -433,7 +464,13 @@ public final class CrawlJobService implements AutoCloseable {
             } catch (Exception exception) {
                 // Worker failures do not expose exception details in public job snapshots.
             } finally {
-                finalizeWork(outcome, reason, completedReport);
+                try {
+                    finalizeWork(outcome, reason, completedReport);
+                } finally {
+                    synchronized (lock) {
+                        if (limitOrigin) executingOrigins.remove(origin);
+                    }
+                }
             }
         }
 
