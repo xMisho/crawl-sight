@@ -88,33 +88,43 @@ public final class CrawlHistory {
 
     public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
                            CrawlSchedule schedule) {
+        return enqueue(job, maxPages, delayMillis, maxDiscovered, maxPending, schedule, false);
+    }
+
+    public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
+                           CrawlSchedule schedule, boolean manualRun) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
             fenceWrite();
-            if (schedule != null && !claimSchedule(schedule, job)) return false;
+            if (schedule != null && !claimSchedule(schedule, job, manualRun)) return false;
             lockStorage();
             if (jdbc.queryForObject("SELECT count(*) FROM crawl_jobs", Long.class) >= storage.maxJobs()) {
                 throw new StorageQuotaExceeded();
             }
             insert(job, maxPages, delayMillis, maxDiscovered, maxPending);
             if (schedule != null) {
-                jdbc.update("UPDATE crawl_jobs SET schedule_id = ? WHERE id = ?", schedule.id(), job.id());
+                jdbc.update("UPDATE crawl_jobs SET schedule_id = ?, scheduled_job = TRUE WHERE id = ?", schedule.id(), job.id());
             }
             return true;
         }));
     }
 
-    private boolean claimSchedule(CrawlSchedule schedule, CrawlJob job) {
+    private boolean claimSchedule(CrawlSchedule schedule, CrawlJob job, boolean manualRun) {
         var current = jdbc.query("""
-                SELECT * FROM crawl_schedules WHERE id = ? AND enabled
-                    AND (retry_after IS NULL OR retry_after <= ?) FOR UPDATE
-                """, CrawlHistory::readSchedule, schedule.id(), timestamp(job.submittedAt())).stream().findFirst();
-        if (current.isEmpty() || !current.get().equals(schedule) || schedule.dueAt().isAfter(job.submittedAt())) {
+                SELECT * FROM crawl_schedules WHERE id = ? AND (? OR (enabled
+                    AND (retry_after IS NULL OR retry_after <= ?))) FOR UPDATE
+                """, CrawlHistory::readSchedule, schedule.id(), manualRun, timestamp(job.submittedAt())).stream().findFirst();
+        if (current.isEmpty() || !current.get().equals(schedule) || (!manualRun && schedule.dueAt().isAfter(job.submittedAt()))) {
             return false;
         }
         if (Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM crawl_jobs WHERE schedule_id = ? AND state IN ('QUEUED', 'RUNNING'))
                 """, Boolean.class, schedule.id()))) {
             return false;
+        }
+        if (manualRun) {
+            jdbc.update("UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ? WHERE id = ?",
+                    timestamp(job.submittedAt()), job.id(), schedule.id());
+            return true;
         }
         jdbc.update("""
                 UPDATE crawl_schedules SET last_run_at = ?, last_job_id = ?, next_run_at = ?,
@@ -133,6 +143,81 @@ public final class CrawlHistory {
                 timestamp(createdAt), timestamp(schedule.dueAt()));
     }
 
+    public Optional<ScheduleStatus> schedule(UUID id) {
+        return jdbc.query("SELECT * FROM crawl_schedules WHERE id = ?", CrawlHistory::readScheduleStatus, id)
+                .stream().findFirst();
+    }
+
+    public List<ScheduleStatus> schedules(int limit, long offset) {
+        return jdbc.query("SELECT * FROM crawl_schedules ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                CrawlHistory::readScheduleStatus, limit, offset);
+    }
+
+    public boolean createScheduleWithinQuota(CrawlSchedule schedule, boolean enabled, Instant now, int quota) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            fenceWrite();
+            lockStorage();
+            if (jdbc.queryForObject("SELECT count(*) FROM crawl_schedules", Long.class) >= quota) return false;
+            createSchedule(schedule, enabled, now);
+            return true;
+        }));
+    }
+
+    public Optional<ScheduleStatus> editSchedule(CrawlSchedule updated, Instant explicitNextRun) {
+        return transactions.execute(status -> {
+            fenceWrite();
+            var current = jdbc.query("SELECT * FROM crawl_schedules WHERE id = ? FOR UPDATE",
+                    CrawlHistory::readSchedule, updated.id()).stream().findFirst();
+            if (current.isEmpty()) return Optional.empty();
+            var existing = current.get();
+            if (explicitNextRun == null && (existing.recurrence() != updated.recurrence()
+                    || existing.intervalSeconds() != updated.intervalSeconds())) {
+                throw new IllegalArgumentException("Provide nextRunAt when changing the recurrence.");
+            }
+            jdbc.update("""
+                    UPDATE crawl_schedules SET destination = ?, max_pages = ?, delay_millis = ?, recurrence = ?,
+                        interval_seconds = ?, next_run_at = ?, retry_after = NULL, last_error = NULL WHERE id = ?
+                    """, updated.destination().toString(), updated.options().maxPages(), updated.options().delayMillis(),
+                    updated.recurrence().name(), updated.intervalSeconds(),
+                    timestamp(explicitNextRun == null ? existing.dueAt() : explicitNextRun), updated.id());
+            return schedule(updated.id());
+        });
+    }
+
+    public Optional<ScheduleStatus> enableSchedule(UUID id, boolean enabled) {
+        return transactions.execute(status -> {
+            fenceWrite();
+            if (jdbc.update("UPDATE crawl_schedules SET enabled = ? WHERE id = ?", enabled, id) == 0) {
+                return Optional.empty();
+            }
+            return schedule(id);
+        });
+    }
+
+    public boolean deleteSchedule(UUID id) {
+        return lifecycleWrite(() -> jdbc.update("DELETE FROM crawl_schedules WHERE id = ?", id) == 1);
+    }
+
+    public Optional<List<CrawlJob>> scheduleJobs(UUID id, int limit, long offset) {
+        return transactions.execute(status -> {
+            if (jdbc.query("SELECT id FROM crawl_schedules WHERE id = ? FOR SHARE",
+                    (row, index) -> row.getObject(1, UUID.class), id).isEmpty()) return Optional.empty();
+            return Optional.of(jdbc.query("""
+                    SELECT * FROM crawl_jobs WHERE schedule_id = ?
+                    ORDER BY submitted_at DESC, id DESC LIMIT ? OFFSET ?
+                    """, CrawlHistory::readJob, id, limit, offset));
+        });
+    }
+
+    public record ScheduleStatus(CrawlSchedule config, boolean enabled, Instant createdAt, Instant lastRunAt,
+                                 UUID lastJobId, Instant retryAfter, String lastError) {}
+
+    private static ScheduleStatus readScheduleStatus(java.sql.ResultSet row, int index) throws SQLException {
+        return new ScheduleStatus(readSchedule(row, index), row.getBoolean("enabled"),
+                instant(row.getTimestamp("created_at")), instant(row.getTimestamp("last_run_at")),
+                row.getObject("last_job_id", UUID.class), instant(row.getTimestamp("retry_after")), row.getString("last_error"));
+    }
+
     public List<CrawlSchedule> dueSchedules(Instant now, int limit) {
         return jdbc.query("""
                 SELECT s.* FROM crawl_schedules s
@@ -146,13 +231,16 @@ public final class CrawlHistory {
     public void deferSchedule(CrawlSchedule schedule, Instant now, String reason) {
         lifecycleWrite(() -> jdbc.update("""
                 UPDATE crawl_schedules SET retry_after = ?, last_error = ?
-                WHERE id = ? AND enabled AND next_run_at = ?
-                """, timestamp(now.plusSeconds(60)), reason, schedule.id(), timestamp(schedule.dueAt())));
+                WHERE id = ? AND enabled AND next_run_at = ? AND destination = ?
+                    AND max_pages = ? AND delay_millis = ? AND recurrence = ? AND interval_seconds = ?
+                """, timestamp(now.plusSeconds(60)), reason, schedule.id(), timestamp(schedule.dueAt()),
+                schedule.destination().toString(), schedule.options().maxPages(), schedule.options().delayMillis(),
+                schedule.recurrence().name(), schedule.intervalSeconds()));
     }
 
     public List<QueuedScheduleJob> queuedScheduleJobs(int limit) {
         return jdbc.query("""
-                SELECT * FROM crawl_jobs WHERE schedule_id IS NOT NULL AND state = 'QUEUED'
+                SELECT * FROM crawl_jobs WHERE scheduled_job AND state = 'QUEUED'
                 ORDER BY submitted_at, id LIMIT ?
                 """, (row, index) -> new QueuedScheduleJob(readJob(row, index), row.getLong("delay_millis")), limit);
     }
@@ -274,7 +362,7 @@ public final class CrawlHistory {
                 jdbc.query("SELECT pg_advisory_xact_lock(?)", rows -> {}, RECOVERY_GATE);
                 jdbc.update("""
                         UPDATE crawl_jobs SET state = 'FAILED', finished_at = ?, reason = ?
-                        WHERE state = 'RUNNING' OR (state = 'QUEUED' AND schedule_id IS NULL)
+                        WHERE state = 'RUNNING' OR (state = 'QUEUED' AND NOT scheduled_job)
                         """, timestamp(Instant.now()), "Interrupted by server restart.");
             });
             ownerPid = pid;

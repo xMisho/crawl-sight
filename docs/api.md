@@ -192,3 +192,41 @@ Job admission returns HTTP 507 with `JOB_STORAGE_FULL` when the persistent job
 quota is reached. An accepted job that exceeds the report quota at completion
 ends in `FAILED` and has no saved report. See [database setup](database.md)
 for retention and quota settings.
+
+## Schedule management
+
+PostgreSQL mode exposes `/api/v1/schedules`. List and job-history endpoints
+return `items`, `page`, `size`, and `hasMore`. Pages start at zero, and
+sizes range from 1 to 50.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/schedules` | Paginated schedules |
+| POST | `/schedules` | Created schedule with HTTP 201 |
+| GET | `/schedules/{id}` | Schedule configuration and admission status |
+| PUT | `/schedules/{id}` | Updated configuration |
+| DELETE | `/schedules/{id}` | HTTP 204 |
+| POST | `/schedules/{id}/pause` | Paused schedule |
+| POST | `/schedules/{id}/resume` | Enabled schedule |
+| POST | `/schedules/{id}/run` | Accepted crawl with HTTP 202 and a job location |
+| GET | `/schedules/{id}/jobs` | Paginated crawl history with job states and failure reasons |
+
+Create and update take a JSON body containing `url`, `recurrence` (`DAILY`,
+`WEEKLY`, or `CUSTOM`), optional `maxPages` and `delayMillis`, and optional
+`nextRunAt` as an ISO 8601 UTC instant. Custom recurrence requires
+`intervalSeconds` between 900 and 2592000. Create accepts `enabled` and
+defaults to enabled and due immediately. Update preserves the next execution
+unless a new instant is supplied. Changing recurrence requires a new instant.
+
+Pause blocks automatic admissions. Resume keeps the existing cadence and
+coalesces missed occurrences. Edits apply to future jobs. Deletion removes
+the schedule while preserving existing jobs and their audit reports. Queued
+and running jobs continue through all three operations.
+
+Run now works on paused schedules and leaves the recurring timestamp intact.
+Concurrent admission is serialized per schedule. An active job or conflicting
+edit returns HTTP 409. A full queue returns HTTP 429. Storage quota failures
+return HTTP 507. The schedule quota defaults to 100 and can be configured with
+`CRAWLSIGHT_SCHEDULES_MAX_COUNT`. Destinations are validated when saved and
+again on admission. Schedule status includes the last admitted job ID, next
+execution, retry timestamp, and any automatic admission failure.

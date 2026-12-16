@@ -175,6 +175,125 @@ class CrawlSchedulerTest {
         }
     }
 
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void managesSchedulesOverHttpAndPreservesAnAdmittedJob() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var db = new Database(postgres);
+            var running = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            try (var jobs = service(db.history, (destination, options, progress) -> {
+                running.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return new byte[]{1};
+            }); var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+                var controller = new CrawlScheduleController(db.history, jobs, 1);
+                var api = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                        .addFilters(new com.crawlsight.api.ApiRequestFilter()).build();
+                String config = """
+                        {"url":"https://example.test/","recurrence":"DAILY","nextRunAt":"2026-12-15T09:15:00Z","enabled":false}
+                        """;
+                String collection = "/api/v1/schedules";
+                assertEquals(403, exchange(api, "POST", collection,
+                        config.replace("example.test", "service.internal")).getStatus());
+                var created = exchange(api, "POST", collection, config);
+                assertEquals(201, created.getStatus(), created.getContentAsString());
+                String path = created.getHeader("Location");
+                assertNotNull(path);
+                UUID id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+                assertEquals(507, exchange(api, "POST", collection, config).getStatus());
+                assertEquals(200, exchange(api, "GET", collection + "?page=1&size=1", null).getStatus());
+                assertEquals(400, exchange(api, "GET", collection + "?size=51", null).getStatus());
+                assertEquals(200, exchange(api, "GET", path, null).getStatus());
+                assertEquals(400, exchange(api, "PUT", path,
+                        "{\"url\":\"https://example.test/\",\"recurrence\":\"WEEKLY\"}").getStatus());
+                assertEquals(200, exchange(api, "PUT", path, config.replace(",\"enabled\":false", "")).getStatus());
+                var schedule = db.history.schedule(id).orElseThrow().config();
+                var first = threads.submit(() -> exchange(api, "POST", path + "/run", null));
+                var second = threads.submit(() -> exchange(api, "POST", path + "/run", null));
+                var responses = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+                assertEquals(List.of(202, 409), responses.stream().map(response -> response.getStatus()).sorted().toList());
+                assertTrue(running.await(5, TimeUnit.SECONDS));
+                assertEquals(DUE, db.nextRun(schedule));
+                assertEquals(200, exchange(api, "POST", path + "/resume", null).getStatus());
+                try (var scheduler = scheduler(db.history, jobs, DUE.plusSeconds(1))) {
+                    scheduler.tick();
+                }
+                assertEquals(1, db.countJobs());
+                assertEquals(200, exchange(api, "POST", path + "/pause", null).getStatus());
+                assertEquals(200, exchange(api, "GET", path + "/jobs", null).getStatus());
+                UUID jobId = db.history.schedule(id).orElseThrow().lastJobId();
+                assertEquals(204, exchange(api, "DELETE", path, null).getStatus());
+                assertEquals(404, exchange(api, "GET", path + "/jobs", null).getStatus());
+                assertEquals(CrawlJob.State.RUNNING, db.history.find(jobId).orElseThrow().state());
+                release.countDown();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (db.history.report(jobId).isEmpty() && System.nanoTime() < deadline) Thread.sleep(10);
+                assertArrayEquals(new byte[]{1}, db.history.report(jobId).orElseThrow());
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void pauseAndDeletePreventAutomaticAdmissionDuringDestinationValidation() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var db = new Database(postgres);
+            try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+                for (boolean delete : List.of(false, true)) {
+                    var schedule = schedule(PUBLIC, 900);
+                    db.history.createSchedule(schedule, true, DUE);
+                    var entered = new CountDownLatch(1);
+                    var release = new CountDownLatch(1);
+                    var destinations = new DestinationPolicy(host -> {
+                        entered.countDown();
+                        try {
+                            if (!release.await(2, TimeUnit.SECONDS)) throw new UnknownHostException("Mutation did not finish.");
+                        } catch (InterruptedException exception) {
+                            Thread.currentThread().interrupt();
+                            throw new UnknownHostException("Destination lookup interrupted.");
+                        }
+                        return List.of(InetAddress.getByAddress(new byte[]{8, 8, 8, 8}));
+                    });
+                    try (var jobs = service(db.history, destinations, (destination, options, progress) -> fail("Unexpected dispatch."));
+                         var scheduler = scheduler(db.history, jobs, DUE)) {
+                        var controller = new CrawlScheduleController(db.history, jobs, 100);
+                        var admission = threads.submit(scheduler::tick);
+                        try {
+                            assertTrue(entered.await(2, TimeUnit.SECONDS));
+                            if (delete) {
+                                assertEquals(204, controller.delete(schedule.id()).getStatusCode().value());
+                            } else {
+                                assertFalse(controller.pause(schedule.id()).enabled());
+                            }
+                        } finally {
+                            release.countDown();
+                        }
+                        admission.get(5, TimeUnit.SECONDS);
+                        assertEquals(0, db.countJobs());
+                        if (!delete) assertEquals(DUE, db.nextRun(schedule));
+                    }
+                }
+            }
+        }
+    }
+
+    private static org.springframework.mock.web.MockHttpServletResponse exchange(
+            org.springframework.test.web.servlet.MockMvc api, String method, String path, String body) throws Exception {
+        var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .request(org.springframework.http.HttpMethod.valueOf(method), path)
+                .header("Host", "127.0.0.1:8766").with(mock -> {
+                    mock.setLocalPort(8766);
+                    return mock;
+                });
+        if (body != null) request.contentType("application/json").content(body);
+        return api.perform(request).andReturn().getResponse();
+    }
+
     private static CrawlSchedule schedule(URI destination, int seconds) {
         return new CrawlSchedule(UUID.randomUUID(), destination, OPTIONS, CrawlSchedule.Recurrence.CUSTOM, seconds, DUE);
     }

@@ -28,7 +28,7 @@ Flyway applies migrations at startup. Hibernate validates the resulting
 schema. Version 1 creates the job metadata table. Version 2 adds websites,
 origins, configuration snapshots, and report storage. Version 3 adds indexes
 for job listing and interrupted-job recovery. Migration V4 adds an index on
-job finish time and ID for batched retention cleanup. Migration V5 adds persistent crawl schedules and enforces a single active job per schedule.
+job finish time and ID for batched retention cleanup. Migration V5 adds persistent crawl schedules and enforces a single active job per schedule. Migration V6 preserves scheduled-job recovery after schedule deletion.
 
 Standard `serve [port]` and the standalone inspection, crawl, compare, and
 viewer commands work without a database. Stop the local database with
@@ -100,8 +100,7 @@ writes, report storage, and deletion are fenced against a previous owner.
 ## Scheduled crawls
 
 Scheduling infrastructure runs only in PostgreSQL mode. This phase provides
-persistent schedule configuration and a background dispatcher. The schedule
-management API and dashboard controls are planned for later phases.
+persistent schedule configuration and a background dispatcher. Use the [schedule management API](api.md#schedule-management) to create and manage schedules.
 
 Daily and weekly schedules use fixed 24-hour and seven-day intervals. Custom
 intervals range from 15 minutes to 30 days. Execution timestamps represent UTC

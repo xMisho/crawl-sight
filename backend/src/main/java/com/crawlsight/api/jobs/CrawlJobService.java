@@ -95,19 +95,28 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     CrawlJob submit(URI url, CrawlOptions options) {
-        return submit(url, options, null, null).orElseThrow();
+        return submit(url, options, null, null, false).orElseThrow();
     }
 
     void submitSchedule(CrawlSchedule schedule, Instant now) {
-        submit(schedule.destination(), schedule.options(), schedule, now);
+        submit(schedule.destination(), schedule.options(), schedule, now, false);
     }
 
-    private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now) {
+    Optional<CrawlJob> runSchedule(CrawlSchedule schedule, Instant now) {
+        return submit(schedule.destination(), schedule.options(), schedule, now, true);
+    }
+
+    void validateScheduleDestination(URI url) {
+        destinations.approve(url);
+    }
+
+    private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now,
+                                      boolean manualRun) {
         synchronized (lock) {
             requireOpen();
         }
         ApprovedDestination destination = destinations.approve(url);
-        UUID id = schedule == null ? UUID.randomUUID() : schedule.jobId();
+        UUID id = schedule == null || manualRun ? UUID.randomUUID() : schedule.jobId();
         var job = new CrawlJob(id, destination.url(), State.QUEUED, schedule == null ? Instant.now() : now,
                 null, null, null, EMPTY_PROGRESS, options.maxPages());
         var entry = new Entry(job, destination, options);
@@ -124,7 +133,7 @@ public final class CrawlJobService implements AutoCloseable {
                 history.enqueue(job, options.maxPages(), options.delayMillis(),
                         CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
             } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule)) {
+                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule, manualRun)) {
                 return Optional.empty();
             }
             synchronized (lock) {
