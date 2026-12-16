@@ -128,3 +128,24 @@ VALUES
 
 The new job appears in the existing job list. The schedule's `last_job_id`,
 `next_run_at`, and `last_error` columns expose its admission status.
+
+## Automated regressions
+
+Migration V7 records a regression task in the same transaction that saves
+each scheduled crawl report. An independent PostgreSQL worker claims tasks
+and compares audits without holding a transaction during analysis. Expired
+claims are eligible again after two minutes. A claim token prevents an older
+worker from replacing a result after another worker takes over.
+
+The baseline is the latest earlier completed audit from the same schedule
+with a retained report, matching destination URL, report schema, page budget,
+request delay, discovery limit, and pending queue limit. A missing comparable
+audit produces `NO_BASELINE`. If a chosen baseline is deleted during analysis,
+the worker retries selection against the remaining reports.
+
+The comparison preserves New, Still present, Resolved, and Unverified. A New
+finding counts as a confirmed regression only when the rule can verify from
+baseline evidence that the problem was absent then. For other New findings,
+the regression remains inconclusive. A compressed result retains the
+comparison and both evidence snapshots, including after a baseline is
+deleted. Removing the current audit also removes its regression record.

@@ -63,6 +63,19 @@ class CrawlJobConfiguration {
         return new CrawlScheduler(history, jobs, clock.getIfAvailable(java.time.Clock::systemUTC));
     }
 
+    @Bean(initMethod = "start")
+    @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
+    AuditRegressionWorker auditRegressionWorker(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+                                                CrawlHistory history, ExecutionLease lease,
+                                                ObjectProvider<java.time.Clock> clock) {
+        var bounded = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
+        bounded.setQueryTimeout(15);
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setTimeout(15);
+        var store = new com.crawlsight.persistence.AuditRegressionStore(bounded, transaction, history);
+        return new AuditRegressionWorker(store, history, clock.getIfAvailable(java.time.Clock::systemUTC));
+    }
+
     static final class ExecutionLease implements AutoCloseable {
         private final java.sql.Connection connection;
         private final java.util.concurrent.ScheduledExecutorService monitor =

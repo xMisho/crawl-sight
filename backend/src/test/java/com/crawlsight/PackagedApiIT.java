@@ -281,8 +281,8 @@ class PackagedApiIT {
                 var schedules = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/schedules")).GET());
                 assertEquals(200, schedules.statusCode(), schedules.body());
                 assertEquals(0, JSON.readTree(schedules.body()).path("items").size());
-                assertEquals(6, jdbc.queryForObject("""
-                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6')
+                assertEquals(7, jdbc.queryForObject("""
+                        SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4', '5', '6', '7')
                         """, Integer.class));
                 if (run == 0) {
                     var competing = new ProcessBuilder(command.command()).redirectErrorStream(true)

@@ -75,6 +75,10 @@ public final class CrawlHistory {
             }
             jdbc.update("INSERT INTO audit_reports (job_id, schema_version, payload) VALUES (?, ?, ?)",
                     job.id(), schemaVersion, report);
+            jdbc.update("""
+                    INSERT INTO audit_regressions (audit_id, queued_at)
+                    SELECT id, finished_at FROM crawl_jobs WHERE id = ? AND original_schedule_id IS NOT NULL
+                    """, job.id());
         });
     }
 
@@ -102,7 +106,8 @@ public final class CrawlHistory {
             }
             insert(job, maxPages, delayMillis, maxDiscovered, maxPending);
             if (schedule != null) {
-                jdbc.update("UPDATE crawl_jobs SET schedule_id = ?, scheduled_job = TRUE WHERE id = ?", schedule.id(), job.id());
+                jdbc.update("UPDATE crawl_jobs SET schedule_id = ?, original_schedule_id = ?, scheduled_job = TRUE WHERE id = ?",
+                        schedule.id(), schedule.id(), job.id());
             }
             return true;
         }));
@@ -377,7 +382,7 @@ public final class CrawlHistory {
         }
     }
 
-    private void fenceWrite() {
+    void fenceWrite() {
         Integer pid = ownerPid;
         if (pid == null) return;
         // Recovery uses the exclusive form so it runs after any admitted write finishes.

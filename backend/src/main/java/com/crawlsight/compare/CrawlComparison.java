@@ -39,6 +39,24 @@ public final class CrawlComparison {
         return compare(AuditSnapshot.fromJson(before), AuditSnapshot.fromJson(after));
     }
 
+    public RegressionAnalysis analyzeRegression(JsonNode beforeReport, JsonNode afterReport) {
+        var before = AuditSnapshot.fromJson(beforeReport);
+        var after = AuditSnapshot.fromJson(afterReport);
+        var result = compare(before, after);
+        var confirmed = result.changes().stream()
+                .filter(change -> change.status() == Status.NEW && result.originMismatch() == null)
+                .filter(change -> {
+                    var verifier = verifiers.get(change.key().rule());
+                    var finding = after.findings().get(change.key());
+                    return verifier != null && verifier.confirmsResolution(
+                            new ResolutionVerifier.PriorFinding(change.key(), finding.evidence()), before.coverage());
+                })
+                .map(Change::key).toList();
+        return new RegressionAnalysis(result, confirmed);
+    }
+
+    public record RegressionAnalysis(Result comparison, List<Key> confirmedRegressionKeys) {}
+
     private Result compare(AuditSnapshot before, AuditSnapshot after) {
         var keys = new LinkedHashSet<>(before.findings().keySet());
         keys.addAll(after.findings().keySet());
