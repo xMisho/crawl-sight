@@ -115,19 +115,15 @@ public class SiteCrawler {
                     for (String link : page.internalLinks()) {
                         checkCancelled();
                         URI target = CrawlUrls.normalize(URI.create(link));
-                        if (discovered.contains(target)) {
-                            continue;
-                        }
-                        if (discovered.size() == maxDiscovered) {
-                            discoveryTruncated = true;
+                        boolean discoveryFull = discovered.size() == maxDiscovered;
+                        boolean queueFull = pending.size() == maxPending;
+                        if (discoveryFull || queueFull) {
+                            if (discovered.contains(target)) continue;
+                            discoveryTruncated |= discoveryFull;
+                            queueTruncated |= !discoveryFull;
                             break;
                         }
-                        if (pending.size() == maxPending) {
-                            queueTruncated = true;
-                            break;
-                        }
-                        discovered.add(target);
-                        pending.add(target);
+                        if (discovered.add(target)) pending.add(target);
                     }
                 }
             } catch (IOException exception) {

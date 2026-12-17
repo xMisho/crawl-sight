@@ -6,7 +6,7 @@ import { decode, pageSchema, instant, id } from './monitoringSchemas';
 
 export const recurrences = ['DAILY', 'WEEKLY', 'CUSTOM'] as const;
 const schedule = z.object({
-  id, url: z.url({ protocol: /^https?$/ }), maxPages: z.number().int().min(1).max(50),
+  id, url: z.url({ protocol: /^https?$/ }), maxPages: z.number().int().min(1).max(1000),
   delayMillis: z.number().int().min(100).max(10000), recurrence: z.enum(recurrences),
   intervalSeconds: z.number().int().min(900).max(2592000), enabled: z.boolean(),
   createdAt: instant, nextRunAt: instant, lastRunAt: instant.nullable(),

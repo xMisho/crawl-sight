@@ -49,7 +49,7 @@ as resolved. The Turkish hreflang target remains unverified because the later
 crawl did not inspect it. See the [machine-readable comparison](demo/dashboard/comparison-example.json).
 
 The server listens on loopback and is intended for local use. API crawls
-attempt up to 50 pages per run and inspect response HTML without executing
+attempt up to 50 pages per run by default and inspect response HTML without executing
 page JavaScript. Destination checks depend on observed coverage. Different
 crawl budgets or coverage can change findings counts, and unverified checks
 need further evidence.
@@ -374,7 +374,7 @@ curl -sS http://127.0.0.1:8080/api/v1/status
 
 The API supports crawl jobs with live progress and cancellation, audit report
 retrieval, local report comparison, and a catalogue of registered SEO rules.
-See the [API documentation](docs/api.md) for examples, limits, and error codes.
+See the [API documentation](docs/api.md) for examples, configurable crawl budgets, and error codes.
 
 Use `serve --postgres` to persist crawl jobs and reports across restarts.
 PostgreSQL mode also exposes website history, saved-report comparisons, and

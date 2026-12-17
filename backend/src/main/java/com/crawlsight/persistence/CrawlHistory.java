@@ -300,7 +300,7 @@ public final class CrawlHistory {
                     AND (recovery_after IS NULL OR recovery_after <= ?)
                 ORDER BY COALESCE(recovery_after, submitted_at), id LIMIT ?
                 """, (row, index) -> new QueuedScheduleJob(readJob(row, index), row.getLong("delay_millis"),
-                        row.getInt("recovery_attempts")), timestamp(now), limit);
+                        row.getInt("recovery_attempts"), row.getInt("max_discovered"), row.getInt("max_pending")), timestamp(now), limit);
     }
 
     public void deferRecovery(QueuedScheduleJob queued, Instant now, boolean validationFailed) {
@@ -319,7 +319,7 @@ public final class CrawlHistory {
         return find(id);
     }
 
-    public record QueuedScheduleJob(CrawlJob job, long delayMillis, int attempts) {}
+    public record QueuedScheduleJob(CrawlJob job, long delayMillis, int attempts, int maxDiscovered, int maxPending) {}
 
     private static CrawlSchedule readSchedule(java.sql.ResultSet row, int index) throws SQLException {
         return new CrawlSchedule(row.getObject("id", UUID.class), URI.create(row.getString("destination")),

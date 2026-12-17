@@ -1,4 +1,44 @@
-# Large-crawl memory benchmark
+# Large-crawl benchmark
+
+## v0.8.0 phase 1
+
+Build the current JAR, then run the benchmark with Python 3 and a JDK
+containing `java` and `jstat`.
+
+```sh
+mvn -f backend/pom.xml clean package
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --repeats 1
+```
+
+The script starts a controlled HTTP fixture on loopback for each size. Every
+100th page lacks a title. Each JSON trial verifies that all requested URLs were
+fetched successfully and that the missing-title findings match the exact
+expected URLs. The script also runs a no-export trial for each size. It samples
+heap usage and RSS about every 100 ms. See the historical methodology below.
+
+### Results
+
+Measured on 17 December 2026 with one trial per size and export mode. The
+reference is the published v0.7.0 JAR. The candidate is the v0.8.0 phase 1
+crawler. All trials completed at full coverage with zero fetch errors and no
+frontier truncation.
+
+| URLs | Baseline elapsed (s) | Candidate elapsed (s) | Baseline peak heap (MiB) | Candidate peak heap (MiB) | Candidate peak RSS (MiB) | JSON (MiB) | Missing titles verified |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 1.62 | 1.42 | 43.00 | 43.54 | 201.69 | 0.12 | 1 |
+| 500 | 2.48 | 2.16 | 56.68 | 51.38 | 186.59 | 0.61 | 5 |
+| 1000 | 3.91 | 3.15 | 49.28 | 57.83 | 221.17 | 1.22 | 10 |
+| 5000 | 11.10 | 11.24 | 62.56 | 62.75 | 212.58 | 6.18 | 50 |
+| 10000 | 21.33 | 21.33 | 84.23 | 78.22 | 255.39 | 12.38 | 100 |
+
+The 1,000-URL fixture produced a report below the API's 8 MiB report cap. The
+10,000-URL fixture exceeded it. The API ceiling remains opt-in up to 1,000
+pages with a default ceiling of 50. A report from a denser site can exceed
+the cap sooner. This benchmark uses the CLI at 1 ms pacing and does not
+predict production job duration. Samples include JVM and report overhead,
+and one trial per mode cannot establish a throughput or memory improvement.
+
+## Historical benchmark
 
 This benchmark uses a synthetic localhost site to compare small and
 near-discovery-limit crawls with and without JSON export. It measures the
@@ -14,8 +54,8 @@ mvn -f backend/pom.xml clean package
 python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar
 ```
 
-Use `--java` and `--jstat` to select executables from the same JDK. The defaults
-are 250 and 9,950 pages with two trials per combination. The script prints
+Use `--java` and `--jstat` to select executables from the same JDK. For the historical run, the sizes
+were 250 and 9,950 pages with two trials per combination. The script prints
 CSV measurements to standard output and deletes the temporary JSON reports
 when each trial ends.
 

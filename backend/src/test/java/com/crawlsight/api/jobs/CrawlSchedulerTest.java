@@ -41,7 +41,7 @@ class CrawlSchedulerTest {
         assertEquals(DUE.plus(Duration.ofDays(7)), weekly.nextAfter(DUE));
         assertThrows(IllegalArgumentException.class, () -> schedule(PUBLIC, 899));
         assertThrows(IllegalArgumentException.class, () -> schedule(PUBLIC, 2592001));
-        assertThrows(IllegalArgumentException.class, () -> new CrawlJobService.CrawlOptions(51, 500));
+        assertThrows(IllegalArgumentException.class, () -> new CrawlJobService.CrawlOptions(1001, 500));
     }
 
     @Test
@@ -99,7 +99,7 @@ class CrawlSchedulerTest {
 
     @Test
     @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
-    void resumesCommittedQueuedJobAfterRestartAndRejectsProhibitedDestination() throws Exception {
+    void resumesCommittedQueuedJobAfterConnectionLossAndRejectsProhibitedDestination() throws Exception {
         try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
             postgres.start();
             var db = new Database(postgres);
@@ -107,11 +107,17 @@ class CrawlSchedulerTest {
             db.history.createSchedule(schedule, true, DUE);
             var queued = new CrawlJob(schedule.jobId(), PUBLIC, CrawlJob.State.QUEUED, DUE, null, null, null,
                     new Progress(0, 0, 0, 0), OPTIONS.maxPages());
-            var previousLease = db.history.acquireExecutionLease();
-            try {
+            try (var previousLease = db.history.acquireExecutionLease()) {
                 assertTrue(db.history.enqueue(queued, OPTIONS.maxPages(), OPTIONS.delayMillis(), 1000, 250, schedule));
-            } finally {
-                CrawlHistory.releaseExecutionLease(previousLease);
+                int ownerPid;
+                try (var statement = previousLease.createStatement();
+                     var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+                    assertTrue(result.next());
+                    ownerPid = result.getInt(1);
+                }
+                assertEquals(Boolean.TRUE,
+                        db.jdbc.queryForObject("SELECT pg_terminate_backend(?, 5000)", Boolean.class, ownerPid));
+                assertFalse(previousLease.isValid(1));
             }
             assertEquals(DUE.plusSeconds(900), db.nextRun(schedule));
             var blocked = schedule(URI.create("http://service.internal/"), 900);
@@ -306,6 +312,85 @@ class CrawlSchedulerTest {
             assertFalse(db.history.enqueue(first, 10, 500, 1000, 250, schedule, false, true));
             assertEquals(DUE.plusSeconds(900), db.nextRun(schedule));
             assertEquals(0, db.countJobs());
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void recoveredValidationFailuresBackOffWithoutBlockingAnotherJob() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var db = new Database(postgres);
+            for (var url : List.of("https://fail-one.example/", "https://fail-two.example/", PUBLIC.toString())) {
+                var schedule = schedule(URI.create(url), 900);
+                db.history.createSchedule(schedule, true, DUE);
+                var job = new CrawlJob(schedule.jobId(), schedule.destination(), CrawlJob.State.QUEUED,
+                        DUE, null, null, null, new Progress(0, 0, 0, 0), OPTIONS.maxPages());
+                assertTrue(db.history.enqueue(job, 10, 500, 1000, 250, schedule));
+            }
+            var executed = new CountDownLatch(1);
+            var destinations = new DestinationPolicy(host -> {
+                if (host.startsWith("fail-")) throw new IllegalStateException("Resolver unavailable");
+                return List.of(InetAddress.getByAddress(new byte[]{8, 8, 8, 8}));
+            });
+            try (var jobs = service(db.history, destinations, (destination, options, progress) -> {
+                executed.countDown();
+                return new byte[]{1};
+            })) {
+                for (long seconds : new long[]{1, 16, 46, 106, 226}) {
+                    try (var sweep = scheduler(db.history, jobs, DUE.plusSeconds(seconds))) {
+                        sweep.tick();
+                    }
+                }
+                assertTrue(executed.await(5, TimeUnit.SECONDS));
+                assertEquals(2L, db.jdbc.queryForObject("""
+                        SELECT count(*) FROM crawl_jobs WHERE state = 'FAILED' AND recovery_attempts = 4
+                        """, Long.class));
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
+    void originRemainsBusyWhileCancelledWorkerUnwinds() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
+            postgres.start();
+            var db = new Database(postgres);
+            var started = new CountDownLatch(1);
+            var interrupted = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var destinations = new DestinationPolicy(host ->
+                    List.of(InetAddress.getByAddress(new byte[]{8, 8, 8, 8})));
+            try (var jobs = new CrawlJobService(destinations, (destination, options, progress) -> {
+                started.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException exception) {
+                    interrupted.countDown();
+                    release.await();
+                    throw exception;
+                }
+                return new byte[]{1};
+            }, new CrawlJobService.Limits(2, 3, Duration.ofMinutes(1), 10, Duration.ofMinutes(1)),
+                    1024, db.history, null, true)) {
+                try {
+                    var running = jobs.submit(PUBLIC);
+                    assertTrue(started.await(5, TimeUnit.SECONDS));
+                    assertEquals(CrawlJob.State.CANCELLED, jobs.cancel(running.id()).orElseThrow().state());
+                    assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+                    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                        var attempts = List.of(
+                                pool.submit(() -> assertThrows(CrawlHistory.OriginBusy.class,
+                                        () -> jobs.submit(PUBLIC.resolve("/second")))),
+                                pool.submit(() -> assertThrows(CrawlHistory.OriginBusy.class,
+                                        () -> jobs.submit(PUBLIC.resolve("/third")))));
+                        for (var attempt : attempts) attempt.get(5, TimeUnit.SECONDS);
+                    }
+                    assertEquals(1, db.countJobs());
+                } finally {
+                    release.countDown();
+                }
+            }
         }
     }
 

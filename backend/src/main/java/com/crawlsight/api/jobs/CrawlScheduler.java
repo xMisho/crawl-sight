@@ -59,6 +59,8 @@ final class CrawlScheduler implements AutoCloseable {
             for (var schedule : history.dueSchedules(now, BATCH_SIZE)) {
                 try {
                     jobs.submitSchedule(schedule, now);
+                } catch (CrawlJobService.BudgetExceeded exception) {
+                    history.recordAdmissionFailure(schedule, now, "CRAWL_BUDGET_EXCEEDED", exception.getMessage(), false);
                 } catch (DestinationPolicy.ProhibitedDestinationException exception) {
                     history.recordAdmissionFailure(schedule, now, "DESTINATION_PROHIBITED",
                             "Scheduled destination is not permitted.", true);

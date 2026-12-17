@@ -59,7 +59,7 @@ public class HtmlPageParser {
                 .toList();
         List<String> links = page.select("a[href]").stream()
                 .filter(element -> !element.attr("href").isBlank() && !element.attr("href").strip().startsWith("#"))
-                .map(element -> element.absUrl("href").split("#", 2)[0])
+                .map(element -> withoutFragment(element.absUrl("href")))
                 .filter(link -> sameOrigin(link, url))
                 .distinct()
                 .toList();
@@ -112,6 +112,11 @@ public class HtmlPageParser {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
+    }
+
+    private static String withoutFragment(String url) {
+        int fragment = url.indexOf('#');
+        return fragment < 0 ? url : url.substring(0, fragment);
     }
 
     private static boolean sameOrigin(String link, URI page) {

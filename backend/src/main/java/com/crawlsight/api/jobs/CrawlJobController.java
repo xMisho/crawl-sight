@@ -31,7 +31,7 @@ public class CrawlJobController {
         if (request.url() == null || request.url().isBlank() || request.url().length() > 4096) {
             throw new IllegalArgumentException("Provide a crawl URL of at most 4096 characters.");
         }
-        int maxPages = request.maxPages() == null ? 20 : request.maxPages();
+        int maxPages = CrawlJobService.pageBudget(request.maxPages(), request.preset());
         long delayMillis = request.delayMillis() == null ? 1000 : request.delayMillis();
         var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis));
         return ResponseEntity.accepted().location(URI.create("/api/v1/jobs/" + job.id())).body(job);
@@ -107,5 +107,5 @@ public class CrawlJobController {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(code, message));
     }
 
-    public record CrawlRequest(String url, Integer maxPages, Long delayMillis) {}
+    public record CrawlRequest(String url, Integer maxPages, Long delayMillis, CrawlJobService.Preset preset) {}
 }

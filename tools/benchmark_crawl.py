@@ -3,6 +3,7 @@
 
 import argparse
 import functools
+import json
 import re
 import shutil
 import subprocess
@@ -44,8 +45,9 @@ class Fixture(BaseHTTPRequestHandler):
 
         heading = f"Benchmark page {index}"
         navigation = "".join(f'<a href="/page/{target}">Page {target}</a>' for target in links)
+        title = f"<title>{heading}</title>" if index % 100 else ""
         html = (
-            f'<html><head><title>{heading}</title><meta name="description" '
+            f'<html><head>{title}<meta name="description" '
             f'content="Synthetic metadata for benchmark page {index}.">'
             f'</head><body><h1>{heading}</h1><h2>Sample section</h2>{BODY_TEXT}{navigation}</body></html>'
         )
@@ -129,6 +131,17 @@ def measure(java, jstat, jar, origin, pages, export_json):
         if not peak_rss:
             raise RuntimeError("No RSS samples. Check that ps can read the Java process.")
         peak_heap, samples = peak_heap_kib(heap.read_text(encoding="utf-8"))
+        if export_json:
+            audit = json.loads(report.read_text(encoding="utf-8"))
+            expected_sources = {origin if index == 0 else f"{origin}page/{index}"
+                                for index in range(0, pages, 100)}
+            actual_sources = [finding["key"]["source"] for finding in audit["findings"]
+                              if finding["key"]["rule"] == "MISSING_PAGE_TITLE"]
+            coverage = audit["coverage"]
+            if (set(actual_sources) != expected_sources or len(actual_sources) != len(expected_sources)
+                    or len(coverage["urls"]) != pages
+                    or any(item["state"] != "FETCHED" or item["statusCode"] != 200 for item in coverage["urls"])):
+                raise RuntimeError("Unexpected report coverage or missing-title finding set.")
         return elapsed, peak_heap / 1024, peak_rss / 1024, report.stat().st_size if export_json else 0, samples
 
 
@@ -137,18 +150,17 @@ def main():
     parser.add_argument("jar", type=Path, help="built CrawlSight executable JAR")
     parser.add_argument("--java", default=shutil.which("java"), help="path to java")
     parser.add_argument("--jstat", default=shutil.which("jstat"), help="path to the matching JDK's jstat")
-    parser.add_argument("--small", type=int, default=250)
-    parser.add_argument("--large", type=int, default=9950)
+    parser.add_argument("--sizes", nargs="+", type=int, default=[100, 500, 1000, 5000, 10000])
     parser.add_argument("--repeats", type=int, default=2)
     options = parser.parse_args()
     if not options.java or not options.jstat or not options.jar.is_file():
         parser.error("provide a built JAR and a JDK containing java and jstat")
-    if not 2 <= options.small <= options.large <= 10_000 or options.repeats < 1:
-        parser.error("use 2–10,000 pages, small no larger than large, and at least one repeat")
+    if any(not 2 <= size <= 10_000 for size in options.sizes) or options.repeats < 1:
+        parser.error("use 2–10,000 pages per fixture and at least one repeat")
 
-    print("pages,export_json,trial,elapsed_seconds,sampled_peak_heap_mib,sampled_peak_rss_mib,json_bytes,heap_samples",
+    print("pages,export_json,trial,elapsed_seconds,sampled_peak_heap_mib,sampled_peak_rss_mib,json_bytes,heap_samples,verified_missing_titles",
           flush=True)
-    for pages in (options.small, options.large):
+    for pages in options.sizes:
         handler = functools.partial(Fixture, page_count=pages)
         with HTTPServer(("127.0.0.1", 0), handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -160,7 +172,7 @@ def main():
                         elapsed, heap, rss, size, samples = measure(
                             options.java, options.jstat, options.jar.resolve(), origin, pages, mode,
                         )
-                        print(f"{pages},{str(mode).lower()},{trial},{elapsed:.2f},{heap:.2f},{rss:.2f},{size},{samples}",
+                        print(f"{pages},{str(mode).lower()},{trial},{elapsed:.2f},{heap:.2f},{rss:.2f},{size},{samples},{(pages + 99) // 100 if mode else ''}",
                               flush=True)
             finally:
                 server.shutdown()

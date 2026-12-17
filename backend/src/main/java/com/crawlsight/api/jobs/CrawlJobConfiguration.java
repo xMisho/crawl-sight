@@ -26,14 +26,16 @@ import java.time.Instant;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CrawlJobConfiguration {
-    static final int MAX_DISCOVERED = 1000;
-    static final int MAX_PENDING = 250;
-
     @Bean
     CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history,
-                              ObjectProvider<ExecutionLease> lease, ObjectProvider<DestinationPolicy> destinationPolicy) {
+                              ObjectProvider<ExecutionLease> lease, ObjectProvider<DestinationPolicy> destinationPolicy,
+                              @Value("${crawlsight.crawl.max-pages:50}") int maxPages,
+                              @Value("${crawlsight.crawl.max-discovered:1000}") int maxDiscovered,
+                              @Value("${crawlsight.crawl.max-pending:250}") int maxPending,
+                              @Value("${crawlsight.crawl.timeout-seconds:120}") int timeoutSeconds) {
         return createJobs(destinationPolicy.getIfAvailable(DestinationPolicy::new), crawler, audits,
-                history.getIfAvailable(), lease.getIfAvailable());
+                history.getIfAvailable(), lease.getIfAvailable(),
+                new CrawlJobService.Budget(maxPages, maxDiscovered, maxPending, timeoutSeconds));
     }
 
     @Bean
@@ -142,19 +144,24 @@ class CrawlJobConfiguration {
 
     static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
                                       CrawlHistory history, ExecutionLease lease) {
-        var limits = new CrawlJobService.Limits(2, 8, Duration.ofMinutes(2), 20, Duration.ofMinutes(15));
+        return createJobs(destinations, crawler, audits, history, lease, CrawlJobService.Budget.DEFAULT);
+    }
+
+    static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
+                                              CrawlHistory history, ExecutionLease lease, CrawlJobService.Budget budget) {
+        var limits = new CrawlJobService.Limits(2, 8, Duration.ofSeconds(budget.timeoutSeconds()), 20, Duration.ofMinutes(15));
         var jobs = new CrawlJobService(destinations, (destination, options, progress) -> {
             var started = Instant.now();
             var crawl = crawler.crawlApproved(destination, options.maxPages(), Duration.ofMillis(options.delayMillis()),
-                    MAX_DISCOVERED, MAX_PENDING, progress);
+                    options.maxDiscovered(), options.maxPending(), progress);
             var finished = Instant.now();
             if (Thread.interrupted()) throw new InterruptedException();
             var findings = audits.audit(crawl);
-            var config = new AuditJson.Configuration(options.maxPages(), MAX_DISCOVERED, MAX_PENDING, options.delayMillis());
+            var config = new AuditJson.Configuration(options.maxPages(), options.maxDiscovered(), options.maxPending(), options.delayMillis());
             var output = new ReportOutput();
             AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
             return output.bytes.toByteArray();
-        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease, true);
+        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease, true, budget);
         if (lease != null) lease.watch(jobs::leaseLost);
         return jobs;
     }

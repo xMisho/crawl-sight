@@ -58,9 +58,28 @@ curl -i http://127.0.0.1:8080/api/v1/jobs \
   --data '{"url":"https://example.com/","maxPages":10,"delayMillis":1000}'
 ```
 
-`url` is required. `maxPages` defaults to 20 and accepts 1–50.
-`delayMillis` defaults to 1000 and accepts 100–10000. Each job can discover
-up to 1000 URLs and hold up to 250 pending URLs.
+The request requires `url`. Use either `maxPages` or `preset` (`SMALL` = 50,
+`MEDIUM` = 250, `LARGE` = 1000). Omitting both requests 20 pages.
+`delayMillis` accepts 100–10000 and defaults to 1000. The default server still
+accepts up to 50 pages, discovers up to 1000 URLs, holds up to 250 pending URLs,
+and gives jobs 120 seconds from execution start.
+
+Configure the server with JVM properties before `-jar`:
+
+| Property under `crawlsight.crawl` | Default | Allowed |
+| --- | ---: | --- |
+| `max-pages` | 50 | 1–1000 |
+| `max-discovered` | 1000 | Page ceiling up to 10000 |
+| `max-pending` | 250 | 1 up to the lower of discovery cap and 2000 |
+| `timeout-seconds` | 120 | 1–3600 |
+
+For example, enable the Large preset with
+`java -Dcrawlsight.crawl.max-pages=1000 -Dcrawlsight.crawl.max-discovered=4000 -Dcrawlsight.crawl.timeout-seconds=1200 -jar crawl-sight-0.7.0.jar serve`.
+Set the timeout with request pacing and destination latency in mind.
+Larger budgets still enforce the 8 MiB serialized API report limit and database
+quotas. Dense discovery can exhaust the queue or discovery cap before reaching
+the page budget. Recovered jobs preserve their stored frontier limits and fail
+visibly if those limits exceed the current server configuration.
 
 | Method and path | Response |
 | --- | --- |
@@ -212,7 +231,7 @@ sizes range from 1 to 50.
 | GET | `/schedules/{id}/jobs` | Paginated crawl history with job states and failure reasons |
 
 Create and update take a JSON body containing `url`, `recurrence` (`DAILY`,
-`WEEKLY`, or `CUSTOM`), optional `maxPages` and `delayMillis`, and optional
+`WEEKLY`, or `CUSTOM`), optional `maxPages` or `preset` as above, optional `delayMillis`, and optional
 `nextRunAt` as an ISO 8601 UTC instant. Custom recurrence requires
 `intervalSeconds` between 900 and 2592000. Create accepts `enabled` and
 defaults to enabled and due immediately. Update preserves the next execution

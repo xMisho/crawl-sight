@@ -44,6 +44,7 @@ public final class CrawlJobService implements AutoCloseable {
     private final ScheduledThreadPoolExecutor timers;
     private boolean closed;
     private final boolean limitOrigin;
+    private final Budget budget;
     private final java.util.Set<URI> executingOrigins = new java.util.HashSet<>();
     private final CrawlJobConfiguration.ExecutionLease lease;
     private int admitting;
@@ -74,7 +75,13 @@ public final class CrawlJobService implements AutoCloseable {
 
     CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
                     CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease, boolean limitOrigin) {
+        this(destinations, work, limits, retainedReportBytes, history, lease, limitOrigin, Budget.DEFAULT);
+    }
+
+    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
+                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease, boolean limitOrigin, Budget budget) {
         this.lease = lease;
+        this.budget = budget;
         this.history = history;
         this.limitOrigin = limitOrigin;
         this.work = Objects.requireNonNull(work);
@@ -114,8 +121,9 @@ public final class CrawlJobService implements AutoCloseable {
         return submit(schedule.destination(), schedule.options(), schedule, now, true);
     }
 
-    void validateScheduleDestination(URI url) {
-        destinations.approve(url);
+    void validateSchedule(CrawlSchedule schedule) {
+        budget.checkPages(schedule.options().maxPages());
+        destinations.approve(schedule.destination());
     }
 
     private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now,
@@ -123,6 +131,8 @@ public final class CrawlJobService implements AutoCloseable {
         synchronized (lock) {
             requireOpen();
         }
+        budget.checkPages(options.maxPages());
+        options = new CrawlOptions(options.maxPages(), options.delayMillis(), budget.maxDiscovered(), budget.maxPending());
         ApprovedDestination destination = destinations.approve(url);
         UUID id = schedule == null || manualRun ? UUID.randomUUID() : schedule.jobId();
         var job = new CrawlJob(id, destination.url(), State.QUEUED, schedule == null ? Instant.now() : now,
@@ -147,9 +157,9 @@ public final class CrawlJobService implements AutoCloseable {
         try {
             if (schedule == null && !limitOrigin) {
                 history.enqueue(job, options.maxPages(), options.delayMillis(),
-                        CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING);
+                        options.maxDiscovered(), options.maxPending());
             } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    CrawlJobConfiguration.MAX_DISCOVERED, CrawlJobConfiguration.MAX_PENDING, schedule, manualRun, limitOrigin)) {
+                    options.maxDiscovered(), options.maxPending(), schedule, manualRun, limitOrigin)) {
                 return Optional.empty();
             }
             synchronized (lock) {
@@ -173,7 +183,11 @@ public final class CrawlJobService implements AutoCloseable {
         }
         reserveAdmission();
         try {
-            var options = new CrawlOptions(job.maxPages(), queued.delayMillis());
+            budget.checkPages(job.maxPages());
+            var options = new CrawlOptions(job.maxPages(), queued.delayMillis(), queued.maxDiscovered(), queued.maxPending());
+            if (options.maxDiscovered() > budget.maxDiscovered() || options.maxPending() > budget.maxPending()) {
+                throw new BudgetExceeded("Stored frontier exceeds the current crawl budget.");
+            }
             var destination = destinations.approve(job.destination());
             synchronized (lock) {
                 requireOpen();
@@ -182,6 +196,9 @@ public final class CrawlJobService implements AutoCloseable {
                     dispatch(new Entry(job, destination, options));
                 }
             }
+        } catch (BudgetExceeded exception) {
+            history.update(job.snapshot(State.FAILED, null, Instant.now(), exception.getMessage(),
+                    job.progress()), State.QUEUED);
         } catch (DestinationPolicy.ProhibitedDestinationException exception) {
             history.update(job.snapshot(State.FAILED, null, Instant.now(),
                     "Scheduled destination is no longer permitted.", job.progress()), State.QUEUED);
@@ -528,10 +545,51 @@ public final class CrawlJobService implements AutoCloseable {
         byte[] run(ApprovedDestination destination, CrawlOptions options, Consumer<Progress> progress) throws Exception;
     }
 
-    public record CrawlOptions(int maxPages, long delayMillis) {
+    enum Preset {
+        SMALL(50), MEDIUM(250), LARGE(1000);
+
+        final int pages;
+
+        Preset(int pages) {
+            this.pages = pages;
+        }
+    }
+
+    static int pageBudget(Integer maxPages, Preset preset) {
+        if (maxPages != null && preset != null) throw new IllegalArgumentException("Specify maxPages or preset.");
+        return preset == null ? (maxPages == null ? 20 : maxPages) : preset.pages;
+    }
+
+    record Budget(int maxPages, int maxDiscovered, int maxPending, int timeoutSeconds) {
+        static final Budget DEFAULT = new Budget(50, 1000, 250, 120);
+
+        Budget {
+            if (maxPages < 1 || maxPages > 1000 || maxDiscovered < maxPages || maxDiscovered > 10000
+                    || maxPending < 1 || maxPending > Math.min(maxDiscovered, 2000)
+                    || timeoutSeconds < 1 || timeoutSeconds > 3600) {
+                throw new IllegalArgumentException("Invalid server crawl budget.");
+            }
+        }
+
+        void checkPages(int pages) {
+            if (pages > maxPages) throw new BudgetExceeded("Use maxPages 1–" + maxPages + ".");
+        }
+    }
+
+    static final class BudgetExceeded extends IllegalArgumentException {
+        BudgetExceeded(String message) {
+            super(message);
+        }
+    }
+
+    public record CrawlOptions(int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
+        public CrawlOptions(int maxPages, long delayMillis) {
+            this(maxPages, delayMillis, Budget.DEFAULT.maxDiscovered(), Budget.DEFAULT.maxPending());
+        }
+
         public CrawlOptions {
-            if (maxPages < 1 || maxPages > 50 || delayMillis < 100 || delayMillis > 10_000) {
-                throw new IllegalArgumentException("Use maxPages 1–50 and delayMillis 100–10000.");
+            if (maxPages < 1 || maxPages > 1000 || delayMillis < 100 || delayMillis > 10_000) {
+                throw new IllegalArgumentException("Use maxPages 1–1000 and delayMillis 100–10000.");
             }
         }
     }

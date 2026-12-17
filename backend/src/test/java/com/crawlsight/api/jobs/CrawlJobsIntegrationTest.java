@@ -63,10 +63,18 @@ class CrawlJobsIntegrationTest {
 
     @Test
     void cancelsAnInFlightPinnedRequestWithoutContinuingTheCrawl() throws Exception {
-        try (var site = new Site(); var jobs = jobs(site.origin())) {
+        try (var site = new Site(1000); var jobs = jobs(site.origin(), null, null, new CrawlJobService.Budget(1000, 2000, 400, 600))) {
             MockMvc api = mvc(jobs);
-            String job = submit(api, site.origin(), 4);
+            var accepted = api.perform(local(post(JOBS)).contentType("application/json")
+                    .content(JSON.writeValueAsString(java.util.Map.of("url", site.origin().toString(), "preset", "LARGE"))))
+                    .andReturn().getResponse();
+            assertEquals(202, accepted.getStatus());
+            String job = accepted.getHeader("Location");
             assertTrue(site.slowStarted.await(5, TimeUnit.SECONDS));
+            var running = read(api, job);
+            assertEquals(1000, running.path("maxPages").asInt());
+            assertEquals(401, running.at("/progress/discoveredUrls").asInt());
+            assertEquals(400, running.at("/progress/pendingUrls").asInt());
             var cancelled = api.perform(local(post(job + "/cancel"))).andReturn().getResponse();
             assertEquals(200, cancelled.getStatus());
             assertEquals("CANCELLED", JSON.readTree(cancelled.getContentAsByteArray()).path("state").asString());
@@ -196,10 +204,15 @@ class CrawlJobsIntegrationTest {
 
     private static CrawlJobService jobs(URI fixture, com.crawlsight.persistence.CrawlHistory history,
                                         CrawlJobConfiguration.ExecutionLease lease) {
+        return jobs(fixture, history, lease, CrawlJobService.Budget.DEFAULT);
+    }
+
+    private static CrawlJobService jobs(URI fixture, com.crawlsight.persistence.CrawlHistory history,
+                                        CrawlJobConfiguration.ExecutionLease lease, CrawlJobService.Budget budget) {
         var fetcher = new HttpFetcher();
         var crawler = new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher);
         var policy = new DestinationPolicy(host -> fail("Unexpected DNS lookup: " + host), fixture);
-        return CrawlJobConfiguration.createJobs(policy, crawler, new SeoAuditEngine(List.of(new MissingPageTitle())), history, lease);
+        return CrawlJobConfiguration.createJobs(policy, crawler, new SeoAuditEngine(List.of(new MissingPageTitle())), history, lease, budget);
     }
 
     private static MockMvc mvc(CrawlJobService jobs) {
@@ -247,9 +260,17 @@ class CrawlJobsIntegrationTest {
         private final AtomicInteger additionalRequests = new AtomicInteger();
 
         private Site() throws IOException {
+            this(0);
+        }
+
+        private Site(int extraLinks) throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/robots.txt", exchange -> reply(exchange, "text/plain", "User-agent: *\nDisallow:"));
-            server.createContext("/", exchange -> reply(exchange, "text/html", "<title>Fixture</title><a href='/slow'>Next</a>"));
+            var homepage = new StringBuilder("<title>Fixture</title><a href='/slow'>Next</a>");
+            for (int i = 0; i < extraLinks; i++) {
+                homepage.append("<a href='/extra/").append(i).append("'>Extra</a>");
+            }
+            server.createContext("/", exchange -> reply(exchange, "text/html", homepage.toString()));
             server.createContext("/slow", exchange -> {
                 slowStarted.countDown();
                 try {

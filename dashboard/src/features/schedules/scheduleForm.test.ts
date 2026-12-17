@@ -12,7 +12,7 @@ it('converts local schedule input to the corresponding UTC instant', () => {
 
 it('rejects unsupported destinations, limits and impossible local times', () => {
   for (const invalid of [{ url: 'https://user:password@example.test/' }, { url: 'ftp://example.test/' },
-    { maxPages: '51' }, { delayMillis: '99' }, { recurrence: 'CUSTOM', intervalMinutes: '14' },
+    { maxPages: '1001' }, { delayMillis: '99' }, { recurrence: 'CUSTOM', intervalMinutes: '14' },
     { next: '2027-02-30T09:30' }] as const) {
     expect(() => scheduleInput({ ...initial, ...invalid })).toThrow();
   }

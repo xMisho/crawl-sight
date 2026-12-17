@@ -199,6 +199,29 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await changes.getByRole('button', { name: 'Missing page title', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Before evidence' }).getByText('Fixture', { exact: true })).toBeVisible();
 
+    const evidenceMessage = 'Full evidence exceeded the configured retention limit.';
+    await docker('docker', ['exec', container, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',
+      `BEGIN;
+        UPDATE audit_regressions SET result_gzip = NULL, evidence_unavailable = '${evidenceMessage}'
+          WHERE audit_id = '${auditId}';
+        WITH original AS (
+          DELETE FROM crawl_notifications WHERE job_id = '${auditId}' RETURNING *
+        )
+        INSERT INTO crawl_notifications (id, event_key, type, severity, schedule_id, job_id, created_at, details)
+        SELECT id, event_key, type, severity, schedule_id, job_id, created_at,
+               details || jsonb_build_object('findings', jsonb_build_array(repeat('x', 9000)))
+          FROM original;
+        COMMIT;`]);
+    await page.reload();
+    await expect(page.getByText(evidenceMessage)).toBeVisible();
+    await expect(changes).toHaveCount(0);
+    const alerts = await page.request.get(origin + '/api/v1/notifications?unread=true');
+    expect((await alerts.json()).items[0].details).toMatchObject({ previewOmitted: true });
+    await page.getByRole('link', { name: 'Notifications, 1 unread', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Confirmed regression', exact: true })).toBeVisible();
+    await page.getByText('Related records').click();
+    await expect(page.getByRole('link', { name: 'View regression evidence' })).toBeVisible();
+
     await page.goto(scheduleUrl);
     await page.getByRole('button', { name: 'Run now' }).click();
     await expect(page).toHaveURL(/\/dashboard\/crawls\/[a-f0-9-]+$/);

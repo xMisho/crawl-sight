@@ -45,7 +45,7 @@ public class CrawlScheduleController {
     public ResponseEntity<ScheduleView> create(@RequestBody ScheduleRequest input) {
         Instant now = Instant.now();
         var schedule = input.config(UUID.randomUUID(), now);
-        jobs.validateScheduleDestination(schedule.destination());
+        jobs.validateSchedule(schedule);
         if (!history.createScheduleWithinQuota(schedule, !Boolean.FALSE.equals(input.enabled()), now, quota)) {
             throw new ScheduleQuotaExceeded();
         }
@@ -62,7 +62,7 @@ public class CrawlScheduleController {
         if (input.enabled() != null) throw new IllegalArgumentException("Use pause or resume to change enabled state.");
         var schedule = input.config(id, Instant.now());
         history.schedule(id).orElseThrow(UnknownSchedule::new);
-        jobs.validateScheduleDestination(schedule.destination());
+        jobs.validateSchedule(schedule);
         return ScheduleView.from(history.editSchedule(schedule, input.nextRunAt()).orElseThrow(UnknownSchedule::new));
     }
 
@@ -164,7 +164,7 @@ public class CrawlScheduleController {
     }
 
     public record ScheduleRequest(String url, Integer maxPages, Long delayMillis, CrawlSchedule.Recurrence recurrence,
-                                  Integer intervalSeconds, Instant nextRunAt, Boolean enabled) {
+                                  Integer intervalSeconds, Instant nextRunAt, Boolean enabled, CrawlJobService.Preset preset) {
         CrawlSchedule config(UUID id, Instant now) {
             if (url == null || url.length() > 4096 || recurrence == null) {
                 throw new IllegalArgumentException("Provide a crawl URL and recurrence.");
@@ -181,7 +181,7 @@ public class CrawlScheduleController {
                 throw new IllegalArgumentException("Provide an absolute HTTP(S) crawl URL without credentials.");
             }
             return new CrawlSchedule(id, destination,
-                    new CrawlJobService.CrawlOptions(maxPages == null ? 20 : maxPages, delayMillis == null ? 1000 : delayMillis),
+                    new CrawlJobService.CrawlOptions(CrawlJobService.pageBudget(maxPages, preset), delayMillis == null ? 1000 : delayMillis),
                     recurrence, seconds, nextRunAt == null ? now : nextRunAt);
         }
     }

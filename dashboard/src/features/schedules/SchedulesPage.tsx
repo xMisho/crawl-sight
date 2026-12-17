@@ -150,7 +150,7 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
     <form className="report-section" onSubmit={submit} noValidate>
       <fieldset disabled={save.isPending} className="report-section">
         <Input label="Website URL" type="url" value={fields.url} onChange={event => change('url', event.target.value)} />
-        <Input label="Maximum pages" type="number" min="1" max="50" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
+        <Input label="Maximum pages" type="number" min="1" max="1000" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
         <Input label="Request delay (ms)" type="number" min="100" max="10000" value={fields.delayMillis} onChange={event => change('delayMillis', event.target.value)} />
         <label className="field">Recurrence<select className="input" value={fields.recurrence} onChange={event => change('recurrence', event.target.value)}>
           <option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="CUSTOM">Custom</option>

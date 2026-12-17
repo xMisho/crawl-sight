@@ -7,7 +7,7 @@ const fieldsSchema = z.object({
     const url = new URL(value);
     return !!url.hostname && !url.username && !url.password && /^https?:\/\//i.test(value) && !/[\s\\]/.test(value);
   }, 'Enter an HTTP or HTTPS URL without credentials.'),
-  maxPages: z.coerce.number().int().min(1).max(50),
+  maxPages: z.coerce.number().int().min(1).max(1000),
   delayMillis: z.coerce.number().int().min(100).max(10000),
   recurrence: z.enum(recurrences),
 });
@@ -24,7 +24,7 @@ export function initialFields(schedule?: Schedule) {
 
 export function scheduleInput(fields: ReturnType<typeof initialFields>, existing?: Schedule): ScheduleInput {
   const parsed = fieldsSchema.safeParse({ ...fields, url: fields.url.trim() });
-  if (!parsed.success) throw new Error('Enter an HTTP(S) URL without credentials, 1–50 pages, and a delay of 100–10000 ms.');
+  if (!parsed.success) throw new Error('Enter an HTTP(S) URL without credentials, 1–1000 pages, and a delay of 100–10000 ms.');
   const requestedSeconds = parsed.data.recurrence === 'DAILY' ? 86400
     : parsed.data.recurrence === 'WEEKLY' ? 604800 : Number(fields.intervalMinutes) * 60;
   const intervalSeconds = Math.round(requestedSeconds);
