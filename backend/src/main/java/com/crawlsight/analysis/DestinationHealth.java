@@ -50,7 +50,7 @@ public final class DestinationHealth implements SeoRule {
                 if (response == null) continue;
                 if (isError(response.statusCode())) {
                     add(findings, CANONICAL_ERROR, source, target, "", response);
-                } else if (isRedirect(response.statusCode())) {
+                } else if (CrawlUrls.isRedirect(response.statusCode())) {
                     add(findings, CANONICAL_REDIRECT, source, target, "", response);
                 }
             }
@@ -66,7 +66,7 @@ public final class DestinationHealth implements SeoRule {
                 Cancellation.check();
                 URI target = CrawlUrls.normalize(URI.create(value));
                 var response = responses.get(target);
-                if (response != null && isRedirect(response.statusCode())) {
+                if (response != null && CrawlUrls.isRedirect(response.statusCode())) {
                     add(findings, LINK_REDIRECT, source, target, "", response);
                 }
             }
@@ -82,13 +82,6 @@ public final class DestinationHealth implements SeoRule {
 
     private static boolean isError(int status) {
         return status >= 400 && status < 600;
-    }
-
-    private static boolean isRedirect(int status) {
-        return switch (status) {
-            case 300, 301, 302, 303, 307, 308 -> true;
-            default -> false;
-        };
     }
 
     public record Finding(String rule, URI source, URI target, String language, int statusCode,

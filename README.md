@@ -234,7 +234,8 @@ normalized destinations.
 
 Destination checks use HTTP responses recorded in the same crawl. CrawlSight
 discovers pages through same-origin internal links. A canonical or hreflang
-declaration alone does not schedule a request, and redirects are not followed.
+declaration alone does not schedule a request. API crawls can opt in to
+following redirects within the approved origin and crawl scope.
 For example, a canonical target linked from another crawled page can be
 checked if the crawler visits it. An external target, a target skipped by
 robots.txt, or a target beyond the crawl limits has no observed HTTP status.
@@ -374,7 +375,8 @@ curl -sS http://127.0.0.1:8080/api/v1/status
 
 The API supports crawl jobs with live progress and cancellation, audit report
 retrieval, local report comparison, and a catalogue of registered SEO rules.
-See the [API documentation](docs/api.md) for examples, configurable crawl budgets, and error codes.
+See the [API documentation](docs/api.md) for examples, configurable crawl budgets,
+advanced URL filtering, and error codes.
 
 Use `serve --postgres` to persist crawl jobs and reports across restarts.
 PostgreSQL mode also exposes website history, saved-report comparisons, and

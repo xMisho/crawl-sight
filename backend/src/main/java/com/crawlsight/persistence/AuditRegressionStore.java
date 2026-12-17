@@ -59,6 +59,7 @@ public final class AuditRegressionStore {
                     AND prior.destination = current_job.destination
                     AND prior.max_pages = current_job.max_pages AND prior.delay_millis = current_job.delay_millis
                     AND prior.max_discovered = current_job.max_discovered AND prior.max_pending = current_job.max_pending
+                    AND prior.crawl_scope = current_job.crawl_scope
                     AND prior_report.schema_version = current_report.schema_version
                 ORDER BY prior.finished_at DESC, prior.id DESC LIMIT 1
                 """, (row, index) -> new Report(row.getObject(1, UUID.class), row.getBytes(2)), auditId)

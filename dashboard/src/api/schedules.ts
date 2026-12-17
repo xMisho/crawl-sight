@@ -10,11 +10,12 @@ const schedule = z.object({
   delayMillis: z.number().int().min(100).max(10000), recurrence: z.enum(recurrences),
   intervalSeconds: z.number().int().min(900).max(2592000), enabled: z.boolean(),
   createdAt: instant, nextRunAt: instant, lastRunAt: instant.nullable(),
+  scope: z.record(z.string(), z.unknown()).optional(),
   retryAfter: instant.nullable(), lastJobId: id.nullable(), lastError: z.string().nullable(),
 });
 export type Schedule = z.infer<typeof schedule>;
 export type ScheduleInput = Pick<Schedule, 'url' | 'maxPages' | 'delayMillis' | 'recurrence' | 'intervalSeconds'>
-  & { nextRunAt?: string; enabled?: boolean };
+  & { nextRunAt?: string; enabled?: boolean; scope?: Record<string, unknown> };
 
 const path = (scheduleId: string) => `/schedules/${encodeURIComponent(scheduleId)}` as const;
 export const schedulesQuery = (page: number) => queryOptions({

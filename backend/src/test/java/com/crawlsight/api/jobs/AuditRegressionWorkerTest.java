@@ -65,7 +65,10 @@ class AuditRegressionWorkerTest {
             assertEquals("NO_BASELINE", state(jdbc, baseline));
 
             var changed = START.plusSeconds(900);
-            history.editSchedule(config(schedule, URL.resolve("/other"), 10, changed), changed).orElseThrow();
+            var scope = new com.crawlsight.crawler.CrawlScope(null, 1, null, null, null, null, null, null, false, 0, null);
+            var scoped = new CrawlSchedule(schedule, URL, new CrawlJobService.CrawlOptions(20, 100, scope),
+                    CrawlSchedule.Recurrence.CUSTOM, 900, changed);
+            history.editSchedule(scoped, changed).orElseThrow();
             UUID incompatible = complete(history, schedule, changed, report(true, false));
             tick(store, history, changed.plusSeconds(5));
             assertEquals("NO_BASELINE", state(jdbc, incompatible));

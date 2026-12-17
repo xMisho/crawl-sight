@@ -153,11 +153,11 @@ class CrawlJobConfiguration {
         var jobs = new CrawlJobService(destinations, (destination, options, progress) -> {
             var started = Instant.now();
             var crawl = crawler.crawlApproved(destination, options.maxPages(), Duration.ofMillis(options.delayMillis()),
-                    options.maxDiscovered(), options.maxPending(), progress);
+                    options.maxDiscovered(), options.maxPending(), progress, options.scope());
             var finished = Instant.now();
             if (Thread.interrupted()) throw new InterruptedException();
             var findings = audits.audit(crawl);
-            var config = new AuditJson.Configuration(options.maxPages(), options.maxDiscovered(), options.maxPending(), options.delayMillis());
+            var config = new AuditJson.Configuration(options.maxPages(), options.maxDiscovered(), options.maxPending(), options.delayMillis(), options.scope());
             var output = new ReportOutput();
             AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
             return output.bytes.toByteArray();

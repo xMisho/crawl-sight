@@ -164,7 +164,7 @@ public class CrawlScheduleController {
     }
 
     public record ScheduleRequest(String url, Integer maxPages, Long delayMillis, CrawlSchedule.Recurrence recurrence,
-                                  Integer intervalSeconds, Instant nextRunAt, Boolean enabled, CrawlJobService.Preset preset) {
+                                  Integer intervalSeconds, Instant nextRunAt, Boolean enabled, CrawlJobService.Preset preset, com.crawlsight.crawler.CrawlScope scope) {
         CrawlSchedule config(UUID id, Instant now) {
             if (url == null || url.length() > 4096 || recurrence == null) {
                 throw new IllegalArgumentException("Provide a crawl URL and recurrence.");
@@ -181,20 +181,21 @@ public class CrawlScheduleController {
                 throw new IllegalArgumentException("Provide an absolute HTTP(S) crawl URL without credentials.");
             }
             return new CrawlSchedule(id, destination,
-                    new CrawlJobService.CrawlOptions(CrawlJobService.pageBudget(maxPages, preset), delayMillis == null ? 1000 : delayMillis),
+                    new CrawlJobService.CrawlOptions(CrawlJobService.pageBudget(maxPages, preset), delayMillis == null ? 1000 : delayMillis, scope),
                     recurrence, seconds, nextRunAt == null ? now : nextRunAt);
         }
     }
 
     public record ScheduleView(UUID id, URI url, int maxPages, long delayMillis, CrawlSchedule.Recurrence recurrence,
                                int intervalSeconds, boolean enabled, Instant createdAt, Instant nextRunAt,
-                               Instant lastRunAt, UUID lastJobId, Instant retryAfter, String lastError) {
+                               Instant lastRunAt, UUID lastJobId, Instant retryAfter, String lastError,
+                               com.crawlsight.crawler.CrawlScope scope) {
         static ScheduleView from(ScheduleStatus status) {
             var config = status.config();
             return new ScheduleView(config.id(), config.destination(), config.options().maxPages(),
                     config.options().delayMillis(), config.recurrence(), config.intervalSeconds(), status.enabled(),
                     status.createdAt(), config.dueAt(), status.lastRunAt(), status.lastJobId(),
-                    status.retryAfter(), status.lastError());
+                    status.retryAfter(), status.lastError(), config.options().scope());
         }
     }
 

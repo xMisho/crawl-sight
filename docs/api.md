@@ -156,8 +156,10 @@ approved addresses along with the URL. The crawler's approved-destination
 entry point uses those same addresses for the entire crawl, including
 robots.txt. The transport keeps the URL hostname for the HTTP Host header,
 TLS SNI, and certificate verification. It connects directly and restricts
-requests to the approved origin and port. It does not follow redirects or
-fall back to system DNS. A crawl of another origin needs separate admission.
+requests to the approved origin and port. The transport never falls back to
+system DNS. When redirect following is enabled, the crawler admits each
+redirect target through its same-origin frontier. A crawl of another origin
+needs separate admission.
 The standalone CLI retains its existing HTTP behavior.
 
 The integration tests authorize one exact IPv4 loopback fixture origin
@@ -211,6 +213,53 @@ Job admission returns HTTP 507 with `JOB_STORAGE_FULL` when the persistent job
 quota is reached. An accepted job that exceeds the report quota at completion
 ends in `FAILED` and has no saved report. See [database setup](database.md)
 for retention and quota settings.
+
+## Advanced crawl scope
+
+Set an optional `scope` object in manual job requests and schedule create or
+update requests. Save that object on a schedule to reuse it for recurring
+audits. A missing scope uses the original single-seed, whole-origin behavior,
+preserves query parameters and records redirects without following them.
+
+```json
+{
+  "url": "https://example.com/docs/",
+  "maxPages": 50,
+  "scope": {
+    "subdirectory": "/docs",
+    "maxDepth": 4,
+    "additionalSeeds": ["https://example.com/docs/start"],
+    "includePaths": ["/docs"],
+    "excludePaths": ["/docs/archive"],
+    "excludeRegex": ["[?&]preview="],
+    "excludeParameters": ["session"],
+    "removeTrackingParameters": true,
+    "maxQueryVariantsPerPath": 20,
+    "maxRedirectHops": 3
+  }
+}
+```
+
+- Path rules match a segment prefix. Regex rules use RE2 syntax and search the
+  raw path followed by the normalized query. Exclusions win. When an inclusion
+  list is configured, at least one inclusion rule must match. Each pattern
+  list is limited to 16 entries of at most 256 characters.
+- Up to 16 additional absolute seeds must share the primary URL's approved
+  origin and pass its filters. Seeds are depth zero. Links and followed
+  redirects advance depth by one, and use the same breadth-first frontier.
+- Tracking removal strips common UTM fields and click IDs. Custom exclusions
+  match decoded parameter names. The remaining query order, repeated keys, and
+  encoded values are preserved. The optional per-path variant limit counts
+  query-bearing URLs; the global frontier limits still apply.
+- Redirect following is opt-in and bounded to 10 hops. Every additional
+  request consumes the page budget and obeys robots.txt, request pacing, scope,
+  and the pinned origin. The report keeps original statuses and Location
+  declarations. Its redirect chains describe observed hops and mark cycles.
+- Schema-v1 reports add effective scope, bounded filtered URL evidence, and
+  observed redirect chains. Robots skips remain separate. Automated regression
+  baselines require matching scope settings. Legacy jobs and schedules migrate
+  with the original defaults.
+
 
 ## Schedule management
 

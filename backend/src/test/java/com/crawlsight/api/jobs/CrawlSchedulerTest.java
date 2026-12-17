@@ -103,7 +103,10 @@ class CrawlSchedulerTest {
         try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
             postgres.start();
             var db = new Database(postgres);
-            var schedule = schedule(PUBLIC, 900);
+            var scope = new com.crawlsight.crawler.CrawlScope(null, 2, null, null, null, null, null, null, true, 2, 20);
+            var optionsBeforeRestart = new CrawlJobService.CrawlOptions(OPTIONS.maxPages(), OPTIONS.delayMillis(), scope);
+            var schedule = new CrawlSchedule(UUID.randomUUID(), PUBLIC, optionsBeforeRestart,
+                    CrawlSchedule.Recurrence.CUSTOM, 900, DUE);
             db.history.createSchedule(schedule, true, DUE);
             var queued = new CrawlJob(schedule.jobId(), PUBLIC, CrawlJob.State.QUEUED, DUE, null, null, null,
                     new Progress(0, 0, 0, 0), OPTIONS.maxPages());
@@ -126,7 +129,7 @@ class CrawlSchedulerTest {
             var restarted = new CrawlHistory(db.jdbc, db.transactions);
             try (var lease = restarted.acquireExecutionLease();
                  var jobs = service(restarted, (destination, options, progress) -> {
-                     assertEquals(OPTIONS, options);
+                     assertEquals(optionsBeforeRestart, options);
                      executed.countDown();
                      return new byte[]{1};
                  });
@@ -198,7 +201,7 @@ class CrawlSchedulerTest {
                 var api = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
                         .addFilters(new com.crawlsight.api.ApiRequestFilter()).build();
                 String config = """
-                        {"url":"https://example.test/","recurrence":"DAILY","nextRunAt":"2026-12-15T09:15:00Z","enabled":false}
+                        {"url":"https://example.test/","recurrence":"DAILY","nextRunAt":"2026-12-15T09:15:00Z","scope":{"removeTrackingParameters":true,"maxDepth":2},"enabled":false}
                         """;
                 String collection = "/api/v1/schedules";
                 assertEquals(403, exchange(api, "POST", collection,
@@ -216,6 +219,7 @@ class CrawlSchedulerTest {
                         "{\"url\":\"https://example.test/\",\"recurrence\":\"WEEKLY\"}").getStatus());
                 assertEquals(200, exchange(api, "PUT", path, config.replace(",\"enabled\":false", "")).getStatus());
                 var schedule = db.history.schedule(id).orElseThrow().config();
+                assertEquals(2, new CrawlHistory(db.jdbc, db.transactions).schedule(id).orElseThrow().config().options().scope().maxDepth());
                 var first = threads.submit(() -> exchange(api, "POST", path + "/run", null));
                 var second = threads.submit(() -> exchange(api, "POST", path + "/run", null));
                 var responses = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));

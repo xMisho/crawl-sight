@@ -9,6 +9,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.URI;
+import com.crawlsight.crawler.CrawlScope;
+import tools.jackson.databind.json.JsonMapper;
 import java.sql.Timestamp;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -102,6 +104,12 @@ public final class CrawlHistory {
 
     public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
                            CrawlSchedule schedule, boolean manualRun, boolean limitOrigin) {
+        return enqueue(job, maxPages, delayMillis, maxDiscovered, maxPending, schedule, manualRun, limitOrigin,
+                schedule == null ? CrawlScope.DEFAULT : schedule.options().scope());
+    }
+
+    public boolean enqueue(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending,
+                           CrawlSchedule schedule, boolean manualRun, boolean limitOrigin, CrawlScope scope) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
             fenceWrite();
             if (schedule != null && !claimSchedule(schedule, job, manualRun)) return false;
@@ -110,7 +118,7 @@ public final class CrawlHistory {
             if (jdbc.queryForObject("SELECT count(*) FROM crawl_jobs", Long.class) >= storage.maxJobs()) {
                 throw new StorageQuotaExceeded();
             }
-            insert(job, maxPages, delayMillis, maxDiscovered, maxPending);
+            insert(job, maxPages, delayMillis, maxDiscovered, maxPending, scope);
             if (schedule != null) {
                 jdbc.update("UPDATE crawl_jobs SET schedule_id = ?, original_schedule_id = ?, scheduled_job = TRUE WHERE id = ?",
                         schedule.id(), schedule.id(), job.id());
@@ -167,11 +175,11 @@ public final class CrawlHistory {
     public void createSchedule(CrawlSchedule schedule, boolean enabled, Instant createdAt) {
         jdbc.update("""
                 INSERT INTO crawl_schedules (id, enabled, destination, max_pages, delay_millis,
-                    recurrence, interval_seconds, created_at, next_run_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    recurrence, interval_seconds, created_at, next_run_at, crawl_scope)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                 """, schedule.id(), enabled, schedule.destination().toString(), schedule.options().maxPages(),
                 schedule.options().delayMillis(), schedule.recurrence().name(), schedule.intervalSeconds(),
-                timestamp(createdAt), timestamp(schedule.dueAt()));
+                timestamp(createdAt), timestamp(schedule.dueAt()), encodeScope(schedule.options().scope()));
     }
 
     public Optional<ScheduleStatus> schedule(UUID id) {
@@ -207,10 +215,10 @@ public final class CrawlHistory {
             }
             jdbc.update("""
                     UPDATE crawl_schedules SET destination = ?, max_pages = ?, delay_millis = ?, recurrence = ?,
-                        interval_seconds = ?, next_run_at = ?, retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
+                        interval_seconds = ?, next_run_at = ?, crawl_scope = ?::jsonb, retry_after = NULL, last_error = NULL, blocked_since = NULL, blocked_code = NULL WHERE id = ?
                     """, updated.destination().toString(), updated.options().maxPages(), updated.options().delayMillis(),
                     updated.recurrence().name(), updated.intervalSeconds(),
-                    timestamp(explicitNextRun == null ? existing.dueAt() : explicitNextRun), updated.id());
+                    timestamp(explicitNextRun == null ? existing.dueAt() : explicitNextRun), encodeScope(updated.options().scope()), updated.id());
             return schedule(updated.id());
         });
     }
@@ -269,7 +277,7 @@ public final class CrawlHistory {
                             blocked_since = CASE WHEN blocked_code = ? THEN blocked_since ELSE ? END,
                             blocked_code = ?
                         WHERE id = ? AND enabled AND next_run_at = ? AND destination = ?
-                            AND max_pages = ? AND delay_millis = ? AND recurrence = ? AND interval_seconds = ?
+                            AND max_pages = ? AND delay_millis = ? AND recurrence = ? AND interval_seconds = ? AND crawl_scope = ?::jsonb
                             AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE schedule_id = crawl_schedules.id
                                 AND state IN ('QUEUED', 'RUNNING'))
                         RETURNING id, blocked_since
@@ -288,7 +296,7 @@ public final class CrawlHistory {
                     """, timestamp(now.plusSeconds(60)), reason, code, timestamp(now), code,
                     schedule.id(), timestamp(schedule.dueAt()), schedule.destination().toString(),
                     schedule.options().maxPages(), schedule.options().delayMillis(), schedule.recurrence().name(),
-                    schedule.intervalSeconds(), code, timestamp(schedule.dueAt()), rejected, timestamp(now.minusSeconds(300)), "admission:" + schedule.jobId() + ":" + code,
+                    schedule.intervalSeconds(), encodeScope(schedule.options().scope()), code, timestamp(schedule.dueAt()), rejected, timestamp(now.minusSeconds(300)), "admission:" + schedule.jobId() + ":" + code,
                     rejected ? "DESTINATION_REJECTED" : "ADMISSION_BLOCKED", timestamp(now),
                     schedule.destination().toString(), reason, code);
         });
@@ -300,7 +308,7 @@ public final class CrawlHistory {
                     AND (recovery_after IS NULL OR recovery_after <= ?)
                 ORDER BY COALESCE(recovery_after, submitted_at), id LIMIT ?
                 """, (row, index) -> new QueuedScheduleJob(readJob(row, index), row.getLong("delay_millis"),
-                        row.getInt("recovery_attempts"), row.getInt("max_discovered"), row.getInt("max_pending")), timestamp(now), limit);
+                        row.getInt("recovery_attempts"), row.getInt("max_discovered"), row.getInt("max_pending"), decodeScope(row.getString("crawl_scope"))), timestamp(now), limit);
     }
 
     public void deferRecovery(QueuedScheduleJob queued, Instant now, boolean validationFailed) {
@@ -319,16 +327,26 @@ public final class CrawlHistory {
         return find(id);
     }
 
-    public record QueuedScheduleJob(CrawlJob job, long delayMillis, int attempts, int maxDiscovered, int maxPending) {}
+    public record QueuedScheduleJob(CrawlJob job, long delayMillis, int attempts, int maxDiscovered, int maxPending, CrawlScope scope) {}
 
     private static CrawlSchedule readSchedule(java.sql.ResultSet row, int index) throws SQLException {
         return new CrawlSchedule(row.getObject("id", UUID.class), URI.create(row.getString("destination")),
-                new CrawlOptions(row.getInt("max_pages"), row.getLong("delay_millis")),
+                new CrawlOptions(row.getInt("max_pages"), row.getLong("delay_millis"), decodeScope(row.getString("crawl_scope"))),
                 CrawlSchedule.Recurrence.valueOf(row.getString("recurrence")), row.getInt("interval_seconds"),
                 instant(row.getTimestamp("next_run_at")));
     }
 
-    private void insert(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
+    private static final JsonMapper SCOPE_JSON = JsonMapper.builder().build();
+
+    private static String encodeScope(CrawlScope scope) {
+        return scope.equals(CrawlScope.DEFAULT) ? "{}" : SCOPE_JSON.writeValueAsString(scope);
+    }
+
+    private static CrawlScope decodeScope(String json) {
+        return SCOPE_JSON.readValue(json, CrawlScope.class);
+    }
+
+    private void insert(CrawlJob job, int maxPages, long delayMillis, int maxDiscovered, int maxPending, CrawlScope scope) {
         var url = job.destination();
         String scheme = url.getScheme().toLowerCase(Locale.ROOT);
         String host = url.getHost().toLowerCase(Locale.ROOT);
@@ -346,12 +364,12 @@ public final class CrawlHistory {
         jdbc.update("""
                 INSERT INTO crawl_jobs (id, destination, state, submitted_at, started_at, finished_at,
                     origin_id, max_pages, delay_millis, max_discovered, max_pending,
-                    attempted_pages, discovered_urls, pending_urls, robots_skipped)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    attempted_pages, discovered_urls, pending_urls, robots_skipped, crawl_scope)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                 """, job.id(), url.toString(), job.state().name(), Timestamp.from(job.submittedAt()),
                 timestamp(job.startedAt()), timestamp(job.finishedAt()), origin,
                 maxPages, delayMillis, maxDiscovered, maxPending, job.progress().attemptedPages(),
-                job.progress().discoveredUrls(), job.progress().pendingUrls(), job.progress().robotsSkipped());
+                job.progress().discoveredUrls(), job.progress().pendingUrls(), job.progress().robotsSkipped(), encodeScope(scope));
     }
 
     public boolean update(CrawlJob job, State expected) {

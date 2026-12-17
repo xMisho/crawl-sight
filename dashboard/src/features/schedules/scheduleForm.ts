@@ -42,5 +42,5 @@ export function scheduleInput(fields: ReturnType<typeof initialFields>, existing
     }
     nextRunAt = date.toISOString();
   }
-  return { ...parsed.data, intervalSeconds, nextRunAt };
+  return { ...parsed.data, intervalSeconds, nextRunAt, ...(existing?.scope ? { scope: existing.scope } : {}) };
 }

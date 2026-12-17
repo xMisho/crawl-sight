@@ -1,6 +1,7 @@
 package com.crawlsight.export;
 
 import com.crawlsight.crawler.CrawlUrls;
+import com.crawlsight.crawler.CrawlScope;
 import com.crawlsight.crawler.SiteCrawler.CrawlResult;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
@@ -38,7 +39,7 @@ public final class AuditJson {
     public static void write(OutputStream output, URI startUrl, CrawlResult crawl, List<SeoFinding> findings,
                              CrawlMetadata metadata) throws IOException {
         var coverage = new Coverage(crawl.discoveredUrls(), crawl.discoveryTruncated(),
-                crawl.queueTruncated(), crawl.robotsError(), urls(crawl));
+                crawl.queueTruncated(), crawl.robotsError(), urls(crawl), crawl.filteredUrls(), redirects(crawl, metadata.configuration()));
         var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl),
                 metadata.startedAt().toString(), metadata.finishedAt().toString(), metadata.configuration(), coverage,
                 findings.stream().map(AuditJson::finding).toList());
@@ -69,6 +70,37 @@ public final class AuditJson {
         return urls;
     }
 
+    private static List<RedirectChain> redirects(CrawlResult crawl, Configuration configuration) {
+        if (configuration.scope() == null || configuration.scope().maxRedirectHops() == 0
+                || crawl.entries().isEmpty()) return List.of();
+        var observed = new java.util.LinkedHashMap<URI, RedirectHop>();
+        var rules = configuration.scope().rules(crawl.entries().getFirst().url());
+        for (var entry : crawl.entries()) {
+            var page = entry.page();
+            if (page == null || !CrawlUrls.isRedirect(page.statusCode()) || page.redirectLocation() == null) continue;
+            var target = page.redirectLocation().resolvedUrl();
+            if (target != null && CrawlUrls.isHttpUrlWithoutCredentials(target)) {
+                observed.put(entry.url(), new RedirectHop(entry.url(), page.statusCode(), rules.normalize(target)));
+            }
+        }
+        var chains = new ArrayList<RedirectChain>();
+        for (var source : observed.keySet()) {
+            var steps = new ArrayList<RedirectHop>();
+            var visited = new java.util.HashSet<URI>();
+            URI url = source;
+            while (steps.size() < configuration.scope().maxRedirectHops() && observed.containsKey(url) && visited.add(url)) {
+                var hop = observed.get(url);
+                steps.add(hop);
+                url = hop.target();
+            }
+            chains.add(new RedirectChain(source, List.copyOf(steps), visited.contains(url)));
+        }
+        return chains;
+    }
+
+    private record RedirectHop(URI url, int status, URI target) {}
+    private record RedirectChain(URI source, List<RedirectHop> hops, boolean loop) {}
+
     private static Finding finding(SeoFinding finding) {
         var classification = finding.classification();
         return new Finding(finding.key(), finding.message(), classification.severity(),
@@ -77,13 +109,19 @@ public final class AuditJson {
 
     public record CrawlMetadata(Instant startedAt, Instant finishedAt, Configuration configuration) {}
 
-    public record Configuration(int maxPages, int maxDiscoveredUrls, int maxPendingUrls, long delayMillis) {}
+    public record Configuration(int maxPages, int maxDiscoveredUrls, int maxPendingUrls, long delayMillis, CrawlScope scope) {
+        public Configuration(int maxPages, int maxDiscoveredUrls, int maxPendingUrls, long delayMillis) {
+            this(maxPages, maxDiscoveredUrls, maxPendingUrls, delayMillis, null);
+        }
+    }
 
     private record Report(int schemaVersion, URI startUrl, String startedAt, String finishedAt,
                           Configuration configuration, Coverage coverage, List<Finding> findings) {}
 
     private record Coverage(int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
-                            String robotsError, List<UrlCoverage> urls) {}
+                            String robotsError, List<UrlCoverage> urls,
+                            List<com.crawlsight.crawler.SiteCrawler.FilteredUrl> filteredUrls,
+                            List<RedirectChain> redirectChains) {}
 
     private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html,
                                PageInspection.UrlDeclaration redirectLocation) {}

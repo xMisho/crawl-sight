@@ -50,7 +50,7 @@ public class SiteCrawler {
 
         URI seed = CrawlUrls.normalize(startUrl);
         try (var requests = fetcher.openSession(seed, delay)) {
-            return crawl(seed, maxPages, maxDiscovered, maxPending, requests, ignored -> {});
+            return crawl(seed, maxPages, maxDiscovered, maxPending, requests, ignored -> {}, CrawlScope.DEFAULT);
         }
     }
 
@@ -62,10 +62,16 @@ public class SiteCrawler {
     public CrawlResult crawlApproved(ApprovedDestination destination, int maxPages, Duration delay,
                                      int maxDiscovered, int maxPending, Consumer<Progress> progress)
             throws IOException, InterruptedException {
+        return crawlApproved(destination, maxPages, delay, maxDiscovered, maxPending, progress, CrawlScope.DEFAULT);
+    }
+
+    public CrawlResult crawlApproved(ApprovedDestination destination, int maxPages, Duration delay,
+                                     int maxDiscovered, int maxPending, Consumer<Progress> progress, CrawlScope scope)
+            throws IOException, InterruptedException {
         validateLimits(maxPages, delay, maxDiscovered, maxPending);
         checkCancelled();
         try (var requests = fetcher.openApprovedSession(destination, delay)) {
-            return crawl(destination.url(), maxPages, maxDiscovered, maxPending, requests, progress);
+            return crawl(destination.url(), maxPages, maxDiscovered, maxPending, requests, progress, scope);
         }
     }
 
@@ -85,23 +91,36 @@ public class SiteCrawler {
     }
 
     private CrawlResult crawl(URI seed, int maxPages, int maxDiscovered, int maxPending,
-                              HttpFetcher.RequestSession requests, Consumer<Progress> progress)
+                              HttpFetcher.RequestSession requests, Consumer<Progress> progress, CrawlScope scope)
             throws InterruptedException {
         checkCancelled();
-        progress.accept(new Progress(0, 1, 1, 0));
+        var rules = scope.rules(seed);
+        var seeds = rules.seeds(seed);
+        if (seeds.size() > Math.min(maxPending, maxDiscovered)) {
+            throw new IllegalArgumentException("Seeds exceed the frontier budget.");
+        }
+        progress.accept(new Progress(0, seeds.size(), seeds.size(), 0));
         RobotsPolicy robots = RobotsPolicy.load(seed, requests);
-        Queue<URI> pending = new ArrayDeque<>();
+        Queue<Visit> pending = new ArrayDeque<>();
+        var filtered = new java.util.LinkedHashMap<URI, String>();
+        var queryVariants = new java.util.HashMap<String, Integer>();
         Set<URI> discovered = new HashSet<>();
         List<CrawlEntry> entries = new ArrayList<>();
         List<URI> robotsSkipped = new ArrayList<>();
         boolean discoveryTruncated = false;
         boolean queueTruncated = false;
-        pending.add(seed);
-        discovered.add(seed);
+        for (URI start : seeds) {
+            pending.add(new Visit(start, 0, 0));
+            discovered.add(start);
+            if (scope.maxQueryVariantsPerPath() != null && start.getRawQuery() != null) {
+                queryVariants.merge(start.getRawPath(), 1, Integer::sum);
+            }
+        }
 
         while (!pending.isEmpty() && entries.size() < maxPages) {
             checkCancelled();
-            URI url = pending.remove();
+            Visit visit = pending.remove();
+            URI url = visit.url();
             if (!robots.allows(url)) {
                 robotsSkipped.add(url);
                 progress.accept(new Progress(entries.size(), discovered.size(), pending.size(), robotsSkipped.size()));
@@ -110,20 +129,44 @@ public class SiteCrawler {
             try {
                 PageInspection page = inspector.inspect(url, requests);
                 checkCancelled();
+                if (scope.removeTrackingParameters() || !scope.excludeParameters().isEmpty()) {
+                    page = normalizeObservation(page, rules);
+                }
                 entries.add(new CrawlEntry(url, page, null));
-                if (page.statusCode() >= 200 && page.statusCode() < 300) {
-                    for (String link : page.internalLinks()) {
-                        checkCancelled();
-                        URI target = CrawlUrls.normalize(URI.create(link));
-                        boolean discoveryFull = discovered.size() == maxDiscovered;
-                        boolean queueFull = pending.size() == maxPending;
-                        if (discoveryFull || queueFull) {
-                            if (discovered.contains(target)) continue;
-                            discoveryTruncated |= discoveryFull;
-                            queueTruncated |= !discoveryFull;
-                            break;
+                boolean followRedirect = scope.maxRedirectHops() > visit.redirectHops()
+                        && CrawlUrls.isRedirect(page.statusCode())
+                        && page.redirectLocation() != null && page.redirectLocation().resolvedUrl() != null;
+                List<String> links = followRedirect ? List.of(page.redirectLocation().resolvedUrl().toString())
+                        : page.statusCode() >= 200 && page.statusCode() < 300 ? page.internalLinks() : List.of();
+                for (String link : links) {
+                    checkCancelled();
+                    URI raw = URI.create(link);
+                    if (!CrawlUrls.isHttpUrlWithoutCredentials(raw)) continue;
+                    URI target = rules.normalize(raw);
+                    int depth = visit.depth() + 1;
+                    String rejection = rules.rejection(target, depth);
+                    if (rejection != null) {
+                        if (!discovered.contains(target) && filtered.size() < maxDiscovered) filtered.putIfAbsent(target, rejection);
+                        continue;
+                    }
+                    boolean trackQuery = scope.maxQueryVariantsPerPath() != null && target.getRawQuery() != null;
+                    if (trackQuery && queryVariants.getOrDefault(target.getRawPath(), 0) >= scope.maxQueryVariantsPerPath()) {
+                        if (!discovered.contains(target) && filtered.size() < maxDiscovered) {
+                            filtered.putIfAbsent(target, "QUERY_VARIANTS");
                         }
-                        if (discovered.add(target)) pending.add(target);
+                        continue;
+                    }
+                    boolean discoveryFull = discovered.size() == maxDiscovered;
+                    boolean queueFull = pending.size() == maxPending;
+                    if (discoveryFull || queueFull) {
+                        if (discovered.contains(target)) continue;
+                        discoveryTruncated |= discoveryFull;
+                        queueTruncated |= !discoveryFull;
+                        break;
+                    }
+                    if (discovered.add(target)) {
+                        pending.add(new Visit(target, depth, followRedirect ? visit.redirectHops() + 1 : 0));
+                        if (trackQuery) queryVariants.merge(target.getRawPath(), 1, Integer::sum);
                     }
                 }
             } catch (IOException exception) {
@@ -137,19 +180,41 @@ public class SiteCrawler {
 
         checkCancelled();
         return new CrawlResult(List.copyOf(entries), pending.size(), List.copyOf(robotsSkipped),
-                robots.error(), discovered.size(), discoveryTruncated, queueTruncated, List.copyOf(pending));
+                robots.error(), discovered.size(), discoveryTruncated, queueTruncated, pending.stream().map(Visit::url).toList(),
+                filtered.entrySet().stream().map(e -> new FilteredUrl(e.getKey(), e.getValue())).toList());
+    }
+
+    private static PageInspection normalizeObservation(PageInspection page, CrawlScope.Rules rules) {
+        return new PageInspection(page.statusCode(), page.title(), page.metaDescription(), page.headings(),
+                page.canonicalUrl(), page.internalLinks().stream()
+                    .map(link -> rules.observedTarget(URI.create(link)).toString()).distinct().toList(), page.html(),
+                page.hreflang().stream().map(link -> new PageInspection.Hreflang(link.language(),
+                        rules.observedTarget(link.target()))).distinct().toList(),
+                page.canonicalDeclarations().stream().map(link -> link.resolvedUrl() == null ? link
+                        : new PageInspection.UrlDeclaration(link.rawValue(), rules.observedTarget(link.resolvedUrl()))).toList(),
+                page.invalidHreflang(), page.metaRobots(), page.xRobotsTags(), page.redirectLocation());
     }
 
     private static void checkCancelled() throws InterruptedException {
         if (Thread.interrupted()) throw new InterruptedException();
     }
 
+    private record Visit(URI url, int depth, int redirectHops) {}
+
+    public record FilteredUrl(URI url, String reason) {}
+
     public record Progress(int attemptedPages, int discoveredUrls, int pendingUrls, int robotsSkipped) {}
 
     public record CrawlResult(List<CrawlEntry> entries, int remainingUrls,
                               List<URI> robotsSkipped, String robotsError,
                               int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
-                              List<URI> unvisitedUrls) {
+                              List<URI> unvisitedUrls, List<FilteredUrl> filteredUrls) {
+        public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped, String robotsError,
+                           int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated, List<URI> unvisitedUrls) {
+            this(entries, remainingUrls, robotsSkipped, robotsError, discoveredUrls, discoveryTruncated, queueTruncated,
+                    unvisitedUrls, List.of());
+        }
+
         public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped,
                            String robotsError) {
             this(entries, remainingUrls, robotsSkipped, robotsError,

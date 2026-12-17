@@ -38,6 +38,17 @@ the cap sooner. This benchmark uses the CLI at 1 ms pacing and does not
 predict production job duration. Samples include JVM and report overhead,
 and one trial per mode cannot establish a throughput or memory improvement.
 
+## 1,000-page API completion check
+
+The phase 2 candidate used the same 1,000-page fixture, with a test-only
+approval for its exact loopback origin, the Large preset, a 100 ms request
+delay, and a 240-second job timeout. The job reached `COMPLETED` in 106.7
+seconds including polling. The report endpoint returned 1,281,673 bytes and
+recorded 1,000 successful fetches, no frontier truncation, and all 10 seeded
+missing-title findings. This run checked the packaged API path in temporary
+storage mode. PostgreSQL persistence and recovery are covered separately by
+integration tests.
+
 ## Historical benchmark
 
 This benchmark uses a synthetic localhost site to compare small and

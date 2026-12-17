@@ -107,6 +107,71 @@ class CrawlJobsIntegrationTest {
     }
 
     @Test
+    void appliesScopeDepthQueryLimitsAndRedirectLoopThroughTheApi() throws Exception {
+        var requested = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                String path = exchange.getRequestURI().getPath();
+                requested.add(exchange.getRequestURI().toString());
+                if (path.equals("/docs/loop") || path.equals("/docs/next")) {
+                    exchange.getResponseHeaders().set("Location", path.equals("/docs/loop") ? "next" : "loop");
+                    exchange.sendResponseHeaders(302, -1);
+                    return;
+                }
+                boolean robots = path.equals("/robots.txt");
+                String body = robots ? "User-agent: *\nDisallow: /docs/private"
+                        : path.equals("/docs/item") ? "<a href='/docs/deep'>Depth</a>"
+                        : """
+                          <a href='/docs/item?id=1&amp;utm_source=one'>One</a>
+                          <a href='/docs/item?id=1&amp;utm_source=two'>Duplicate</a>
+                          <a href='/docs/item?id=2'>Two</a>
+                          <a href='/docs/item?id=3'>Three</a>
+                          <a href='/docs/loop'>Redirect</a>
+                          <a href='/docs/private'>Robots</a>
+                          <a href='/docs/excluded'>Excluded</a>
+                          <a href='/docs-old/outside'>Outside</a>
+                          """;
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", robots ? "text/plain" : "text/html");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+        try (var jobs = jobs(origin)) {
+            var api = mvc(jobs);
+            String body = """
+                    {"url":"%sdocs/","delayMillis":100,"scope":{
+                      "subdirectory":"/docs","maxDepth":2,"removeTrackingParameters":true,
+                      "maxQueryVariantsPerPath":2,"additionalSeeds":["%sdocs/seed"],
+                      "includePaths":["/docs"],"excludeRegex":["excluded$","deep$"],"maxRedirectHops":2}}
+                    """.formatted(origin, origin);
+            var invalid = api.perform(local(post(JOBS)).contentType("application/json")
+                    .content(body.replace("excluded$", "["))).andReturn().getResponse();
+            assertEquals(400, invalid.getStatus());
+            assertTrue(requested.isEmpty());
+            var accepted = api.perform(local(post(JOBS)).contentType("application/json").content(body))
+                    .andReturn().getResponse();
+            assertEquals(202, accepted.getStatus(), accepted.getContentAsString());
+            String job = accepted.getHeader("Location");
+            await(api, job, "COMPLETED");
+            var report = read(api, job + "/report");
+            assertEquals(List.of("/robots.txt", "/docs/", "/docs/seed", "/docs/item?id=1", "/docs/item?id=2",
+                    "/docs/loop", "/docs/next"), List.copyOf(requested));
+            assertEquals(2, report.at("/configuration/scope/maxDepth").asInt());
+            assertTrue(report.at("/coverage/redirectChains/0/loop").asBoolean());
+            assertEquals(302, report.at("/coverage/redirectChains/0/hops/0/status").asInt());
+            assertTrue(report.at("/coverage/filteredUrls").toString().contains("QUERY_VARIANTS"));
+            assertTrue(report.at("/coverage/filteredUrls").toString().contains("SUBDIRECTORY"));
+            assertTrue(report.at("/coverage/urls").toString().contains("SKIPPED_ROBOTS"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
     void persistsRealApiCrawlAndStopsAdmissionWhenTheLeaseConnectionDies() throws Exception {
         try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine");

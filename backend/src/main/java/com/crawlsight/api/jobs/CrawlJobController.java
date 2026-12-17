@@ -33,7 +33,7 @@ public class CrawlJobController {
         }
         int maxPages = CrawlJobService.pageBudget(request.maxPages(), request.preset());
         long delayMillis = request.delayMillis() == null ? 1000 : request.delayMillis();
-        var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis));
+        var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis, request.scope()));
         return ResponseEntity.accepted().location(URI.create("/api/v1/jobs/" + job.id())).body(job);
     }
 
@@ -107,5 +107,5 @@ public class CrawlJobController {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(code, message));
     }
 
-    public record CrawlRequest(String url, Integer maxPages, Long delayMillis, CrawlJobService.Preset preset) {}
+    public record CrawlRequest(String url, Integer maxPages, Long delayMillis, CrawlJobService.Preset preset, com.crawlsight.crawler.CrawlScope scope) {}
 }

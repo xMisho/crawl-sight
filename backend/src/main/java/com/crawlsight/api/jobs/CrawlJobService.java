@@ -10,6 +10,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 
 import java.net.URI;
+import com.crawlsight.crawler.CrawlScope;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -123,7 +124,17 @@ public final class CrawlJobService implements AutoCloseable {
 
     void validateSchedule(CrawlSchedule schedule) {
         budget.checkPages(schedule.options().maxPages());
+        validateScope(schedule.destination(), schedule.options().scope());
         destinations.approve(schedule.destination());
+    }
+
+    private void validateScope(URI url, CrawlScope scope) {
+        if (!com.crawlsight.crawler.CrawlUrls.isHttpUrlWithoutCredentials(url)) {
+            throw new IllegalArgumentException("Enter an absolute HTTP(S) URL without credentials.");
+        }
+        if (scope.rules(url).seeds(url).size() > budget.maxPending()) {
+            throw new IllegalArgumentException("Seeds exceed the frontier budget.");
+        }
     }
 
     private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now,
@@ -132,7 +143,8 @@ public final class CrawlJobService implements AutoCloseable {
             requireOpen();
         }
         budget.checkPages(options.maxPages());
-        options = new CrawlOptions(options.maxPages(), options.delayMillis(), budget.maxDiscovered(), budget.maxPending());
+        options = new CrawlOptions(options.maxPages(), options.delayMillis(), budget.maxDiscovered(), budget.maxPending(), options.scope());
+        validateScope(url, options.scope());
         ApprovedDestination destination = destinations.approve(url);
         UUID id = schedule == null || manualRun ? UUID.randomUUID() : schedule.jobId();
         var job = new CrawlJob(id, destination.url(), State.QUEUED, schedule == null ? Instant.now() : now,
@@ -155,11 +167,11 @@ public final class CrawlJobService implements AutoCloseable {
         }
         reserveAdmission();
         try {
-            if (schedule == null && !limitOrigin) {
+            if (schedule == null && !limitOrigin && options.scope().equals(CrawlScope.DEFAULT)) {
                 history.enqueue(job, options.maxPages(), options.delayMillis(),
                         options.maxDiscovered(), options.maxPending());
             } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    options.maxDiscovered(), options.maxPending(), schedule, manualRun, limitOrigin)) {
+                    options.maxDiscovered(), options.maxPending(), schedule, manualRun, limitOrigin, options.scope())) {
                 return Optional.empty();
             }
             synchronized (lock) {
@@ -184,7 +196,7 @@ public final class CrawlJobService implements AutoCloseable {
         reserveAdmission();
         try {
             budget.checkPages(job.maxPages());
-            var options = new CrawlOptions(job.maxPages(), queued.delayMillis(), queued.maxDiscovered(), queued.maxPending());
+            var options = new CrawlOptions(job.maxPages(), queued.delayMillis(), queued.maxDiscovered(), queued.maxPending(), queued.scope());
             if (options.maxDiscovered() > budget.maxDiscovered() || options.maxPending() > budget.maxPending()) {
                 throw new BudgetExceeded("Stored frontier exceeds the current crawl budget.");
             }
@@ -582,12 +594,17 @@ public final class CrawlJobService implements AutoCloseable {
         }
     }
 
-    public record CrawlOptions(int maxPages, long delayMillis, int maxDiscovered, int maxPending) {
+    public record CrawlOptions(int maxPages, long delayMillis, int maxDiscovered, int maxPending, CrawlScope scope) {
+        public CrawlOptions(int maxPages, long delayMillis, CrawlScope scope) {
+            this(maxPages, delayMillis, Budget.DEFAULT.maxDiscovered(), Budget.DEFAULT.maxPending(), scope);
+        }
+
         public CrawlOptions(int maxPages, long delayMillis) {
-            this(maxPages, delayMillis, Budget.DEFAULT.maxDiscovered(), Budget.DEFAULT.maxPending());
+            this(maxPages, delayMillis, CrawlScope.DEFAULT);
         }
 
         public CrawlOptions {
+            if (scope == null) scope = CrawlScope.DEFAULT;
             if (maxPages < 1 || maxPages > 1000 || delayMillis < 100 || delayMillis > 10_000) {
                 throw new IllegalArgumentException("Use maxPages 1–1000 and delayMillis 100–10000.");
             }
