@@ -1,3 +1,4 @@
+import { checkLimits } from './reportLimits';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -12,6 +13,8 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   await page.getByLabel('Website URL').fill('http://127.0.0.1:8769/');
   await page.getByLabel('Maximum pages').fill('3');
   await page.getByLabel('Request delay (ms)').fill('100');
+  await page.getByText('XML sitemap discovery').click();
+  await page.getByLabel('Discover sitemaps').check();
   await page.getByRole('button', { name: 'Start crawl' }).click();
   const report = page.getByRole('link', { name: 'Open audit report' });
   await expect(report).toBeVisible({ timeout: 15000 });
@@ -34,6 +37,18 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   const response = await page.request.get(reportUrl.href);
   expect(response.ok()).toBe(true);
   expect(readFileSync(await file.path())).toEqual(await response.body());
+  await page.getByRole('button', { name: 'URL Explorer' }).click();
+  await page.getByLabel('Search URLs').fill('private');
+  await page.getByRole('button', { name: /8769.*private/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('SKIPPED_ROBOTS');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Sitemaps', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Documents' })).toContainText('sitemap.xml');
+  await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
+  await page.getByRole('button', { name: /Center .*private/ }).click();
+  await page.getByRole('button', { name: 'Incoming' }).click();
+  await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
   await page.reload();
   await expect(finding).toBeVisible();
 });
@@ -115,4 +130,40 @@ test('report headline shows coverage and desktop navigation stays visible with e
   await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
   expect((await nav.boundingBox())?.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height);
   expect((await evidence.boundingBox())?.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height);
+});
+
+test('large legacy URL lists stay paged and switching sections reuses one report', async ({ page }) => {
+  let requests = 0;
+  const urls = Array.from({ length: 10000 }, (_, i) => ({
+    url: 'https://example.test/product/' + i, state: 'FETCHED', statusCode: i === 9999 ? 404 : 200,
+    html: { title: 'Product ' + i, metaDescription: 'A'.repeat(400) },
+  }));
+  await page.route(endpoint, route => {
+    requests++;
+    return route.fulfill({ json: { ...sample, findings: [], coverage: { ...sample.coverage, discoveredUrls: urls.length, urls } } });
+  });
+  await page.goto(path);
+  await page.getByRole('button', { name: 'URL Explorer' }).click();
+  const table = page.getByRole('table', { name: 'URLs' });
+  await expect(table.locator('tbody tr')).toHaveCount(15);
+  await page.getByLabel('Sort by').selectOption('Status');
+  await page.getByRole('button', { name: 'Ascending' }).click();
+  await expect(table.locator('tbody tr').first()).toContainText('9999');
+  await page.getByLabel('Filter by').selectOption('Title');
+  await page.getByLabel('Search URLs').fill('Product 9999');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+  await expect(page.getByText('This audit did not record link architecture.')).toBeVisible();
+  expect(requests).toBe(1);
+});
+
+test('packaged memory API rejects oversize output and recovers under graph load', async ({ request, page }) => {
+  test.setTimeout(60000);
+  const { failed } = await checkLimits(request, 'http://127.0.0.1:8770', 'http://127.0.0.1:8769/', false);
+  await page.goto('http://127.0.0.1:8770/dashboard/crawls/' + failed);
+  const alert = page.getByRole('alert');
+  await expect(alert.getByRole('heading', { name: 'Report size limit exceeded' })).toBeVisible();
+  await expect(alert).toContainText('8 MiB');
+  await expect(alert).toContainText('Reduce the page budget or narrow the crawl scope');
+  await expect(page.getByRole('link', { name: 'Open audit report' })).toHaveCount(0);
 });

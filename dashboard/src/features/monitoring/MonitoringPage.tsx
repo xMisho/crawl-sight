@@ -56,6 +56,7 @@ export function RegressionPage() {
 }
 
 function RegressionDetail({ id }: { id: string }) {
+  const [page, setPage] = useState(0);
   const query = useQuery(regressionQuery(id));
   if (query.isPending) return <Card><Skeleton /></Card>;
   if (query.isError) return query.error instanceof ApiError && query.error.status === 404
@@ -84,10 +85,12 @@ function RegressionDetail({ id }: { id: string }) {
         <h2>Confirmed regressions</h2>
         <p>{inconclusive(summary)} inconclusive findings</p>
         {evidence.confirmedKeys.length > 0 ? <ul className="comparison-warning-list">
-          {evidence.confirmedKeys.map(key => <li key={JSON.stringify(key)}>
+          {evidence.confirmedKeys.slice(page * 15, page * 15 + 15).map(key => <li key={JSON.stringify(key)}>
             {ruleLabel(key.rule)} · <code>{key.source}</code>{key.target && <> → <code>{key.target}</code></>}
           </li>)}
         </ul> : <p>No confirmed regressions in this comparison.</p>}
+        {evidence.confirmedKeys.length > 15 && <Pagination page={page} onChange={setPage}
+          hasMore={(page + 1) * 15 < evidence.confirmedKeys.length} />}
       </Card>
       <ComparisonResults result={evidence.result} before={evidence.before} after={evidence.after} />
     </>}

@@ -20,14 +20,16 @@ const reportSchema = z.object({
   startedAt: text,
   finishedAt: text,
   configuration: z.object({
-    maxPages: count, maxDiscoveredUrls: count, maxPendingUrls: count, delayMillis: count,
+    scope: attributes.nullish(), maxPages: count, maxDiscoveredUrls: count, maxPendingUrls: count, delayMillis: count,
   }).nullish(),
   coverage: z.object({
     discoveredUrls: count,
     discoveryTruncated: z.boolean(),
     queueTruncated: z.boolean(),
     robotsError: text,
-    urls: z.array(z.object({
+    filteredUrls: z.array(z.object({ url: z.string(), reason: z.string() })).nullish(),
+    redirectChains: z.array(z.looseObject({ source: z.string() })).nullish(),
+    urls: z.array(z.looseObject({
       url: z.string().min(1),
       state: z.enum(['FETCHED', 'FETCH_ERROR', 'SKIPPED_ROBOTS', 'UNVISITED']),
       statusCode: count.nullish(),
@@ -36,6 +38,24 @@ const reportSchema = z.object({
       redirectLocation: attributes.nullish(),
     })),
   }),
+  sitemap: z.object({
+    incomplete: z.boolean(), discoveryIncomplete: z.boolean(), sitemapsDiscovered: count, sitemapsProcessed: count,
+    totalUrls: count, uniqueUrls: count, successfullyCrawledUrls: count, invalidUrls: count, excludedUrls: count,
+    documents: z.array(z.looseObject({ url: text, state: z.string(), detail: text })),
+    urls: z.array(z.looseObject({
+      declaration: z.looseObject({ url: text, originalUrl: text, sitemap: z.string(), exclusion: text }),
+      outcome: z.string(), statusCode: count.nullish(), admittedFromSitemap: z.boolean(), internallyLinked: z.boolean(),
+    })),
+    sitemapOnlyUrls: z.array(z.string()), linkedUrlsMissingFromSitemaps: z.array(z.string()),
+    potentialOrphanCandidates: z.array(z.string()),
+  }).nullish(),
+  architecture: z.object({
+    truncated: z.boolean(), incomplete: z.boolean(), seeds: z.array(z.string()),
+    depthDistribution: z.record(z.string(), count),
+    summary: z.record(z.string(), count),
+    pages: z.array(z.looseObject({ url: z.string(), depth: count.nullish(), incomingPages: count,
+      outgoingTargets: count, orphanAssessment: text })),
+  }).nullish(),
   findings: z.array(findingSchema),
 });
 
@@ -61,6 +81,7 @@ export const fetchReport = async (id: string, signal?: AbortSignal) =>
 
 export const reportQuery = (id: string) => queryOptions({
   queryKey: ['audit-report', id],
-  queryFn: ({ signal }) => fetchReport(id, signal),
+  queryFn: async ({ signal }) => ({ report: (await fetchReport(id, signal)).report }),
+  staleTime: 60000, gcTime: 90000, structuralSharing: false,
   retry: false,
 });

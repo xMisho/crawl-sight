@@ -1,0 +1,71 @@
+import type { AuditReport, CoverageEntry } from '../../api/reports';
+
+type GraphPage = NonNullable<AuditReport['architecture']>['pages'][number];
+type Declaration = NonNullable<AuditReport['sitemap']>['urls'][number];
+type Observation = {
+  url: string; sources: Set<string>; coverage?: CoverageEntry; graph?: GraphPage;
+  declarations: Declaration[]; exclusions: string[];
+};
+
+export function indexability(entry?: CoverageEntry) {
+  if (!entry || entry.state !== 'FETCHED') return entry?.state ?? 'Unknown';
+  const code = entry.statusCode ?? 0;
+  if (code >= 400) return 'Error';
+  if ([300, 301, 303, 307, 308].includes(code)) return 'Redirect';
+  const directives = [entry.html?.metaRobots, entry.html?.xRobotsTags, entry.xRobotsTags].flat().join(' ');
+  if (/\b(noindex|none)\b/i.test(directives)) return 'Noindex';
+  return entry.html && code >= 200 && code < 300 ? 'Eligible' : 'Unknown';
+}
+
+export function observations(report: AuditReport) {
+  const rows = new Map<string, Observation>();
+  function get(url: string) {
+    if (!rows.has(url)) rows.set(url, { url, sources: new Set(), declarations: [], exclusions: [] });
+    return rows.get(url)!;
+  }
+  for (const entry of report.coverage.urls) {
+    get(entry.url).coverage = entry;
+    if (typeof entry.effectiveRedirectTarget === 'string') get(entry.effectiveRedirectTarget).sources.add('Redirect');
+  }
+  for (const seed of report.architecture?.seeds ?? [report.startUrl]) get(seed).sources.add('Seed');
+  for (const page of report.architecture?.pages ?? []) {
+    const row = get(page.url);
+    row.graph = page;
+    if (page.incomingPages) row.sources.add('Link');
+  }
+  for (const item of report.coverage.filteredUrls ?? []) {
+    const row = get(item.url);
+    row.sources.add('Filtered');
+    row.exclusions.push(item.reason);
+  }
+  for (const item of report.sitemap?.urls ?? []) {
+    if (!item.declaration.url) continue;
+    const row = get(item.declaration.url);
+    row.declarations.push(item);
+    row.sources.add(item.admittedFromSitemap ? 'Sitemap seed' : 'Sitemap');
+    if (item.internallyLinked) row.sources.add('Link');
+  }
+  for (const entry of report.coverage.urls) {
+    if (Array.isArray(entry.html?.internalLinks)) {
+      for (const url of entry.html.internalLinks) if (typeof url === 'string') get(url).sources.add('Link');
+    }
+  }
+  return [...rows.values()].map(row => {
+    const { coverage, graph, url } = row;
+    const html = coverage?.html;
+    const metrics = html?.contentMetrics as Record<string, unknown> | undefined;
+    return { observation: row, cells: {
+      URL: url, Status: coverage?.statusCode ?? coverage?.state ?? '—', Depth: graph?.depth ?? '—',
+      Indexability: indexability(coverage), Source: [...row.sources].join(', ') || 'Unknown',
+      Title: String(html?.title ?? ''), Description: String(html?.metaDescription ?? ''),
+      Canonical: JSON.stringify(html?.canonicalDeclarations ?? html?.canonicalDestinations ?? []),
+      Hreflang: JSON.stringify(html?.hreflang ?? []),
+      Directives: [html?.metaRobots, html?.xRobotsTags, coverage?.xRobotsTags].flat().filter(Boolean).join(', '),
+      Words: typeof metrics?.wordCount === 'number' ? metrics.wordCount : '—',
+      Language: String(metrics?.language ?? ''), 'Missing alt': typeof metrics?.missingAltCount === 'number' ? metrics.missingAltCount : '—',
+      'Content metrics': JSON.stringify(metrics ?? {}), 'Invalid hreflang': JSON.stringify(html?.invalidHreflang ?? []),
+      Incoming: graph?.incomingPages ?? '—', Outgoing: graph?.outgoingTargets ?? '—',
+      Orphan: graph?.orphanAssessment ?? '—',
+    } };
+  });
+}

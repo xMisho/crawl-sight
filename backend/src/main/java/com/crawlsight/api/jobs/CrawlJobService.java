@@ -296,12 +296,12 @@ public final class CrawlJobService implements AutoCloseable {
             var entry = jobs.get(id);
             if (entry != null) {
                 if (entry.report != null) return entry.report;
-                if (entry.job.state() != State.COMPLETED || history == null) throw new ReportUnavailable();
+                if (entry.job.state() != State.COMPLETED || history == null) throw new ReportUnavailable(entry.job.errorCode());
             }
         }
         if (history == null) throw new UnknownJob();
         var job = history.find(id).orElseThrow(UnknownJob::new);
-        if (job.state() != State.COMPLETED) throw new ReportUnavailable();
+        if (job.state() != State.COMPLETED) throw new ReportUnavailable(job.errorCode());
         return history.report(id).orElseThrow(ReportUnavailable::new);
     }
 
@@ -350,8 +350,12 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     private void finish(Entry entry, State state, String reason) {
+        finish(entry, state, reason, null);
+    }
+
+    private void finish(Entry entry, State state, String reason, CrawlJob.ErrorCode code) {
         var job = entry.job;
-        entry.job = job.snapshot(state, job.startedAt(), Instant.now(), reason, job.progress());
+        entry.job = job.snapshot(state, job.startedAt(), Instant.now(), reason, job.progress(), code);
         if (history != null) pendingTerminal.put(job.id(), entry.job);
         if (entry.deadline != null) entry.deadline.cancel(false);
         trimRetention(entry.job.finishedAt());
@@ -474,6 +478,7 @@ public final class CrawlJobService implements AutoCloseable {
             }
 
             State outcome = State.FAILED;
+            CrawlJob.ErrorCode code = null;
             String reason = "Job execution failed.";
             byte[] completedReport = null;
             try {
@@ -489,12 +494,13 @@ public final class CrawlJobService implements AutoCloseable {
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (ReportTooLarge exception) {
+                code = CrawlJob.ErrorCode.REPORT_SIZE_LIMIT_EXCEEDED;
                 reason = "Audit report exceeds the size limit.";
             } catch (Exception exception) {
                 // Worker failures do not expose exception details in public job snapshots.
             } finally {
                 try {
-                    finalizeWork(outcome, reason, completedReport);
+                    finalizeWork(outcome, reason, code, completedReport);
                 } finally {
                     synchronized (lock) {
                         if (limitOrigin) executingOrigins.remove(origin);
@@ -503,7 +509,7 @@ public final class CrawlJobService implements AutoCloseable {
             }
         }
 
-        private void finalizeWork(State outcome, String reason, byte[] completedReport) {
+        private void finalizeWork(State outcome, String reason, CrawlJob.ErrorCode code, byte[] completedReport) {
             CrawlJob completed;
             synchronized (lock) {
                 runner = null;
@@ -517,7 +523,7 @@ public final class CrawlJobService implements AutoCloseable {
                         report = completedReport;
                         reportBytes += report.length;
                     }
-                    finish(this, outcome, reason);
+                    finish(this, outcome, reason, code);
                     return;
                 }
                 // Claim completion before releasing the lock. Cancellation and crawl timeout
@@ -572,6 +578,8 @@ public final class CrawlJobService implements AutoCloseable {
         return preset == null ? (maxPages == null ? 20 : maxPages) : preset.pages;
     }
 
+    Budget budget() { return budget; }
+
     record Budget(int maxPages, int maxDiscovered, int maxPending, int timeoutSeconds) {
         static final Budget DEFAULT = new Budget(50, 1000, 250, 120);
 
@@ -615,7 +623,12 @@ public final class CrawlJobService implements AutoCloseable {
 
     static final class UnknownJob extends IllegalArgumentException {}
 
-    static final class ReportUnavailable extends IllegalStateException {}
+    static final class ReportUnavailable extends IllegalStateException {
+        final CrawlJob.ErrorCode code;
+
+        ReportUnavailable() { this(null); }
+        ReportUnavailable(CrawlJob.ErrorCode code) { this.code = code; }
+    }
 
     static final class ReportTooLarge extends java.io.IOException {}
 

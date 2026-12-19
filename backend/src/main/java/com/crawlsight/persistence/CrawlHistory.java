@@ -382,10 +382,11 @@ public final class CrawlHistory {
 
     private boolean update(CrawlJob job, State first, State second) {
         return jdbc.update("""
-                UPDATE crawl_jobs SET state = ?, started_at = ?, finished_at = ?, reason = ?,
+                UPDATE crawl_jobs SET state = ?, started_at = ?, finished_at = ?, reason = ?, error_code = ?,
                   attempted_pages = ?, discovered_urls = ?, pending_urls = ?, robots_skipped = ?
                 WHERE id = ? AND state IN (?, ?)
                 """, job.state().name(), timestamp(job.startedAt()), timestamp(job.finishedAt()), job.reason(),
+                job.errorCode() == null ? null : job.errorCode().name(),
                 job.progress().attemptedPages(), job.progress().discoveredUrls(),
                 job.progress().pendingUrls(), job.progress().robotsSkipped(), job.id(), first.name(), second.name()) == 1;
     }
@@ -574,11 +575,13 @@ public final class CrawlHistory {
     }
 
     private static CrawlJob readJob(java.sql.ResultSet row, int index) throws SQLException {
+        String code = row.getString("error_code");
         return new CrawlJob(row.getObject("id", UUID.class), URI.create(row.getString("destination")),
                 State.valueOf(row.getString("state")), row.getTimestamp("submitted_at").toInstant(),
                 instant(row.getTimestamp("started_at")), instant(row.getTimestamp("finished_at")),
                 row.getString("reason"), new Progress(row.getInt("attempted_pages"), row.getInt("discovered_urls"),
-                row.getInt("pending_urls"), row.getInt("robots_skipped")), row.getObject("max_pages", Integer.class));
+                row.getInt("pending_urls"), row.getInt("robots_skipped")), row.getObject("max_pages", Integer.class),
+                code == null ? null : CrawlJob.ErrorCode.valueOf(code));
     }
 
     private static Timestamp timestamp(Instant value) {

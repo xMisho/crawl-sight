@@ -1,3 +1,4 @@
+import { checkLimits, checkReportFailure } from './reportLimits';
 import { execFile, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -95,6 +96,10 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await page.getByRole('link', { name: 'Open latest report' }).click();
     await expect(page.getByRole('button', { name: 'Missing page title', exact: true })).toBeVisible();
 
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
+    await page.getByRole('button', { name: 'URL Explorer' }).click();
+    await expect(page.getByRole('table', { name: 'URLs' })).toContainText('private');
     const overview = page.getByRole('navigation', { name: 'Workspace', exact: true }).getByRole('link', { name: 'Overview' });
     await overview.click();
     await expect(page.getByRole('link', { name: 'Inspect findings' })).toHaveAttribute('href', `/dashboard/reports/${first}`);
@@ -166,6 +171,8 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await dialog.getByLabel('Website URL').fill(fixtureSite);
     await dialog.getByLabel('Maximum pages').fill('3');
     await dialog.getByLabel('Request delay (ms)').fill('8000');
+    await dialog.getByText('Crawl scope and depth').click();
+    await dialog.getByLabel('Maximum depth').fill('4');
     await dialog.getByRole('button', { name: 'Save schedule' }).click();
     await expect(page).toHaveURL(/\/dashboard\/schedules\/[a-f0-9-]+$/);
     const scheduleUrl = page.url();
@@ -180,6 +187,9 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     server = await startServer(port, password, false);
     await page.goto(scheduleUrl);
     await page.getByRole('button', { name: 'Edit schedule' }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit schedule' });
+    await editor.getByText('Crawl scope and depth').click();
+    await expect(editor.getByLabel('Maximum depth')).toHaveValue('4');
     await page.getByRole('button', { name: 'Save schedule' }).click();
     await expect(page.getByRole('dialog', { name: 'Edit schedule' })).toBeHidden();
     await page.getByRole('button', { name: 'Resume schedule' }).click();
@@ -259,6 +269,53 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     expect(violations).toEqual([]);
+  } finally {
+    await stopServer(server);
+    await docker('docker', ['rm', '-f', container]).catch(() => undefined);
+  }
+});
+
+test('PostgreSQL persists oversize failure without partial reports and bounds paging', async ({ request, page }) => {
+  test.setTimeout(120000);
+  const password = randomUUID();
+  const { stdout } = await docker('docker', ['run', '--rm', '-d', '-p', '127.0.0.1::5432',
+    '-e', `POSTGRES_PASSWORD=${password}`, 'postgres:17-alpine'], { timeout: 30000 });
+  const container = stdout.trim();
+  let server: ChildProcess | undefined;
+  try {
+    const port = (await docker('docker', ['port', container, '5432/tcp'])).stdout.trim().split(':').at(-1)!;
+    await expect.poll(async () => {
+      try {
+        await docker('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1'], { timeout: 3000 });
+        return true;
+      } catch { return false; }
+    }, { timeout: 15000 }).toBe(true);
+
+    server = await startServer(port, password, false);
+    const { failed, good } = await checkLimits(request, origin, fixtureSite, true);
+    await stopServer(server);
+    server = await startServer(port, password, false);
+    await checkReportFailure(request, origin, failed, true);
+    const schedules = origin + '/api/v1/schedules';
+    const schedule = await request.post(schedules, { data: {
+      url: fixtureSite + 'dense/0', maxPages: 19, delayMillis: 100, recurrence: 'DAILY', enabled: false,
+    } });
+    expect(schedule.status()).toBe(201);
+    const run = await request.post(schedules + '/' + (await schedule.json()).id + '/run');
+    expect(run.status()).toBe(202);
+    const scheduledId = (await run.json()).id;
+    await expect.poll(async () => {
+      const notifications = await request.get(origin + '/api/v1/notifications');
+      return (await notifications.json()).items[0];
+    }, { timeout: 20000 }).toMatchObject({
+      type: 'JOB_FAILED', jobId: scheduledId, details: { errorCode: 'REPORT_SIZE_LIMIT_EXCEEDED' },
+    });
+    await page.goto(origin + '/dashboard/notifications');
+    await expect(page.getByRole('heading', { name: 'Report size limit exceeded' })).toBeVisible();
+    const result = await docker('docker', ['exec', container, 'psql', '-U', 'postgres', '-At', '-c',
+      'SELECT count(*) FROM audit_reports']);
+    expect(result.stdout.trim()).toBe('1');
+    expect((await request.get(origin + '/api/v1/history/reports/' + good + '/architecture')).status()).toBe(200);
   } finally {
     await stopServer(server);
     await docker('docker', ['rm', '-f', container]).catch(() => undefined);

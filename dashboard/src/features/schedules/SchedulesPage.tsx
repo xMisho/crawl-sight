@@ -1,3 +1,5 @@
+import { JobFailure } from '../crawls/JobFailure';
+import { AdvancedSettings, cleanScope, validAdvancedSettings } from '../crawls/AdvancedSettings';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,7 +85,7 @@ function ScheduleDetail({ id }: { id: string }) {
         <div><dt>Retry after</dt><dd><JobTime value={schedule.retryAfter} /></dd></div>
       </dl>
       {schedule.lastError && <p className="coverage-limit">{schedule.lastError}</p>}
-      {last?.reason && <p className="coverage-limit">{last.reason}</p>}
+      {last && <JobFailure {...last} />}
       <div className="history-actions">
         <Button variant="primary" disabled={action.isPending} onClick={() => action.mutate('run')}>Run now</Button>
         <Button disabled={action.isPending} onClick={() => { action.reset(); setEditing(true); }}>Edit schedule</Button>
@@ -103,7 +105,7 @@ function ScheduleDetail({ id }: { id: string }) {
           {history.data.items.length ? <Table label="Schedule execution history">
             <thead><tr><th>Admitted</th><th>State</th><th>Details</th></tr></thead>
             <tbody>{history.data.items.map(job => <tr key={job.id}>
-              <td><JobTime value={job.submittedAt} /></td><td><JobBadge state={job.state} />{job.reason && <div>{job.reason}</div>}</td>
+              <td><JobTime value={job.submittedAt} /></td><td><JobBadge state={job.state} /><JobFailure {...job} /></td>
               <td><div className="history-actions"><Link className="text-link" to={`/crawls/${job.id}`}>Job details</Link>
                 {job.state === 'COMPLETED' && <Link className="text-link" to={`/reports/${job.id}`}>Open report</Link>}</div></td>
             </tr>)}</tbody></Table> : <p>No executions on this page.</p>}
@@ -127,12 +129,13 @@ function ScheduleDetail({ id }: { id: string }) {
 }
 
 function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () => void }) {
+  const [scope, setScope] = useState<Record<string, unknown>>(schedule?.scope ?? {});
   const [fields, setFields] = useState(() => initialFields(schedule));
   const cache = useQueryClient();
   const navigate = useNavigate();
   const save = useMutation({
     mutationFn: async () => {
-      const input = scheduleInput(fields, schedule);
+      const input = { ...scheduleInput(fields, schedule), scope: cleanScope(scope) };
       return schedule ? editSchedule(schedule.id, input) : addSchedule(input);
     },
     onSuccess: saved => {
@@ -141,8 +144,9 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
       if (!schedule) void navigate(`/schedules/${saved.id}`);
     },
   });
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!validAdvancedSettings(event.currentTarget)) return;
     if (!save.isPending) save.mutate();
   }
   const change = (name: keyof typeof fields, value: string) => setFields(previous => ({ ...previous, [name]: value }));
@@ -152,6 +156,8 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
         <Input label="Website URL" type="url" value={fields.url} onChange={event => change('url', event.target.value)} />
         <Input label="Maximum pages" type="number" min="1" max="1000" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
         <Input label="Request delay (ms)" type="number" min="100" max="10000" value={fields.delayMillis} onChange={event => change('delayMillis', event.target.value)} />
+        <AdvancedSettings pages={fields.maxPages} delay={fields.delayMillis} scope={scope} update={setScope}
+          select={maxPages => setFields(previous => ({ ...previous, maxPages }))} />
         <label className="field">Recurrence<select className="input" value={fields.recurrence} onChange={event => change('recurrence', event.target.value)}>
           <option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="CUSTOM">Custom</option>
         </select></label>

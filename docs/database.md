@@ -172,3 +172,12 @@ Regression workers retry expired claims up to the configured attempt limit and
 surface a failed state when it is exhausted. An unavailable PostgreSQL server
 cannot persist alerts while it is down. Recovery resumes from committed jobs,
 claims, and notification state.
+
+### Report size failures
+
+Migration V12 adds a nullable `crawl_jobs.error_code` and includes it in
+scheduled failure notifications. A job that exceeds the 8 MiB serialization
+limit retains its failed state and `REPORT_SIZE_LIMIT_EXCEEDED` code across
+restarts, with no corresponding `audit_reports` row. The migration leaves
+historical failures unchanged because a generic reason cannot identify the
+underlying error reliably.

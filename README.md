@@ -10,8 +10,20 @@ included starting with v0.2.0. You can compare the samples without running a cra
 ## Interactive dashboard
 
 CrawlSight provides a browser workspace for starting, monitoring, and cancelling
-crawls, inspecting evidence from 47 technical SEO rules, and verifying changes
+crawls, inspecting evidence from 52 technical SEO rules, and verifying changes
 between audits.
+
+**New crawl** and **Schedules** share page presets and advanced settings.
+The default server accepts up to 50 pages. [Set server limits](docs/api.md)
+before choosing 250 or 1,000. Larger budgets can exceed the report size limit
+on densely linked sites. [See measured examples](docs/memory-benchmark.md#phase-6-dashboard-and-dense-crawls).
+
+Open a completed or historical audit to switch between **Findings**, **URL Explorer**,
+**Sitemaps** and **Architecture**. Select a URL for observations and associated
+findings. In Architecture, choose a direction and select a neighboring URL
+to explore its links. The graph shows up to eight links at once. Paging reveals
+more recorded links. Check the separate coverage warnings before interpreting
+missing links, sitemap candidates or changes between audits.
 
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)
 

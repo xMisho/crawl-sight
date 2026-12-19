@@ -36,7 +36,8 @@ export function EvidencePanel({ finding, coverage, panelRef }: {
       <h3>{ruleLabel(finding.key.rule)}</h3>
       <p>{finding.message}</p>
       {finding.key.qualifier && <p className="muted">Qualifier <code>{finding.key.qualifier}</code></p>}
-      {[...affected].map(url => {
+      {affected.size > 15 && <p>Showing the first 15 affected URLs. The complete list appears in the evidence below.</p>}
+      {[...affected].slice(0, 15).map(url => {
         const observation = coverage.get(url);
         return <details key={url} className="observation" open={url === finding.key.source}>
           <summary><code>{url}</code></summary>
@@ -44,6 +45,7 @@ export function EvidencePanel({ finding, coverage, panelRef }: {
             {observation?.statusCode != null && <> · <code>HTTP {observation.statusCode}</code></>}
           </p>
           {observation?.fetchError && <p>{observation.fetchError}</p>}
+          {observation?.xRobotsTags != null && <EvidenceValues values={{ xRobotsTags: observation.xRobotsTags }} />}
           {observation?.redirectLocation && <EvidenceValues values={observation.redirectLocation} />}
           {observation?.html && <EvidenceValues values={observation.html} />}
         </details>;

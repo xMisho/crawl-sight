@@ -159,7 +159,13 @@ class CrawlJobConfiguration {
             var findings = audits.audit(crawl, options.scope());
             var config = new AuditJson.Configuration(options.maxPages(), options.maxDiscovered(), options.maxPending(), options.delayMillis(), options.scope());
             var output = new ReportOutput();
-            AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
+            try {
+                AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
+            } catch (tools.jackson.core.JacksonException failure) {
+                // Jackson wraps output stream failures. Preserve only our known public size error.
+                if (failure.getCause() instanceof CrawlJobService.ReportTooLarge limit) throw limit;
+                throw failure;
+            }
             return output.bytes.toByteArray();
         }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease, true, budget);
         if (lease != null) lease.watch(jobs::leaseLost);

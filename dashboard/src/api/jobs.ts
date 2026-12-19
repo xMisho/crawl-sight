@@ -11,10 +11,11 @@ export interface CrawlJob {
   startedAt: string | null;
   finishedAt: string | null;
   reason: string | null;
+  errorCode?: string;
   maxPages?: number;
   progress: { attemptedPages: number; discoveredUrls: number; pendingUrls: number; robotsSkipped: number };
 }
-export interface CrawlRequest { url: string; maxPages: number; delayMillis: number }
+export interface CrawlRequest { url: string; maxPages: number; delayMillis: number; scope?: Record<string, unknown> }
 
 export function isActive(job?: CrawlJob) {
   return job?.state === 'QUEUED' || job?.state === 'RUNNING';
@@ -37,6 +38,7 @@ export function decodeJob(value: unknown): CrawlJob {
   return {
     id: job.id, destination: job.destination, state, submittedAt: job.submittedAt,
     startedAt: job.startedAt, finishedAt: job.finishedAt, reason: job.reason,
+    errorCode: typeof job.errorCode === 'string' ? job.errorCode : undefined,
     maxPages: count(job.maxPages) && job.maxPages > 0 ? job.maxPages : undefined,
     progress: {
       attemptedPages: progress.attemptedPages, discoveredUrls: progress.discoveredUrls,

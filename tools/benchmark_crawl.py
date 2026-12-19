@@ -18,7 +18,8 @@ BODY_TEXT = "<p>" + "CrawlSight benchmark content. " * 72 + "</p>"
 
 
 class Fixture(BaseHTTPRequestHandler):
-    def __init__(self, *args, page_count, **kwargs):
+    def __init__(self, *args, page_count, menu_links=0, **kwargs):
+        self.menu_links = menu_links
         self.page_count = page_count
         self.width = max(1, min(1980, (page_count - 1) // 5))
         super().__init__(*args, **kwargs)
@@ -45,6 +46,11 @@ class Fixture(BaseHTTPRequestHandler):
 
         heading = f"Benchmark page {index}"
         navigation = "".join(f'<a href="/page/{target}">Page {target}</a>' for target in links)
+        if self.menu_links:
+            navigation += "".join(
+                f'<a href="/page/{target}">Related product {target}</a>'
+                for target in range(1, min(1 + self.menu_links, self.page_count))
+            )
         title = f"<title>{heading}</title>" if index % 100 else ""
         html = (
             f'<html><head>{title}<meta name="description" '
@@ -150,6 +156,7 @@ def main():
     parser.add_argument("jar", type=Path, help="built CrawlSight executable JAR")
     parser.add_argument("--java", default=shutil.which("java"), help="path to java")
     parser.add_argument("--jstat", default=shutil.which("jstat"), help="path to the matching JDK's jstat")
+    parser.add_argument("--menu-links", type=int, default=0, choices=range(501), metavar="0-500", help="repeat product links on every page")
     parser.add_argument("--sizes", nargs="+", type=int, default=[100, 500, 1000, 5000, 10000])
     parser.add_argument("--repeats", type=int, default=2)
     options = parser.parse_args()
@@ -161,7 +168,7 @@ def main():
     print("pages,export_json,trial,elapsed_seconds,sampled_peak_heap_mib,sampled_peak_rss_mib,json_bytes,heap_samples,verified_missing_titles",
           flush=True)
     for pages in options.sizes:
-        handler = functools.partial(Fixture, page_count=pages)
+        handler = functools.partial(Fixture, page_count=pages, menu_links=options.menu_links)
         with HTTPServer(("127.0.0.1", 0), handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()

@@ -1,3 +1,4 @@
+import { AdvancedSettings, cleanScope, validAdvancedSettings } from '../crawls/AdvancedSettings';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ const initial = {
 };
 
 export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [scope, setScope] = useState<Record<string, unknown>>({});
   const [fields, setFields] = useState(initial);
   const [errors, setErrors] = useState<Partial<typeof initial>>({});
   const navigate = useNavigate();
@@ -29,6 +31,7 @@ export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () =
   });
 
   function close() {
+    setScope({});
     setFields(initial);
     setErrors({});
     mutation.reset();
@@ -37,10 +40,11 @@ export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () =
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!validAdvancedSettings(event.currentTarget)) return;
     if (mutation.isPending) return;
     const result = validateCrawl(fields);
     setErrors(result.errors ?? {});
-    if (result.request) mutation.mutate(result.request);
+    if (result.request) mutation.mutate({ ...result.request, scope: cleanScope(scope) });
     else {
       const firstError = Object.keys(result.errors)[0];
       event.currentTarget.querySelector<HTMLInputElement>(`[name="${firstError}"]`)?.focus();
@@ -71,6 +75,10 @@ export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () =
           }} />
         {errors[name] && <p id={`crawl-${name}-error`} className="field-error" role="alert">{errors[name]}</p>}
       </div>)}
+      <fieldset disabled={mutation.isPending}>
+        <AdvancedSettings pages={fields.maxPages} delay={fields.delayMillis} scope={scope} update={setScope}
+          select={maxPages => setFields(previous => ({ ...previous, maxPages }))} />
+      </fieldset>
       {mutation.isError && <p className="field-error" role="alert">{requestMessage(mutation.error)}</p>}
       <div className="dialog-actions">
         <Button disabled={mutation.isPending} onClick={close}>Close</Button>

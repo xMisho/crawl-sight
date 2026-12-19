@@ -1,3 +1,4 @@
+import { JobFailure } from '../crawls/JobFailure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -74,7 +75,7 @@ function NotificationCard({ item, mark, reading }: { item: Notification; mark: (
         {!item.readAt ? <Button disabled={reading} onClick={mark}>Mark as read</Button> : <span className="muted">Read</span>}</div>
     </div>
     {item.details.destination && <code>{item.details.destination}</code>}
-    {item.details.reason && <p>{item.details.reason}</p>}
+    <JobFailure {...item.details} />
     {!!item.details.findings?.length && <ul className="comparison-warning-list">
       {item.details.findings.map(finding => <li key={JSON.stringify(finding.key)}>
         {ruleLabel(finding.key.rule)} · <code>{finding.key.source}</code>

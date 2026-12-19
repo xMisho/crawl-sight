@@ -1,3 +1,4 @@
+import { JobFailure } from '../crawls/JobFailure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, requestMessage } from '../../api/client';
@@ -52,7 +53,7 @@ function JobDetails({ id }: { id: string }) {
         <div><dt className="muted">Started</dt><dd><JobTime value={job.startedAt} /></dd></div>
         <div><dt className="muted">Finished</dt><dd><JobTime value={job.finishedAt} /></dd></div>
       </dl>
-      {job.reason && <p role="status">{job.reason}</p>}
+      <JobFailure {...job} />
       {active && stillActive && <p role="status">The crawl is still active. Waiting for its final state.</p>}
       {active && !query.isError && <Button onClick={() => { cancel.reset(); setConfirm(true); }}>Cancel crawl</Button>}
       {job.state === 'COMPLETED' && <Link className="button button-primary" to={href}>Open audit report</Link>}

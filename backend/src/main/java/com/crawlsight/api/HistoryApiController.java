@@ -57,8 +57,9 @@ public class HistoryApiController {
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages") String collection,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String url) {
-        return com.crawlsight.api.ArchitectureResource.page(report(jobId), page, size, collection, url);
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String url,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "recorded") String order) {
+        return com.crawlsight.api.ArchitectureResource.page(report(jobId), page, size, collection, url, order);
     }
 
     @GetMapping("/reports/{jobId}/architecture/export")

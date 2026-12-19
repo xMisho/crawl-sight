@@ -44,6 +44,9 @@ public class CrawlJobController {
         return jobs.list();
     }
 
+    @GetMapping("/limits")
+    public CrawlJobService.Budget limits() { return jobs.budget(); }
+
     @GetMapping("/{id}")
     public CrawlJob status(@PathVariable UUID id) {
         return jobs.find(id).orElseThrow(CrawlJobService.UnknownJob::new);
@@ -60,8 +63,9 @@ public class CrawlJobController {
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages") String collection,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String url) {
-        return com.crawlsight.api.ArchitectureResource.page(jobs.report(id), page, size, collection, url);
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String url,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "recorded") String order) {
+        return com.crawlsight.api.ArchitectureResource.page(jobs.report(id), page, size, collection, url, order);
     }
 
     @GetMapping("/{id}/report/architecture/export")
@@ -80,7 +84,10 @@ public class CrawlJobController {
     }
 
     @ExceptionHandler(CrawlJobService.ReportUnavailable.class)
-    ResponseEntity<ApiError> reportUnavailable() {
+    ResponseEntity<ApiError> reportUnavailable(CrawlJobService.ReportUnavailable failure) {
+        if (failure.code == CrawlJob.ErrorCode.REPORT_SIZE_LIMIT_EXCEEDED) {
+            return error(409, failure.code.name(), "The report exceeded 8 MiB. Reduce the page budget or narrow the crawl scope.");
+        }
         return error(409, "REPORT_UNAVAILABLE", "This job has no completed report.");
     }
 

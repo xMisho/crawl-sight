@@ -287,6 +287,7 @@ function ReportContext({ label, report }: { label: string; report: AuditReport }
     <p><JobTime value={report.finishedAt ?? null} /></p>
     <p>{report.coverage.urls.filter(url => url.state === 'FETCHED').length} fetched of {report.coverage.discoveredUrls} discovered
       {' · '}Page limit {report.configuration?.maxPages ?? 'unknown'}</p>
+    {report.configuration && <details><summary>Recorded settings</summary><EvidenceValues values={report.configuration} /></details>}
   </Card>;
 }
 

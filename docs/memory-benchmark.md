@@ -133,3 +133,74 @@ peak heap was 62.02 MiB, sampled peak RSS was 221.92 MiB, and the report was 4,1
 (3.97 MiB). The benchmark verified all 1,000 fetched pages and the ten expected missing-title
 findings. The graph can truncate on dense sites even when the crawl itself completes, so report
 consumers should check `architecture.truncated` separately from crawl coverage.
+
+## Phase 6 dashboard and dense crawls
+
+The local fixture repeats a product menu on each page in addition to its normal
+links. Run these commands from the repository root with a packaged JAR.
+
+```sh
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --sizes 500 1000 --menu-links 120 --repeats 2
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --sizes 1000 --menu-links 160 --repeats 1
+```
+
+These are controlled CLI JSON export runs on JDK 25, with 100% page coverage.
+They do not measure production throughput, concurrent workers or database latency.
+
+| Pages | Menu links | Seconds | Sampled heap peak (MiB) | RSS peak (MiB) | Report bytes |
+|---:|---:|---:|---:|---:|---:|
+| 500 | 120 | 2.49 / 2.50 | 65.87 / 66.22 | 211.92 / 215.09 | 4,731,961 |
+| 1,000 | 120 | 3.45 / 3.37 | 69.46 / 71.28 | 216.80 / 232.09 | 8,322,232 |
+| 1,000 | 160 | 3.57 | 83.58 | 234.14 | 9,713,399 |
+
+The CLI can write a file larger than the API allows. The last fixture exceeds
+the 8 MiB limit. The 120-link fixture has only 66,376 bytes to spare.
+Repeated links in page observations still consume space after the graph hits
+its edge limit. Reduce the page budget or narrow scope on dense sites.
+
+Keep the 8 MiB per-report cap. At 8,322,232 bytes per report, the 24 MiB
+temporary retention budget fits three reports and the default PostgreSQL
+512 MiB payload quota fits 64. Raising the cap to 12 MiB would allow just two
+and 42 maximum-size reports respectively. Those counts exclude indexes, WAL,
+database row overhead, separate regression evidence, in-flight copies, parsed
+graphs and comparison objects. The PostgreSQL estimates are quota arithmetic,
+not measurements of physical database size.
+
+### Architecture paging
+
+ArchitectureResourceTest builds a 7,219,208-byte sample with 1,000 pages,
+128 links per page and 4,000 edges. One local run measured 83.8 ms for ten
+full JSON tree reads and 29.4 ms for ten warm eight-edge page requests inside
+the resource class. This diagnostic excludes transport, storage reads and
+response serialization. There is no timing assertion. The server still reads
+and hashes the stored bytes for each request, checks availability, and caches
+one parsed graph per JVM. Switching reports displaces that graph. A cache miss
+uses a JSON pointer to skip unrelated sections.
+
+The browser shares a validated report between overview, audit and saved
+comparison views for 60 seconds. URL and sitemap searches run locally on that
+initial report. Architecture edge queries filter, order and page on the server.
+The packaged browser test uses 10,000 synthetic coverage entries, checks that
+only 15 table rows mount, and verifies that changing sections does not download
+the report again. Legacy reports leave missing sections unavailable.
+
+### Packaged report limit and concurrent reads
+
+Run `npm run test:e2e -- --grep oversize` in `dashboard/` after packaging the
+backend with test classes. The tests use a loopback-only fixture, Chromium
+and a disposable PostgreSQL 17 database. Each fixture page contains a
+480,000-character H1 so the real serializer reaches the cap in a short crawl.
+
+A 19-page job must fail with `REPORT_SIZE_LIMIT_EXCEEDED`. The tests check
+the job snapshot, HTTP 409 responses, absence of saved history, and recovery
+with a 17-page job. They restart the application over the same database and
+check the failure again. A separate scheduled run checks the notification.
+
+The successful control produced 8,224,438 bytes locally. A burst submits 32
+one-edge page requests against that report, alternating job and history URLs
+in PostgreSQL mode. Responses are checked for correct page contents or
+HTTP 429 with a retry delay. Status polling and subsequent reads must succeed.
+A separate admission test holds two slots, checks rejection, simulates an
+exception and verifies slot reuse. The limit applies to simultaneous graph
+requests, not total successes in a burst. It bounds concurrent storage reads
+and serialization, without establishing a ceiling for total JVM memory.

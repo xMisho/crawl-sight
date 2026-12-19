@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest';
+import { decodeReport } from '../../api/reports';
+import { cleanScope } from '../crawls/AdvancedSettings';
+import { coverageWarnings } from '../comparison/coverage';
+import { indexability, observations } from './explorer';
+
+const url = 'https://example.test/';
+const fixture = {
+  schemaVersion: 1, startUrl: url, findings: [],
+  configuration: { maxPages: 1000, maxDiscoveredUrls: 10000, maxPendingUrls: 200, delayMillis: 100 },
+  coverage: {
+    discoveredUrls: 1, discoveryTruncated: false, queueTruncated: false,
+    urls: [{ url, state: 'FETCHED', statusCode: 200, html: { internalLinks: [url + 'next'], contentMetrics: { wordCount: 42 } } }],
+    filteredUrls: [{ url: url + 'next', reason: 'DEPTH' }],
+  },
+};
+
+it('preserves overlapping discovery paths, metrics and unknown legacy depth', () => {
+  const rows = observations(decodeReport(fixture).report);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].cells).toMatchObject({ Source: 'Seed', Words: 42, Depth: '—', Indexability: 'Eligible' });
+  expect(rows[1].observation.sources).toEqual(new Set(['Link', 'Filtered']));
+  expect(rows[1].cells.Indexability).toBe('Unknown');
+});
+
+it('distinguishes HTTP errors, redirects, robots and header directives', () => {
+  const entry = { url, state: 'FETCHED' as const, statusCode: 200, xRobotsTags: ['googlebot: noindex'] };
+  expect(indexability(entry)).toBe('Noindex');
+  expect(indexability({ ...entry, statusCode: 301 })).toBe('Redirect');
+  expect(indexability({ ...entry, statusCode: 503 })).toBe('Error');
+  expect(indexability({ ...entry, state: 'SKIPPED_ROBOTS' })).toBe('SKIPPED_ROBOTS');
+});
+
+it('preserves zero and false settings and trims empty list entries for both forms', () => {
+  expect(cleanScope({})).toBeUndefined();
+  expect(cleanScope({ maxDepth: 0, sitemaps: { enabled: false, urls: [' ', ' ' + url] } }))
+    .toEqual({ maxDepth: 0, sitemaps: { enabled: false, urls: [url] } });
+});
+
+it('warns on incompatible scope even with identical observed URLs', () => {
+  const scoped = (scope: object) => decodeReport({ ...fixture, configuration: { ...fixture.configuration, scope } }).report;
+  const before = scoped({ maxDepth: 4, architectureDepthThreshold: 2 });
+  expect(coverageWarnings(before, scoped({ architectureDepthThreshold: 2, maxDepth: 4 }))).toEqual([]);
+  expect(coverageWarnings(before, scoped({ maxDepth: 3 }))).toHaveLength(1);
+});

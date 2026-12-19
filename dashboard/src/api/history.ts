@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
 import { ApiError, deleteRequest, getJson, postJson } from './client';
 import { decodeJob } from './jobs';
-import { decodeReport } from './reports';
+import { reportQuery, type AuditReport } from './reports';
 
 const count = z.number().int().nonnegative();
 const websiteSchema = z.object({ id: z.string(), initialOrigin: z.string() });
@@ -58,10 +58,9 @@ export const summaryQuery = (kind: 'websites' | 'reports', id: string) => queryO
   retry: false,
 });
 
-export const savedReportQuery = (id: string) => queryOptions({
-  queryKey: ['history', 'report', id],
-  queryFn: async ({ signal }) => decodeReport(await getJson(`/history/reports/${encodeURIComponent(id)}`, signal)).report,
-  retry: false,
+export const savedReportQuery = (id: string) => ({
+  ...reportQuery(id),
+  select: (data: { report: AuditReport }) => data.report,
 });
 
 export const comparisonQuery = (before: string, after: string) => queryOptions({

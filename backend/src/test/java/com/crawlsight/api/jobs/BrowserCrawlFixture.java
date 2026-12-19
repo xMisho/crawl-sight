@@ -25,7 +25,12 @@ public final class BrowserCrawlFixture {
         server.createContext("/", exchange -> {
             try (exchange) {
                 boolean robots = "/robots.txt".equals(exchange.getRequestURI().getPath());
-                byte[] body = (robots ? "User-agent: *\nDisallow: /private"
+                String path = exchange.getRequestURI().getPath();
+                // Exercise the packaged serializer with real HTTP responses below the per-page limit.
+                String dense = path.startsWith("/dense/") ? "<html><body><h1>" + "x".repeat(480_000)
+                        + "</h1><a href='/dense/" + (Integer.parseInt(path.substring(7)) + 1)
+                        + "'>Next</a></body></html>" : null;
+                byte[] body = (dense != null ? dense : robots ? "User-agent: *\nDisallow: /private"
                         : ("<html><head>" + title + "</head><body><a href='/private'>Private</a><h1>Fixture</h1></body></html>"))
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", robots ? "text/plain" : "text/html");

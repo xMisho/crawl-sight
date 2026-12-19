@@ -11,6 +11,8 @@ test('packaged rule catalogue and settings work at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/dashboard/rules');
   await expect(page.getByText('52 registered SEO rules')).toBeVisible();
+  await expect(page.locator('.rule-card')).toHaveCount(52);
+  await expect(page.getByText(/registered in the server|Review the recorded evidence for this check/)).toHaveCount(0);
   await page.getByLabel('Search SEO rules').fill('missing page title');
   await expect(page.getByRole('heading', { name: 'Missing page title' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recommended action' })).toHaveCount(1);

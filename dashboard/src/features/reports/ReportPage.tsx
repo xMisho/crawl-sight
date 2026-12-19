@@ -1,3 +1,5 @@
+import { lazy, Suspense, useState } from 'react';
+import { EvidenceValues } from './EvidencePanel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, getJsonBlob, requestMessage } from '../../api/client';
@@ -8,12 +10,15 @@ import { FindingsTable } from './FindingsTable';
 import { categoryLabel } from './guidance';
 import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
 
+const Analysis = lazy(() => import('./Analysis'));
+
 export function ReportPage() {
   const { jobId } = useParams();
   return jobId ? <Report key={jobId} id={jobId} /> : null;
 }
 
 function Report({ id }: { id: string }) {
+  const [view, setView] = useState('Findings');
   const options = reportQuery(id);
   const query = useQuery(options);
   const cache = useQueryClient();
@@ -69,8 +74,16 @@ function Report({ id }: { id: string }) {
         </p>
         {limits.length > 0 && <p className="coverage-limit">{limits.join(' · ')}</p>}
       </div>
+      {report.sitemap?.incomplete && <p className="coverage-limit">Sitemap {report.sitemap.discoveryIncomplete ? 'discovery was truncated or failed' : 'coverage is incomplete'}. Check document details.</p>}
+      {(report.architecture?.truncated || report.architecture?.incomplete) && <p className="coverage-limit">
+        Graph {report.architecture.truncated ? 'truncated by observation limits' : 'coverage incomplete'}. Missing links and orphan assessments may be inconclusive.</p>}
       <CrawlConfiguration report={report} />
     </Card>
+    <nav className="history-actions" aria-label="Audit views">
+      {['Findings', 'URL Explorer', 'Sitemaps', 'Architecture'].map(name =>
+        <Button key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</Button>)}
+    </nav>
+    {view !== 'Findings' ? <Suspense fallback={<Skeleton />}><Analysis report={report} id={id} view={view} /></Suspense> : <>
     <div className="crawl-metrics">
       <MetricCard label="Total findings" value={report.findings.length} />
       <MetricCard label="Confirmed findings" value={report.findings.length - unverified} />
@@ -88,6 +101,7 @@ function Report({ id }: { id: string }) {
     </Card>
     <FindingsTable report={report} />
     <ReportCoverage coverage={report.coverage} maxPages={report.configuration?.maxPages} />
+    </>}
   </>;
 }
 
@@ -111,6 +125,7 @@ function CrawlConfiguration({ report }: { report: AuditReport }) {
         <div><dt className="muted">Request delay</dt><dd>{config.delayMillis} ms</dd></div>
       </>}
     </dl>
+    {config?.scope && <EvidenceValues values={config.scope} />}
     {!config && <p className="muted">This report did not record crawl limits.</p>}
   </details>;
 }

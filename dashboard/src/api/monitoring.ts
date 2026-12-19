@@ -12,7 +12,7 @@ const notification = z.object({
   id, type: z.enum(notificationTypes), severity: z.enum(severities), scheduleId: id, jobId: id.nullable(),
   createdAt: instant, readAt: instant.nullable(),
   details: z.object({
-    destination: z.string().optional(), reason: z.string().nullish(),
+    destination: z.string().optional(), reason: z.string().nullish(), errorCode: z.string().nullish(),
     findings: z.array(z.object({ key, message: z.string() })).optional(), affectedUrls: z.array(z.string()).optional(),
   }),
 });

@@ -83,6 +83,7 @@ visibly if those limits exceed the current server configuration.
 
 | Method and path | Response |
 | --- | --- |
+| `GET /api/v1/jobs/limits` | Effective server ceilings as `maxPages`, `maxDiscovered`, `maxPending` and `timeoutSeconds` |
 | `GET /api/v1/jobs` | Array of retained job snapshots, in submission order |
 | `GET /api/v1/jobs/{id}` | Current state, timestamps, optional reason, and progress counts |
 | `POST /api/v1/jobs/{id}/cancel` | Snapshot after cancellation or the existing terminal snapshot |
@@ -93,6 +94,16 @@ and `TIMED_OUT`. Progress includes pages attempted, URLs discovered, URLs pendin
 skipped by robots.txt. Completed reports include crawl coverage even when
 the robots policy blocked the crawl. Active, cancelled, failed, or timed-out
 jobs return HTTP 409 for the report route. Unknown or evicted jobs return HTTP 404.
+
+If serialization exceeds the 8 MiB per-report limit, the accepted job ends
+in `FAILED` with `errorCode: "REPORT_SIZE_LIMIT_EXCEEDED"` and a readable
+`reason`. Reduce the page budget or narrow the scope before retrying. The job
+report, architecture and graph export routes return HTTP 409 with that same
+value in `code`. No partial report is saved, so the history report route
+returns HTTP 404. This failure is separate from aggregate database quotas.
+The job error code is optional. Older jobs and other failure types may only
+have a reason. Scheduled failure notifications include `details.errorCode`
+when available.
 
 ## Compare reports
 
@@ -418,9 +429,17 @@ and are excluded from incoming counts.
 
 Append `/architecture` to a completed job or saved report endpoint to page through the graph.
 Use `collection=pages|edges|incoming|outgoing`, a zero-based `page`, and `size` from 1 to 50.
-The directional collections require the exact normalized `url`. Append `/architecture/export`
+The directional collections require the exact normalized `url`. For edge collections,
+use `order=recorded` (default), `occurrences` (highest first), `source` or `target`
+(ascending URL). Ordering follows filtering and precedes pagination.
+Append `/architecture/export`
 to the report endpoint to download the complete architecture section as JSON. Older reports
 without architecture return HTTP 404 for these resources.
+
+Two architecture requests can run at a time across job and history routes,
+including exports. Admission occurs before report retrieval. Excess requests
+receive HTTP 429 with `code: "ARCHITECTURE_BUSY"` and `Retry-After: 1`.
+The job status endpoint uses no graph slots.
 
 Architecture observations are capped at 128 distinct destinations per inspected page, 4,000
 graph edges and 10,000 URL rows. The graph stores up to two anchor samples per edge and excludes

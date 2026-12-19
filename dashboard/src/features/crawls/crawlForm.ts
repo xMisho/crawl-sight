@@ -1,11 +1,11 @@
 import type { CrawlRequest } from '../../api/jobs';
 
 export const crawlLimits = {
-  maxPages: { min: 1, max: 50, initial: 20 },
+  maxPages: { min: 1, max: 1000, initial: 20 },
   delayMillis: { min: 100, max: 10000, initial: 1000 },
 };
 
-type Fields = Record<keyof CrawlRequest, string>;
+type Fields = Record<Exclude<keyof CrawlRequest, 'scope'>, string>;
 type Errors = Partial<Fields>;
 
 export function validateCrawl(fields: Fields): { request: CrawlRequest; errors?: never } | { errors: Errors; request?: never } {
