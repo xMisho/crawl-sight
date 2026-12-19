@@ -15,7 +15,15 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
                          List<String> includePaths, List<String> excludePaths,
                          List<String> includeRegex, List<String> excludeRegex,
                          List<String> excludeParameters, Boolean removeTrackingParameters,
-                         Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps) {
+                         Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps,
+                         com.crawlsight.model.MetadataThresholds metadataThresholds) {
+    public CrawlScope(String subdirectory, Integer maxDepth, List<String> additionalSeeds,
+                      List<String> includePaths, List<String> excludePaths, List<String> includeRegex,
+                      List<String> excludeRegex, List<String> excludeParameters, Boolean removeTrackingParameters,
+                      Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps) {
+        this(subdirectory, maxDepth, additionalSeeds, includePaths, excludePaths, includeRegex, excludeRegex,
+                excludeParameters, removeTrackingParameters, maxRedirectHops, maxQueryVariantsPerPath, sitemaps, null);
+    }
     public CrawlScope(String subdirectory, Integer maxDepth, List<String> additionalSeeds,
                       List<String> includePaths, List<String> excludePaths, List<String> includeRegex,
                       List<String> excludeRegex, List<String> excludeParameters, Boolean removeTrackingParameters,
@@ -28,6 +36,7 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
             "utm_term", "utm_content", "utm_id", "gclid", "fbclid", "msclkid");
 
     public CrawlScope {
+        if (metadataThresholds == null) metadataThresholds = com.crawlsight.model.MetadataThresholds.DEFAULT;
         if (sitemaps == null) sitemaps = SitemapDiscovery.Options.DEFAULT;
         removeTrackingParameters = Boolean.TRUE.equals(removeTrackingParameters);
         if (maxRedirectHops == null) maxRedirectHops = 0;

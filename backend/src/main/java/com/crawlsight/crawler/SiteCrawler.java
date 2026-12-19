@@ -222,7 +222,7 @@ public class SiteCrawler {
                         rules.observedTarget(link.target()))).distinct().toList(),
                 page.canonicalDeclarations().stream().map(link -> link.resolvedUrl() == null ? link
                         : new PageInspection.UrlDeclaration(link.rawValue(), rules.observedTarget(link.resolvedUrl()))).toList(),
-                page.invalidHreflang(), page.metaRobots(), page.xRobotsTags(), page.redirectLocation());
+                page.invalidHreflang(), page.metaRobots(), page.xRobotsTags(), page.redirectLocation(), page.contentMetrics());
     }
 
     private static void checkCancelled() throws InterruptedException {

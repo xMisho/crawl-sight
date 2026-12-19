@@ -342,6 +342,7 @@ public final class CrawlHistory {
         if (scope.equals(CrawlScope.DEFAULT)) return "{}";
         tools.jackson.databind.node.ObjectNode json = SCOPE_JSON.valueToTree(scope);
         if (!scope.sitemaps().enabled()) json.remove("sitemaps");
+        if (scope.metadataThresholds().equals(com.crawlsight.model.MetadataThresholds.DEFAULT)) json.remove("metadataThresholds");
         return SCOPE_JSON.writeValueAsString(json);
     }
 

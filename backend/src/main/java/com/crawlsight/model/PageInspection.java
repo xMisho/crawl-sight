@@ -19,8 +19,17 @@ public record PageInspection(
         List<InvalidHreflang> invalidHreflang,
         List<String> metaRobots,
         List<String> xRobotsTags,
-        UrlDeclaration redirectLocation
+        UrlDeclaration redirectLocation,
+        ContentMetrics contentMetrics
 ) {
+    public PageInspection(int statusCode, String title, String metaDescription, List<Heading> headings,
+                          String canonicalUrl, List<String> internalLinks, boolean html, List<Hreflang> hreflang,
+                          List<UrlDeclaration> canonicalDeclarations, List<InvalidHreflang> invalidHreflang,
+                          List<String> metaRobots, List<String> xRobotsTags, UrlDeclaration redirectLocation) {
+        this(statusCode, title, metaDescription, headings, canonicalUrl, internalLinks, html, hreflang,
+                canonicalDeclarations, invalidHreflang, metaRobots, xRobotsTags, redirectLocation, null);
+    }
+
     public PageInspection(int statusCode, String title, String metaDescription, List<Heading> headings,
                           String canonicalUrl, List<String> internalLinks, boolean html, List<Hreflang> hreflang) {
         this(statusCode, title, metaDescription, headings, canonicalUrl, internalLinks, html, hreflang,

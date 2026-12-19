@@ -10,7 +10,7 @@ included starting with v0.2.0. You can compare the samples without running a cra
 ## Interactive dashboard
 
 CrawlSight provides a browser workspace for starting, monitoring, and cancelling
-crawls, inspecting evidence from 26 technical SEO rules, and verifying changes
+crawls, inspecting evidence from 47 technical SEO rules, and verifying changes
 between audits.
 
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)

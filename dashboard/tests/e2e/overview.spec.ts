@@ -10,7 +10,7 @@ test('temporary overview presents real job state and storage mode', async ({ pag
 test('packaged rule catalogue and settings work at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/dashboard/rules');
-  await expect(page.getByText('26 registered SEO rules')).toBeVisible();
+  await expect(page.getByText('47 registered SEO rules')).toBeVisible();
   await page.getByLabel('Search SEO rules').fill('missing page title');
   await expect(page.getByRole('heading', { name: 'Missing page title' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recommended action' })).toHaveCount(1);

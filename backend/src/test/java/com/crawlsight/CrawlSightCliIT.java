@@ -55,7 +55,10 @@ class CrawlSightCliIT {
             var rules = new ArrayList<String>();
             report.path("findings").forEach(finding -> rules.add(finding.at("/key/rule").asString()));
             assertEquals(List.of("BROKEN_INTERNAL_LINK", "BROKEN_INTERNAL_LINK", "HREFLANG_RECIPROCITY",
-                    "INVALID_HREFLANG", "MISSING_PAGE_TITLE"), rules);
+                    "INVALID_HREFLANG", "MISSING_HTML_LANGUAGE", "MISSING_HTML_LANGUAGE", "MISSING_HTML_LANGUAGE",
+                    "MISSING_PAGE_TITLE", "POTENTIALLY_THIN_CONTENT", "POTENTIALLY_THIN_CONTENT",
+                    "POTENTIALLY_THIN_CONTENT", "SHORT_META_DESCRIPTION", "SHORT_META_DESCRIPTION",
+                    "SHORT_META_DESCRIPTION", "SHORT_TITLE", "SHORT_TITLE"), rules);
             assertEquals(List.of("outcome,language,source_url,target_url",
                     quotedRow("missing return link", "tr", site.url("/"), site.url("/tr"))), Files.readAllLines(hreflang));
             assertEquals(List.of("source_url,target_url,status_code",
@@ -113,12 +116,17 @@ class CrawlSightCliIT {
         var fullResult = run("compare", before.toString(), after.toString());
         assertEquals(0, fullResult.exitCode(), fullResult.output());
         assertTrue(fullResult.output().contains("Resolved: 1\n  HREFLANG_RECIPROCITY [tr]"), fullResult.output());
-        assertTrue(fullResult.output().contains("Still present: 4"), fullResult.output());
+        assertTrue(fullResult.output().contains("Still present: 19"), fullResult.output());
 
-        var partialResult = run("compare", before.toString(), limited.toString());
+        Path partialReport = directory.resolve("limited-comparison.json");
+        var partialResult = run("compare", before.toString(), limited.toString(), "--json", partialReport.toString());
         assertEquals(0, partialResult.exitCode(), partialResult.output());
         assertTrue(partialResult.output().contains("Resolved: 0"), partialResult.output());
-        assertTrue(partialResult.output().contains("Unverified: 4"), partialResult.output());
+        var changes = readJson(partialReport).path("changes").values();
+        assertTrue(changes.stream().anyMatch(change -> change.at("/key/rule").asString().equals("HREFLANG_RECIPROCITY")
+                && change.path("status").asString().equals("UNVERIFIED")));
+        assertTrue(changes.stream().anyMatch(change -> change.at("/key/rule").asString().equals("SHORT_TITLE")
+                && change.path("status").asString().equals("UNVERIFIED")));
         assertTrue(partialResult.output().contains("(target not verified)"), partialResult.output());
     }
 

@@ -38,68 +38,79 @@ public final class AuditJson {
 
     public static void write(OutputStream output, URI startUrl, CrawlResult crawl, List<SeoFinding> findings,
                              CrawlMetadata metadata) throws IOException {
+        var scope = metadata.configuration().scope() == null ? CrawlScope.DEFAULT : metadata.configuration().scope();
+        var rules = scope.rules(startUrl);
         var coverage = new Coverage(crawl.discoveredUrls(), crawl.discoveryTruncated(),
-                crawl.queueTruncated(), crawl.robotsError(), urls(crawl), crawl.filteredUrls(), redirects(crawl, metadata.configuration()));
+                crawl.queueTruncated(), crawl.robotsError(), urls(crawl, rules), crawl.filteredUrls(), redirects(crawl, rules));
         var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl),
                 metadata.startedAt().toString(), metadata.finishedAt().toString(), metadata.configuration(), coverage,
                 findings.stream().map(AuditJson::finding).toList(), crawl.sitemap());
         WRITER.writeValue(output, report);
     }
 
-    private static List<UrlCoverage> urls(CrawlResult crawl) {
+    private static List<UrlCoverage> urls(CrawlResult crawl, CrawlScope.Rules rules) {
         List<UrlCoverage> urls = new ArrayList<>();
         for (var entry : crawl.entries()) {
             var page = entry.page();
             if (page == null) {
-                urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null, null));
+                urls.add(new UrlCoverage(entry.url(), State.FETCH_ERROR, null, entry.fetchError(), null, null, null, null));
             } else {
                 var observation = page.html()
                         ? new PageObservation(page.title(), page.internalLinks(), page.hreflang(),
                                 page.invalidHreflang(), page.canonicalDestinations(), page.metaDescription(),
-                                page.h1Headings(), page.canonicalDeclarations(), page.metaRobots(), page.xRobotsTags())
+                                page.h1Headings(), page.canonicalDeclarations(), page.metaRobots(), page.xRobotsTags(), page.contentMetrics())
                         : null;
-                urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation, page.redirectLocation()));
+                urls.add(new UrlCoverage(entry.url(), State.FETCHED, page.statusCode(), null, observation, page.redirectLocation(), effectiveRedirect(page, rules), page.xRobotsTags()));
             }
         }
         for (URI url : crawl.robotsSkipped()) {
-            urls.add(new UrlCoverage(url, State.SKIPPED_ROBOTS, null, null, null, null));
+            urls.add(new UrlCoverage(url, State.SKIPPED_ROBOTS, null, null, null, null, null, null));
         }
         for (URI url : crawl.unvisitedUrls()) {
-            urls.add(new UrlCoverage(url, State.UNVISITED, null, null, null, null));
+            urls.add(new UrlCoverage(url, State.UNVISITED, null, null, null, null, null, null));
         }
         return urls;
     }
 
-    private static List<RedirectChain> redirects(CrawlResult crawl, Configuration configuration) {
-        if (configuration.scope() == null || configuration.scope().maxRedirectHops() == 0
-                || crawl.entries().isEmpty()) return List.of();
-        var observed = new java.util.LinkedHashMap<URI, RedirectHop>();
-        var rules = configuration.scope().rules(crawl.entries().getFirst().url());
+    private static URI effectiveRedirect(PageInspection page, CrawlScope.Rules rules) {
+        URI target = page.redirectLocation() == null ? null : page.redirectLocation().resolvedUrl();
+        return target == null ? null : rules.observedTarget(target);
+    }
+
+    private static List<RedirectChain> redirects(CrawlResult crawl, CrawlScope.Rules rules) {
+        var observed = new java.util.LinkedHashMap<URI, Integer>();
+        var edges = new java.util.LinkedHashMap<URI, RedirectHop>();
         for (var entry : crawl.entries()) {
             var page = entry.page();
-            if (page == null || !CrawlUrls.isRedirect(page.statusCode()) || page.redirectLocation() == null) continue;
-            var target = page.redirectLocation().resolvedUrl();
-            if (target != null && CrawlUrls.isHttpUrlWithoutCredentials(target)) {
-                observed.put(entry.url(), new RedirectHop(entry.url(), page.statusCode(), rules.normalize(target)));
+            if (page == null) continue;
+            observed.put(entry.url(), page.statusCode());
+            if (CrawlUrls.isRedirect(page.statusCode())) {
+                var target = effectiveRedirect(page, rules);
+                if (target != null) edges.put(entry.url(), new RedirectHop(entry.url(), page.statusCode(), target));
             }
         }
         var chains = new ArrayList<RedirectChain>();
         for (var source : observed.keySet()) {
+            com.crawlsight.Cancellation.check();
+            if (!CrawlUrls.isRedirect(observed.get(source))) continue;
             var steps = new ArrayList<RedirectHop>();
             var visited = new java.util.HashSet<URI>();
             URI url = source;
-            while (steps.size() < configuration.scope().maxRedirectHops() && observed.containsKey(url) && visited.add(url)) {
-                var hop = observed.get(url);
+            while (steps.size() < com.crawlsight.analysis.AdvancedAudit.MAX_HOPS && edges.containsKey(url) && visited.add(url)) {
+                var hop = edges.get(url);
                 steps.add(hop);
                 url = hop.target();
             }
-            chains.add(new RedirectChain(source, List.copyOf(steps), visited.contains(url)));
+            boolean loop = visited.contains(url);
+            Integer terminalStatus = observed.get(url);
+            boolean complete = loop || terminalStatus != null && !CrawlUrls.isRedirect(terminalStatus);
+            chains.add(new RedirectChain(source, List.copyOf(steps), loop, complete, complete && !loop ? terminalStatus : null));
         }
         return chains;
     }
 
     private record RedirectHop(URI url, int status, URI target) {}
-    private record RedirectChain(URI source, List<RedirectHop> hops, boolean loop) {}
+    private record RedirectChain(URI source, List<RedirectHop> hops, boolean loop, boolean complete, Integer terminalStatus) {}
 
     private static Finding finding(SeoFinding finding) {
         var classification = finding.classification();
@@ -126,13 +137,18 @@ public final class AuditJson {
                             List<RedirectChain> redirectChains) {}
 
     private record UrlCoverage(URI url, State state, Integer statusCode, String fetchError, PageObservation html,
-                               PageInspection.UrlDeclaration redirectLocation) {}
+                               PageInspection.UrlDeclaration redirectLocation,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                               URI effectiveRedirectTarget,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                               List<String> xRobotsTags) {}
 
     private record PageObservation(String title, List<String> internalLinks, List<PageInspection.Hreflang> hreflang,
                                    List<PageInspection.InvalidHreflang> invalidHreflang,
                                    List<String> canonicalDestinations, String metaDescription, List<String> h1Headings,
                                    List<PageInspection.UrlDeclaration> canonicalDeclarations,
-                                   List<String> metaRobots, List<String> xRobotsTags) {}
+                                   List<String> metaRobots, List<String> xRobotsTags,
+                                   com.crawlsight.model.ContentMetrics contentMetrics) {}
 
     private record Finding(SeoFinding.Key key, String message, SeoFinding.Severity severity,
                            SeoFinding.Category category, Map<String, ?> evidence) {}

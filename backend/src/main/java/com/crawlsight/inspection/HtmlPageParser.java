@@ -87,7 +87,79 @@ public class HtmlPageParser {
         return new PageInspection(statusCode, page.title(),
                 description == null ? "" : description.attr("content"), headings,
                 canonical, links, true, List.copyOf(alternates), canonicals, List.copyOf(invalidAlternates),
-                metaRobots, xRobotsTags, redirectLocation);
+                metaRobots, xRobotsTags, redirectLocation,
+                statusCode >= 200 && statusCode < 300 ? contentMetrics(page, description) : null);
+    }
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
+    private static final Pattern SOFT_404 = Pattern.compile(
+            "\\b(?:404|page not found|page no longer available)\\b", Pattern.CASE_INSENSITIVE);
+
+    private static com.crawlsight.model.ContentMetrics contentMetrics(Document page, Element description) {
+        var content = page.selectFirst("main, [role=main], article");
+        if (content == null) content = page.body();
+        var text = new StringBuilder();
+        new org.jsoup.select.NodeVisitor() {
+            private int skipped;
+            @Override public void head(org.jsoup.nodes.Node node, int depth) {
+                com.crawlsight.Cancellation.check();
+                if (ignored(node)) skipped++;
+                if (skipped == 0 && node instanceof org.jsoup.nodes.TextNode value) {
+                    text.append(value.getWholeText()).append(' ');
+                }
+            }
+            @Override public void tail(org.jsoup.nodes.Node node, int depth) {
+                if (ignored(node)) skipped--;
+            }
+            private boolean ignored(org.jsoup.nodes.Node node) {
+                return switch (node.normalName()) {
+                    case "script", "style", "template", "nav", "header", "footer", "aside", "noscript" -> true;
+                    default -> false;
+                };
+            }
+        }.traverse(content);
+        String normalized = org.jsoup.internal.StringUtil.normaliseWhitespace(
+                java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC))
+                .strip().toLowerCase(java.util.Locale.ROOT);
+        int words = 0;
+        var matcher = WORD.matcher(normalized);
+        while (matcher.find()) {
+            com.crawlsight.Cancellation.check();
+            words++;
+        }
+        String fingerprint = null;
+        if (words > 0) {
+            try {
+                fingerprint = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (java.security.NoSuchAlgorithmException exception) {
+                throw new IllegalStateException(exception);
+            }
+        }
+        var missingAlt = page.select("img:not([alt])");
+        var samples = missingAlt.stream().limit(12).map(image -> {
+            String source = image.attr("src");
+            return source.length() > 256 ? source.substring(0, 256) : source;
+        }).toList();
+        var html = page.selectFirst("html");
+        String language = html != null && html.hasAttr("lang") ? html.attr("lang").strip() : null;
+        String problem = null;
+        if (language != null && !language.isEmpty()) {
+            try {
+                if (language.length() > 128) throw new java.util.IllformedLocaleException();
+                new java.util.Locale.Builder().setLanguageTag(language);
+            } catch (java.util.IllformedLocaleException exception) {
+                problem = "Expected a well-formed BCP 47 language tag.";
+                if (language.length() > 128) language = language.substring(0, 128);
+            }
+        }
+        String title = page.title();
+        String meta = description == null ? "" : description.attr("content").strip();
+        boolean soft404 = SOFT_404.matcher(title).find()
+                || page.select("h1").stream().anyMatch(h1 -> SOFT_404.matcher(h1.text()).find());
+        return new com.crawlsight.model.ContentMetrics(page.select("head title").size(), page.select("head meta[name=description]").size(),
+                title.codePointCount(0, title.length()), meta.codePointCount(0, meta.length()), words,
+                fingerprint, missingAlt.size(), samples, language, problem, soft404);
     }
 
     private static URI resolveLink(Element element) {

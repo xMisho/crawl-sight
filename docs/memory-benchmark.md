@@ -49,6 +49,23 @@ missing-title findings. This run checked the packaged API path in temporary
 storage mode. PostgreSQL persistence and recovery are covered separately by
 integration tests.
 
+## v0.8.0 phase 4
+
+The advanced engine completed the same 1,000- and 10,000-URL controlled
+fixtures on 19 December 2026. Each test ran once per export mode. The table
+shows the runs with JSON export. Both reached full coverage and verified all
+seeded missing-title findings.
+
+| URLs | Elapsed (s) | Peak sampled heap (MiB) | Peak sampled RSS (MiB) | JSON (MiB) | Missing titles verified |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 3.36 | 49.86 | 199.78 | 2.71 | 10 |
+| 10,000 | 20.14 | 117.76 | 276.67 | 27.27 | 100 |
+
+Reports are larger because they store compact page metrics and additional
+findings. The 1,000-page fixture remains below the 8 MiB API report cap.
+The 10,000-page run remains a CLI benchmark. These are synthetic fixtures
+at 1 ms pacing and do not establish a production throughput limit.
+
 ## Historical benchmark
 
 This benchmark uses a synthetic localhost site to compare small and

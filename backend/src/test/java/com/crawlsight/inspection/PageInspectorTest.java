@@ -53,7 +53,10 @@ class PageInspectorTest {
                     new PageInspection.Heading("h2", "Details")
             ), origin + "/canonical", List.of(origin + "/guide"), true, List.of(),
                     List.of(new PageInspection.UrlDeclaration("/canonical", URI.create(origin + "/canonical"))),
-                    List.of(), List.of(), List.of(), null), page);
+                    List.of(), List.of(), List.of(), null,
+                    new com.crawlsight.model.ContentMetrics(1, 1, 15, 11, 9,
+                            "5dfb836ed9e32f241333ccf39fd1b9befe0d970f81e243fcf6a17e2ca5ad3846",
+                            0, List.of(), null, null, false)), page);
         } finally {
             server.stop(0);
         }

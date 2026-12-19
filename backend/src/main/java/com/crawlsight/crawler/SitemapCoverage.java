@@ -14,7 +14,7 @@ import java.util.Set;
 public record SitemapCoverage(int sitemapsDiscovered, long sitemapsProcessed, int totalUrls, int uniqueUrls,
                              long successfullyCrawledUrls, long invalidUrls, long excludedUrls,
                              List<URI> sitemapOnlyUrls, List<URI> linkedUrlsMissingFromSitemaps,
-                             List<URI> potentialOrphanCandidates, boolean incomplete,
+                             List<URI> potentialOrphanCandidates, boolean incomplete, boolean discoveryIncomplete,
                              List<SitemapDiscovery.Document> documents, List<UrlEvidence> urls) {
 
     public record UrlEvidence(SitemapDiscovery.Entry declaration, String outcome, Integer statusCode,
@@ -76,6 +76,6 @@ public record SitemapCoverage(int sitemapsDiscovered, long sitemapsProcessed, in
                 sitemapOnly, linked.stream().filter(url -> !listed.contains(url)).toList(),
                 sitemapOnly.stream().filter(successful::contains).toList(),
                 incomplete || discovery.incomplete() || urls.stream().anyMatch(e -> !e.outcome().equals("FETCHED")),
-                discovery.documents(), List.copyOf(urls));
+                discovery.incomplete(), discovery.documents(), List.copyOf(urls));
     }
 }

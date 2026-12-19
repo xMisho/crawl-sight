@@ -15,7 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin,
-                     JsonNode sitemapScope, Map<URI, Integer> sitemapResponses) {
+                     JsonNode sitemapScope, Map<URI, Integer> sitemapResponses,
+                     java.util.Set<String> processedSitemaps, boolean completeSitemapInventory,
+                     com.crawlsight.model.MetadataThresholds metadataThresholds) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
@@ -64,8 +66,33 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
                 sitemapResponses.put(CrawlEvidence.url(url.asString()), status.asInt());
             }
         }
+        var scope = report.path("configuration").path("scope");
+        var documents = sitemap.path("documents");
+        var processed = new java.util.HashSet<String>();
+        for (var document : documents) {
+            if ("PROCESSED".equals(document.path("state").asString("")) && document.path("url").isString()) {
+                processed.add(document.path("url").asString());
+            }
+        }
+        var completeInventory = documents.isArray() && !processed.isEmpty() && documents.values().stream().allMatch(document -> {
+            String state = document.path("state").asString("");
+            return "ABSENT".equals(state) || ("PROCESSED".equals(state) && document.path("detail").isNull());
+        }) && !sitemap.path("discoveryIncomplete").asBoolean(true);
+        var metadata = scope.path("metadataThresholds");
+        com.crawlsight.model.MetadataThresholds thresholds;
+        try {
+            thresholds = metadata.isMissingNode() || metadata.isNull() ? com.crawlsight.model.MetadataThresholds.DEFAULT
+                    : JSON.treeToValue(metadata, com.crawlsight.model.MetadataThresholds.class);
+        } catch (JacksonException | IllegalArgumentException exception) {
+            thresholds = null;
+        }
+        tools.jackson.databind.node.ObjectNode sitemapScope = null;
+        if (sitemap.isObject() && scope instanceof tools.jackson.databind.node.ObjectNode object) {
+            sitemapScope = object.deepCopy();
+            sitemapScope.remove("metadataThresholds");
+        }
         return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")),
-                sitemap.isObject() ? report.path("configuration").path("scope") : null, sitemapResponses);
+                sitemapScope, sitemapResponses, processed, completeInventory, thresholds);
     }
 
     boolean compatibleSitemap(AuditSnapshot other) {
@@ -73,7 +100,15 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
                 && startOrigin != null && startOrigin.equals(other.startOrigin);
     }
 
-    boolean observedSitemapPage(Key key) {
+    boolean verifiedSitemapEvidence(Finding finding) {
+        Key key = finding.key();
+        if (key.rule().equals("SITEMAP_INVALID_URL")) {
+            return completeSitemapInventory && processedSitemaps.contains(key.source().toString());
+        }
+        if (key.rule().equals("SITEMAP_DUPLICATE_URL")) {
+            return completeSitemapInventory && processedSitemaps.contains(finding.evidence().path("sitemap").asString(""))
+                    && processedSitemaps.contains(finding.evidence().path("firstSitemap").asString(""));
+        }
         Integer status = sitemapResponses.get(key.source());
         if (status == null) return false;
         return switch (key.rule()) {

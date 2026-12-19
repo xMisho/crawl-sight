@@ -47,8 +47,11 @@ public final class CrawlComparison {
                 .filter(change -> change.status() == Status.NEW && result.originMismatch() == null)
                 .filter(change -> {
                     if (change.key().rule().startsWith("SITEMAP_")) {
-                        return before.compatibleSitemap(after) && before.observedSitemapPage(change.key());
+                        return before.compatibleSitemap(after) && before.verifiedSitemapEvidence(after.findings().get(change.key()));
                     }
+                    var advanced = AdvancedResolution.rule(change.key().rule());
+                    if (advanced != null) return sameAdvancedSettings(advanced, before, after)
+                            && AdvancedResolution.verifies(advanced, change.key(), before);
                     var verifier = verifiers.get(change.key().rule());
                     var finding = after.findings().get(change.key());
                     return verifier != null && verifier.confirmsResolution(
@@ -85,7 +88,9 @@ public final class CrawlComparison {
         for (Key key : keys) {
             var earlier = before.findings().get(key);
             var later = after.findings().get(key);
-            if (key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)) {
+            var advanced = AdvancedResolution.rule(key.rule());
+            if (key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)
+                    || advanced != null && !sameAdvancedSettings(advanced, before, after)) {
                 changes.add(change(Status.UNVERIFIED, later == null ? earlier : later));
             } else if (later != null) {
                 Status status = later.unverified() ? Status.UNVERIFIED
@@ -93,9 +98,10 @@ public final class CrawlComparison {
                 changes.add(change(status, later));
             } else {
                 var verifier = verifiers.get(key.rule());
-                boolean resolved = key.rule().startsWith("SITEMAP_") ? after.observedSitemapPage(key)
+                boolean resolved = key.rule().startsWith("SITEMAP_") ? after.verifiedSitemapEvidence(earlier)
+                        : advanced != null ? AdvancedResolution.verifies(advanced, key, after)
                         : verifier != null && verifier.confirmsResolution(
-                        new ResolutionVerifier.PriorFinding(key, earlier.evidence()), after.coverage());
+                                new ResolutionVerifier.PriorFinding(key, earlier.evidence()), after.coverage());
                 changes.add(change(resolved ? Status.RESOLVED : Status.UNVERIFIED, earlier));
             }
         }
@@ -108,6 +114,15 @@ public final class CrawlComparison {
                 && !before.startOrigin().equals(after.startOrigin())
                 ? new OriginMismatch(before.startOrigin(), after.startOrigin()) : null;
         return new Result(List.copyOf(changes), mismatch);
+    }
+
+    private static boolean sameAdvancedSettings(com.crawlsight.analysis.AdvancedAudit.Rule rule,
+                                                AuditSnapshot before, AuditSnapshot after) {
+        return switch (rule) {
+            case SHORT_TITLE, LONG_TITLE, SHORT_META_DESCRIPTION, LONG_META_DESCRIPTION ->
+                    before.metadataThresholds() != null && before.metadataThresholds().equals(after.metadataThresholds());
+            default -> true;
+        };
     }
 
     private static Change change(Status status, AuditSnapshot.Finding finding) {

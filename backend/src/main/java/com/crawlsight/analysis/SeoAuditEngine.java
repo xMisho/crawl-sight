@@ -23,18 +23,31 @@ public class SeoAuditEngine {
             .thenComparing(finding -> new TreeMap<>(finding.evidence()).toString());
 
     private final List<SeoRule> rules;
+    private final AdvancedAudit advanced;
 
     public SeoAuditEngine(List<SeoRule> rules) {
+        this(rules, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SeoAuditEngine(List<SeoRule> rules, AdvancedAudit advanced) {
         this.rules = List.copyOf(rules);
+        this.advanced = advanced;
     }
 
     public List<SeoRule.Descriptor> catalogue() {
         return java.util.stream.Stream.concat(rules.stream().flatMap(rule -> rule.descriptors().stream()),
-                        java.util.Arrays.stream(SitemapAudit.Rule.values()).map(SitemapAudit.Rule::descriptor)).distinct()
+                        java.util.stream.Stream.concat(java.util.Arrays.stream(SitemapAudit.Rule.values()).map(SitemapAudit.Rule::descriptor),
+                                advanced == null ? java.util.stream.Stream.empty()
+                                        : java.util.Arrays.stream(AdvancedAudit.Rule.values()).map(AdvancedAudit.Rule::descriptor))).distinct()
                 .sorted(Comparator.comparing(SeoRule.Descriptor::id)).toList();
     }
 
     public List<SeoFinding> audit(CrawlResult crawl) {
+        return audit(crawl, com.crawlsight.crawler.CrawlScope.DEFAULT);
+    }
+
+    public List<SeoFinding> audit(CrawlResult crawl, com.crawlsight.crawler.CrawlScope scope) {
         Cancellation.check();
         List<AuditPage> pages = crawl.entries().stream()
                 .peek(entry -> Cancellation.check())
@@ -44,7 +57,8 @@ public class SeoAuditEngine {
         var pageFindings = rules.stream()
                 .peek(rule -> Cancellation.check())
                 .<SeoFinding>flatMap(rule -> rule.evaluate(pages).stream());
-        var findings = java.util.stream.Stream.concat(pageFindings, SitemapAudit.evaluate(crawl).stream())
+        var findings = java.util.stream.Stream.concat(pageFindings,
+                        java.util.stream.Stream.concat(SitemapAudit.evaluate(crawl).stream(), advanced == null ? java.util.stream.Stream.empty() : advanced.evaluate(crawl, scope).stream()))
                 .peek(finding -> Cancellation.check())
                 .sorted((left, right) -> {
                     Cancellation.check();

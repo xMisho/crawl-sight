@@ -261,6 +261,34 @@ preserves query parameters and records redirects without following them.
   with the original defaults.
 
 
+## Advanced SEO rules
+
+The audit catalogue includes metadata length guidance, repeated declarations,
+indexability relationships, normalized content duplication, image alt attributes,
+document language, redirect chains and loops, internal 5xx links, and potential
+soft 404s. Word counts use the main content element when available and otherwise
+use body text excluding navigation and similar elements. Thin content and soft
+404 indicators are recommendations for review. An empty decorative alt attribute
+does not trigger the missing-attribute rule.
+
+Use `scope.metadataThresholds` on manual jobs or schedules to customize title
+and meta description length guidance. The values count Unicode code points and
+must be ordered within 0–1000. Defaults are 30–60 for titles and 70–160 for
+descriptions. These are CrawlSight recommendations.
+
+```json
+{ "scope": { "metadataThresholds": {
+  "minTitle": 25, "maxTitle": 65, "minDescription": 60, "maxDescription": 170
+} } }
+```
+
+Schema-v1 reports retain compact content metrics and a normalized visible-text
+fingerprint. Redirect output includes completeness, loop status and the terminal
+status when observed. Historical comparisons require the observations needed by
+each rule. A change in metadata thresholds makes length findings unverified.
+Duplicate or invalid sitemap findings can be verified after a complete sitemap
+inventory has reprocessed the implicated documents.
+
 ## XML sitemap discovery and auditing
 
 Enable sitemap assistance in the same `scope` object accepted by manual jobs

@@ -164,7 +164,7 @@ class PackagedApiIT {
             var rules = send(client, HttpRequest.newBuilder(origin.resolve("/api/v1/rules")).GET());
             assertEquals(200, rules.statusCode(), rules.body());
             var catalogue = JSON.readTree(rules.body());
-            assertEquals(26, catalogue.size());
+            assertEquals(47, catalogue.size());
             var ids = catalogue.values().stream().map(rule -> rule.path("id").asString()).toList();
             assertEquals(ids.stream().distinct().sorted().toList(), ids);
             assertTrue(catalogue.values().stream().anyMatch(rule ->
