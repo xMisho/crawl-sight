@@ -18,6 +18,11 @@ const ruleLabels: Record<string, string> = {
   HREFLANG_RECIPROCITY: "Hreflang reciprocity",
   INVALID_HREFLANG: "Invalid hreflang",
   MISSING_PAGE_TITLE: "Missing page title",
+  POTENTIAL_ORPHAN_PAGE: "Potential orphan page",
+  EXCESSIVE_CRAWL_DEPTH: "Excessive crawl depth",
+  FEW_INCOMING_INTERNAL_LINKS: "Few incoming internal links",
+  EMPTY_INTERNAL_LINK_ANCHOR: "Empty internal link anchor",
+  INTERNAL_LINKING_OPPORTUNITY: "Internal linking opportunity",
 };
 
 const recommendations: Record<string, string> = {
@@ -40,6 +45,11 @@ const recommendations: Record<string, string> = {
   HREFLANG_RECIPROCITY: "Ensure the alternate page can be crawled and declares a return hreflang link to the source.",
   INVALID_HREFLANG: "Correct the language and region codes and make sure the declaration points to a valid HTTP(S) URL.",
   MISSING_PAGE_TITLE: "Add a descriptive, nonblank title element inside the page’s HTML head.",
+  POTENTIAL_ORPHAN_PAGE: "Add a contextual internal link from a relevant, reachable page.",
+  EXCESSIVE_CRAWL_DEPTH: "Link from a relevant page closer to a crawl seed.",
+  FEW_INCOMING_INTERNAL_LINKS: "Add contextual links from other relevant pages where useful.",
+  EMPTY_INTERNAL_LINK_ANCHOR: "Give the link descriptive text or an accessible name.",
+  INTERNAL_LINKING_OPPORTUNITY: "Consider linking directly to the target if it is relevant to the source page.",
 };
 
 export function ruleLabel(rule: string) {
@@ -71,6 +81,11 @@ const descriptions: Record<string, string> = {
   HREFLANG_RECIPROCITY: 'Checks return links between hreflang alternates and records when coverage prevents verification.',
   INVALID_HREFLANG: 'Identifies malformed hreflang declarations.',
   MISSING_PAGE_TITLE: 'Finds successfully inspected HTML pages with a missing or blank title.',
+  POTENTIAL_ORPHAN_PAGE: "Finds inspected sitemap pages with no incoming links observed in the crawl.",
+  EXCESSIVE_CRAWL_DEPTH: "Finds pages whose shortest observed link path exceeds the configured depth threshold.",
+  FEW_INCOMING_INTERNAL_LINKS: "Finds reachable pages with only one observed linking page.",
+  EMPTY_INTERNAL_LINK_ANCHOR: "Finds links with no observed anchor text or accessible label.",
+  INTERNAL_LINKING_OPPORTUNITY: "Identifies observed two-hop paths that could provide a shorter route to a deep page.",
 };
 
 export function ruleDescription(rule: string) {

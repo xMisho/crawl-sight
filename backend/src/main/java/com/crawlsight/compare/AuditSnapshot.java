@@ -17,7 +17,7 @@ import java.util.Map;
 record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin,
                      JsonNode sitemapScope, Map<URI, Integer> sitemapResponses,
                      java.util.Set<String> processedSitemaps, boolean completeSitemapInventory,
-                     com.crawlsight.model.MetadataThresholds metadataThresholds) {
+                     com.crawlsight.model.MetadataThresholds metadataThresholds, ArchitectureEvidence architecture) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
@@ -90,9 +90,10 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
         if (sitemap.isObject() && scope instanceof tools.jackson.databind.node.ObjectNode object) {
             sitemapScope = object.deepCopy();
             sitemapScope.remove("metadataThresholds");
+            sitemapScope.remove("architectureDepthThreshold");
         }
         return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")),
-                sitemapScope, sitemapResponses, processed, completeInventory, thresholds);
+                sitemapScope, sitemapResponses, processed, completeInventory, thresholds, new ArchitectureEvidence(report.path("architecture"), scope));
     }
 
     boolean compatibleSitemap(AuditSnapshot other) {

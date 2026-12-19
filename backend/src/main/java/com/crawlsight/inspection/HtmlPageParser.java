@@ -88,7 +88,8 @@ public class HtmlPageParser {
                 description == null ? "" : description.attr("content"), headings,
                 canonical, links, true, List.copyOf(alternates), canonicals, List.copyOf(invalidAlternates),
                 metaRobots, xRobotsTags, redirectLocation,
-                statusCode >= 200 && statusCode < 300 ? contentMetrics(page, description) : null);
+                statusCode >= 200 && statusCode < 300 ? contentMetrics(page, description) : null,
+                statusCode >= 200 && statusCode < 300 ? InternalLinks.observe(page, url) : null);
     }
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
@@ -186,12 +187,12 @@ public class HtmlPageParser {
         }
     }
 
-    private static String withoutFragment(String url) {
+    static String withoutFragment(String url) {
         int fragment = url.indexOf('#');
         return fragment < 0 ? url : url.substring(0, fragment);
     }
 
-    private static boolean sameOrigin(String link, URI page) {
+    static boolean sameOrigin(String link, URI page) {
         try {
             URI target = URI.create(link);
             return CrawlUrls.isHttpUrlWithoutCredentials(target)

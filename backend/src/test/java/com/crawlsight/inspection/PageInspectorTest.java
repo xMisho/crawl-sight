@@ -56,7 +56,11 @@ class PageInspectorTest {
                     List.of(), List.of(), List.of(), null,
                     new com.crawlsight.model.ContentMetrics(1, 1, 15, 11, 9,
                             "5dfb836ed9e32f241333ccf39fd1b9befe0d970f81e243fcf6a17e2ca5ad3846",
-                            0, List.of(), null, null, false)), page);
+                            0, List.of(), null, null, false),
+                    new PageInspection.LinkObservations(List.of(
+                            new PageInspection.InternalLink(URI.create(origin + "/guide"), 2, 0, List.of(
+                                    new PageInspection.Anchor("Guide", "Guide"),
+                                    new PageInspection.Anchor("Guide again", "Guide again")))), false)), page);
         } finally {
             server.stop(0);
         }

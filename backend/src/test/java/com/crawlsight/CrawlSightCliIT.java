@@ -51,6 +51,11 @@ class CrawlSightCliIT {
             assertEquals(1, report.at("/configuration/delayMillis").asInt());
             assertEquals("UNVISITED", report.at("/coverage/urls/4/state").asString());
             assertEquals(site.url("/later"), report.at("/coverage/urls/4/url").asString());
+            assertTrue(report.at("/architecture/incomplete").asBoolean());
+            assertEquals(site.url("/"), report.at("/architecture/seeds/0").asString());
+            assertTrue(report.at("/architecture/edges").values().stream()
+                    .anyMatch(edge -> site.url("/later").equals(edge.path("target").asString())));
+
 
             var rules = new ArrayList<String>();
             report.path("findings").forEach(finding -> rules.add(finding.at("/key/rule").asString()));
@@ -116,7 +121,8 @@ class CrawlSightCliIT {
         var fullResult = run("compare", before.toString(), after.toString());
         assertEquals(0, fullResult.exitCode(), fullResult.output());
         assertTrue(fullResult.output().contains("Resolved: 1\n  HREFLANG_RECIPROCITY [tr]"), fullResult.output());
-        assertTrue(fullResult.output().contains("Still present: 19"), fullResult.output());
+        assertTrue(fullResult.output().contains("Still present: 22"), fullResult.output());
+        assertTrue(fullResult.output().contains("FEW_INCOMING_INTERNAL_LINKS"), fullResult.output());
 
         Path partialReport = directory.resolve("limited-comparison.json");
         var partialResult = run("compare", before.toString(), limited.toString(), "--json", partialReport.toString());

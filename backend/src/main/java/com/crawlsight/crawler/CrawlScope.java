@@ -16,7 +16,23 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
                          List<String> includeRegex, List<String> excludeRegex,
                          List<String> excludeParameters, Boolean removeTrackingParameters,
                          Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps,
-                         com.crawlsight.model.MetadataThresholds metadataThresholds) {
+                         com.crawlsight.model.MetadataThresholds metadataThresholds,
+                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                         Integer architectureDepthThreshold) {
+    public CrawlScope(String subdirectory, Integer maxDepth, List<String> additionalSeeds,
+                      List<String> includePaths, List<String> excludePaths, List<String> includeRegex,
+                      List<String> excludeRegex, List<String> excludeParameters, Boolean removeTrackingParameters,
+                      Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps,
+                      com.crawlsight.model.MetadataThresholds metadataThresholds) {
+        this(subdirectory, maxDepth, additionalSeeds, includePaths, excludePaths, includeRegex, excludeRegex,
+                excludeParameters, removeTrackingParameters, maxRedirectHops, maxQueryVariantsPerPath,
+                sitemaps, metadataThresholds, null);
+    }
+
+    public int effectiveArchitectureDepth() {
+        return architectureDepthThreshold == null ? 3 : architectureDepthThreshold;
+    }
+
     public CrawlScope(String subdirectory, Integer maxDepth, List<String> additionalSeeds,
                       List<String> includePaths, List<String> excludePaths, List<String> includeRegex,
                       List<String> excludeRegex, List<String> excludeParameters, Boolean removeTrackingParameters,
@@ -36,6 +52,10 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
             "utm_term", "utm_content", "utm_id", "gclid", "fbclid", "msclkid");
 
     public CrawlScope {
+        if (architectureDepthThreshold != null && (architectureDepthThreshold < 1 || architectureDepthThreshold > 100)) {
+            throw new IllegalArgumentException("Use architectureDepthThreshold 1–100.");
+        }
+        if (Integer.valueOf(3).equals(architectureDepthThreshold)) architectureDepthThreshold = null;
         if (metadataThresholds == null) metadataThresholds = com.crawlsight.model.MetadataThresholds.DEFAULT;
         if (sitemaps == null) sitemaps = SitemapDiscovery.Options.DEFAULT;
         removeTrackingParameters = Boolean.TRUE.equals(removeTrackingParameters);

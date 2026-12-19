@@ -39,7 +39,9 @@ public class SeoAuditEngine {
         return java.util.stream.Stream.concat(rules.stream().flatMap(rule -> rule.descriptors().stream()),
                         java.util.stream.Stream.concat(java.util.Arrays.stream(SitemapAudit.Rule.values()).map(SitemapAudit.Rule::descriptor),
                                 advanced == null ? java.util.stream.Stream.empty()
-                                        : java.util.Arrays.stream(AdvancedAudit.Rule.values()).map(AdvancedAudit.Rule::descriptor))).distinct()
+                                        : java.util.stream.Stream.concat(
+                                            java.util.Arrays.stream(AdvancedAudit.Rule.values()).map(AdvancedAudit.Rule::descriptor),
+                                            java.util.Arrays.stream(ArchitectureAudit.Rule.values()).map(ArchitectureAudit.Rule::descriptor)))).distinct()
                 .sorted(Comparator.comparing(SeoRule.Descriptor::id)).toList();
     }
 
@@ -57,8 +59,10 @@ public class SeoAuditEngine {
         var pageFindings = rules.stream()
                 .peek(rule -> Cancellation.check())
                 .<SeoFinding>flatMap(rule -> rule.evaluate(pages).stream());
-        var findings = java.util.stream.Stream.concat(pageFindings,
-                        java.util.stream.Stream.concat(SitemapAudit.evaluate(crawl).stream(), advanced == null ? java.util.stream.Stream.empty() : advanced.evaluate(crawl, scope).stream()))
+        var existing = java.util.stream.Stream.concat(pageFindings,
+                        java.util.stream.Stream.concat(SitemapAudit.evaluate(crawl).stream(), advanced == null ? java.util.stream.Stream.empty() : advanced.evaluate(crawl, scope).stream()));
+        var findings = java.util.stream.Stream.concat(existing, advanced == null ? java.util.stream.Stream.empty()
+                        : ArchitectureAudit.evaluate(crawl.architecture()).stream())
                 .peek(finding -> Cancellation.check())
                 .sorted((left, right) -> {
                     Cancellation.check();

@@ -49,6 +49,9 @@ public final class CrawlComparison {
                     if (change.key().rule().startsWith("SITEMAP_")) {
                         return before.compatibleSitemap(after) && before.verifiedSitemapEvidence(after.findings().get(change.key()));
                     }
+                    var architecture = ArchitectureEvidence.rule(change.key().rule());
+                    if (architecture != null) return before.architecture().compatible(after.architecture())
+                            && before.architecture().verifies(architecture, change.key());
                     var advanced = AdvancedResolution.rule(change.key().rule());
                     if (advanced != null) return sameAdvancedSettings(advanced, before, after)
                             && AdvancedResolution.verifies(advanced, change.key(), before);
@@ -89,7 +92,9 @@ public final class CrawlComparison {
             var earlier = before.findings().get(key);
             var later = after.findings().get(key);
             var advanced = AdvancedResolution.rule(key.rule());
-            if (key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)
+            var architecture = ArchitectureEvidence.rule(key.rule());
+            if (architecture != null && earlier != null && !before.architecture().compatible(after.architecture())
+                    || key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)
                     || advanced != null && !sameAdvancedSettings(advanced, before, after)) {
                 changes.add(change(Status.UNVERIFIED, later == null ? earlier : later));
             } else if (later != null) {
@@ -99,6 +104,7 @@ public final class CrawlComparison {
             } else {
                 var verifier = verifiers.get(key.rule());
                 boolean resolved = key.rule().startsWith("SITEMAP_") ? after.verifiedSitemapEvidence(earlier)
+                        : architecture != null ? after.architecture().verifies(architecture, key)
                         : advanced != null ? AdvancedResolution.verifies(advanced, key, after)
                         : verifier != null && verifier.confirmsResolution(
                                 new ResolutionVerifier.PriorFinding(key, earlier.evidence()), after.coverage());

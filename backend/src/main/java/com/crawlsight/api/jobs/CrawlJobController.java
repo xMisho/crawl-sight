@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import tools.jackson.databind.JsonNode;
+
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -50,6 +52,21 @@ public class CrawlJobController {
     @PostMapping("/{id}/cancel")
     public CrawlJob cancel(@PathVariable UUID id) {
         return jobs.cancel(id).orElseThrow(CrawlJobService.UnknownJob::new);
+    }
+
+    @GetMapping("/{id}/report/architecture")
+    public com.crawlsight.api.ArchitectureResource.GraphPage architecture(
+            @PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages") String collection,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String url) {
+        return com.crawlsight.api.ArchitectureResource.page(jobs.report(id), page, size, collection, url);
+    }
+
+    @GetMapping("/{id}/report/architecture/export")
+    public ResponseEntity<JsonNode> architectureExport(@PathVariable UUID id) {
+        return com.crawlsight.api.ArchitectureResource.export(jobs.report(id));
     }
 
     @GetMapping("/{id}/report")

@@ -406,3 +406,26 @@ Regression detail can return `evidenceUnavailable` with a reason when full
 evidence could not be retained or read. The summary and any confirmed alert
 remain available. At most two detail requests are served concurrently.
 See [monitoring limits](database.md#monitoring-resource-limits).
+
+### Website architecture
+
+New reports can include an `architecture` section with seed URLs, observed shortest-link depths,
+a depth distribution, URL-level link counts, directed edges and sampled anchor evidence.
+Set `scope.architectureDepthThreshold` to an integer from 1 to 100 to change the depth recommendation
+threshold (default 3). This does not change crawl traversal limits. A URL without an observed path
+from a seed has a null depth, including sitemap-only URLs. Self-links appear in outgoing counts
+and are excluded from incoming counts.
+
+Append `/architecture` to a completed job or saved report endpoint to page through the graph.
+Use `collection=pages|edges|incoming|outgoing`, a zero-based `page`, and `size` from 1 to 50.
+The directional collections require the exact normalized `url`. Append `/architecture/export`
+to the report endpoint to download the complete architecture section as JSON. Older reports
+without architecture return HTTP 404 for these resources.
+
+Architecture observations are capped at 128 distinct destinations per inspected page, 4,000
+graph edges and 10,000 URL rows. The graph stores up to two anchor samples per edge and excludes
+graph URLs longer than 1,024 characters. Anchor checks use observed HTML text, accessible
+labels, image alt text and link titles. They do not run a browser accessibility tree.
+Truncation and incomplete crawl coverage make absence-based conclusions inconclusive.
+A potential orphan is a sitemap-listed page with no observed incoming links under the recorded
+coverage. Links from pages outside the observed crawl can still exist.

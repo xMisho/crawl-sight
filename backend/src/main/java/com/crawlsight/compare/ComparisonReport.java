@@ -29,7 +29,8 @@ public record ComparisonReport(CrawlComparison.Result result, List<ChangeEvidenc
 
     private static JsonNode findingEvidence(AuditSnapshot snapshot, Key key) {
         var finding = snapshot.findings().get(key);
-        return finding == null || finding.evidence().isMissingNode() ? null : finding.evidence();
+        return finding == null || finding.evidence().isMissingNode()
+                ? snapshot.architecture().observation(key) : finding.evidence();
     }
 
     private static Side side(AuditSnapshot snapshot, JsonNode evidence, Set<URI> urls) {

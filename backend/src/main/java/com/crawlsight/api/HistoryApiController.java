@@ -51,6 +51,21 @@ public class HistoryApiController {
         return page(history.websiteJobs(websiteId, size + 1, offset), page, size);
     }
 
+    @GetMapping("/reports/{jobId}/architecture")
+    public com.crawlsight.api.ArchitectureResource.GraphPage architecture(
+            @PathVariable UUID jobId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages") String collection,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String url) {
+        return com.crawlsight.api.ArchitectureResource.page(report(jobId), page, size, collection, url);
+    }
+
+    @GetMapping("/reports/{jobId}/architecture/export")
+    public ResponseEntity<JsonNode> architectureExport(@PathVariable UUID jobId) {
+        return com.crawlsight.api.ArchitectureResource.export(report(jobId));
+    }
+
     @GetMapping("/reports/{jobId}")
     public byte[] report(@PathVariable UUID jobId) {
         return history.report(jobId).orElseThrow(MissingReport::new);

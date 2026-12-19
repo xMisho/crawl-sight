@@ -125,3 +125,11 @@ These results do not justify adding persistence for the current crawl
 caps on this fixture. Dense link graphs, larger metadata, and many
 findings can increase retained data and JSON output size. Use a richer
 fixture or a heap profile before generalizing to those workloads.
+
+### Phase 5 architecture sample
+
+A single local 1,000-page fixture run with JSON export completed in 4.36 seconds. The sampled
+peak heap was 62.02 MiB, sampled peak RSS was 221.92 MiB, and the report was 4,162,808 bytes
+(3.97 MiB). The benchmark verified all 1,000 fetched pages and the ten expected missing-title
+findings. The graph can truncate on dense sites even when the crawl itself completes, so report
+consumers should check `architecture.truncated` separately from crawl coverage.
