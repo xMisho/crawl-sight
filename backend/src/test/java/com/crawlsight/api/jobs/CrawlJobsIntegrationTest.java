@@ -172,6 +172,112 @@ class CrawlJobsIntegrationTest {
     }
 
     @Test
+    void auditsSitemapsAndKeepsBlockedOrUnvisitedEntriesUnverified() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+        var requested = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                String path = exchange.getRequestURI().getPath();
+                requested.add(path);
+                int status = 200;
+                String body = switch (path) {
+                    case "/robots.txt" -> "User-agent: *\nDisallow: /private\nSitemap: " + origin.resolve("index.xml");
+                    case "/" -> "<title>Home</title><a href='/linked'>Linked</a><a href='/linked-missing'>Missing from sitemap</a>";
+                    case "/sitemap.xml" -> sitemapXml("urlset", "url", origin.resolve("linked").toString());
+                    case "/oversized.xml.gz" -> " ".repeat(2 * 1024 * 1024 + 1);
+                    case "/index.xml" -> sitemapXml("sitemapindex", "sitemap", origin.resolve("nested.xml").toString());
+                    case "/nested.xml" -> sitemapXml("sitemapindex", "sitemap",
+                            origin.resolve("pages.xml.gz").toString(), origin.resolve("index.xml").toString(),
+                            "https://example.test/external.xml");
+                    case "/pages.xml.gz" -> sitemapXml("urlset", "url", origin.resolve("missing").toString(),
+                            origin.resolve("unavailable").toString(), origin.resolve("redirect").toString(),
+                            origin.resolve("noindex").toString(), origin.resolve("canonical").toString(),
+                            origin.resolve("canonical").toString(), origin.resolve("private").toString(),
+                            origin.resolve("excluded").toString(), "not-a-url", origin.resolve("orphan").toString());
+                    case "/malformed.xml" -> "<urlset><url></urlset>";
+                    case "/doctype.xml" -> "<!DOCTYPE urlset SYSTEM 'external.dtd'><urlset/>";
+                    case "/canonical" -> "<title>Canonical</title><link rel='canonical' href='/linked'>";
+                    case "/orphan" -> "<title>Orphan candidate</title><a href='/orphan'>Self</a>";
+                    default -> "<title>Fixture</title>";
+                };
+                if (path.equals("/missing") || path.equals("/sitemap_index.xml") || path.equals("/sitemap.xml.gz")) status = 404;
+                if (path.equals("/unavailable")) status = 503;
+                if (path.equals("/redirect")) {
+                    status = 301;
+                    exchange.getResponseHeaders().set("Location", "/linked");
+                }
+                if (path.equals("/noindex")) exchange.getResponseHeaders().set("X-Robots-Tag", "noindex");
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                if (path.endsWith(".xml.gz") && status == 200) {
+                    var compressed = new java.io.ByteArrayOutputStream();
+                    try (var gzip = new java.util.zip.GZIPOutputStream(compressed)) { gzip.write(bytes); }
+                    bytes = compressed.toByteArray();
+                }
+                exchange.getResponseHeaders().set("Content-Type", path.equals("/robots.txt") ? "text/plain"
+                        : path.contains(".xml") ? "application/xml" : "text/html");
+                exchange.sendResponseHeaders(status, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try (var jobs = jobs(origin)) {
+            var api = mvc(jobs);
+            var options = java.util.Map.of("enabled", true, "urls", List.of(
+                    origin.resolve("malformed.xml").toString(), origin.resolve("doctype.xml").toString(),
+                    origin.resolve("oversized.xml.gz").toString()));
+            var scope = java.util.Map.of("sitemaps", options, "excludePaths", List.of("/excluded"), "maxDepth", 1);
+            var accepted = api.perform(local(post(JOBS)).contentType("application/json").content(JSON.writeValueAsString(
+                    java.util.Map.of("url", origin.toString(), "delayMillis", 100, "scope", scope)))).andReturn().getResponse();
+            assertEquals(202, accepted.getStatus(), accepted.getContentAsString());
+            String job = accepted.getHeader("Location");
+            await(api, job, "COMPLETED");
+            var report = read(api, job + "/report");
+            var sitemap = report.path("sitemap");
+            assertEquals(4, sitemap.path("sitemapsProcessed").asInt());
+            assertEquals(11, sitemap.path("totalUrls").asInt());
+            assertEquals(1, sitemap.path("invalidUrls").asInt());
+            assertEquals(1, sitemap.path("excludedUrls").asInt());
+            assertTrue(sitemap.path("documents").toString().contains("CYCLE"));
+            assertTrue(sitemap.path("documents").toString().contains("CROSS_ORIGIN"));
+            assertTrue(sitemap.path("documents").toString().contains("Malformed or unsupported"));
+            assertTrue(sitemap.path("documents").toString().contains("Sitemap fetch or decompression failed."));
+            assertTrue(sitemap.path("urls").toString().contains("2026-12-19"));
+            assertTrue(sitemap.path("urls").toString().contains("ROBOTS_BLOCKED"));
+            assertTrue(sitemap.path("potentialOrphanCandidates").toString().contains("/orphan"));
+            assertTrue(sitemap.path("linkedUrlsMissingFromSitemaps").toString().contains("/linked-missing"));
+            assertTrue(sitemap.path("incomplete").asBoolean());
+            assertTrue(!requested.contains("/excluded") && !requested.contains("/private") && !requested.contains("/external.dtd"));
+            var findings = new java.util.HashSet<String>();
+            for (var item : report.path("findings")) findings.add(item.at("/key/rule").asString());
+            assertTrue(findings.containsAll(List.of("SITEMAP_URL_4XX", "SITEMAP_URL_5XX", "SITEMAP_URL_REDIRECT",
+                    "SITEMAP_URL_NOINDEX", "SITEMAP_URL_CANONICAL_ELSEWHERE", "SITEMAP_DUPLICATE_URL", "SITEMAP_INVALID_URL")));
+            var limited = api.perform(local(post(JOBS)).contentType("application/json").content(JSON.writeValueAsString(
+                    java.util.Map.of("url", origin.toString(), "delayMillis", 100, "scope", scope, "maxPages", 1))))
+                    .andReturn().getResponse();
+            assertEquals(202, limited.getStatus(), limited.getContentAsString());
+            String limitedJob = limited.getHeader("Location");
+            await(api, limitedJob, "COMPLETED");
+            var limitedReport = read(api, limitedJob + "/report");
+            assertTrue(limitedReport.path("sitemap").path("urls").toString().contains("UNVERIFIED"));
+            var comparison = com.crawlsight.compare.CrawlComparison.standard().compare(report, limitedReport);
+            assertTrue(comparison.changes().stream().anyMatch(change -> change.key().rule().equals("SITEMAP_URL_4XX")
+                    && change.status() == com.crawlsight.compare.CrawlComparison.Status.UNVERIFIED));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static String sitemapXml(String root, String element, String... urls) {
+        var body = new StringBuilder("<").append(root).append(" xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>");
+        for (String url : urls) {
+            body.append("<").append(element).append("><loc>").append(url)
+                    .append("</loc><lastmod>2026-12-19</lastmod></").append(element).append(">");
+        }
+        return body.append("</").append(root).append(">").toString();
+    }
+
+    @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "crawlsight.test.postgres", matches = "true")
     void persistsRealApiCrawlAndStopsAdmissionWhenTheLeaseConnectionDies() throws Exception {
         try (var postgres = new org.testcontainers.postgresql.PostgreSQLContainer("postgres:17-alpine");

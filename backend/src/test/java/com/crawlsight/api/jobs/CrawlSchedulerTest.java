@@ -103,7 +103,7 @@ class CrawlSchedulerTest {
         try (var postgres = new PostgreSQLContainer("postgres:17-alpine")) {
             postgres.start();
             var db = new Database(postgres);
-            var scope = new com.crawlsight.crawler.CrawlScope(null, 2, null, null, null, null, null, null, true, 2, 20);
+            var scope = new com.crawlsight.crawler.CrawlScope(null, 2, null, null, null, null, null, null, true, 2, 20, new com.crawlsight.crawler.SitemapDiscovery.Options(true, List.of(PUBLIC.resolve("/manual.xml").toString())));
             var optionsBeforeRestart = new CrawlJobService.CrawlOptions(OPTIONS.maxPages(), OPTIONS.delayMillis(), scope);
             var schedule = new CrawlSchedule(UUID.randomUUID(), PUBLIC, optionsBeforeRestart,
                     CrawlSchedule.Recurrence.CUSTOM, 900, DUE);

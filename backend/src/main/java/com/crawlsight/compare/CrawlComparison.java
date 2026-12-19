@@ -46,6 +46,9 @@ public final class CrawlComparison {
         var confirmed = result.changes().stream()
                 .filter(change -> change.status() == Status.NEW && result.originMismatch() == null)
                 .filter(change -> {
+                    if (change.key().rule().startsWith("SITEMAP_")) {
+                        return before.compatibleSitemap(after) && before.observedSitemapPage(change.key());
+                    }
                     var verifier = verifiers.get(change.key().rule());
                     var finding = after.findings().get(change.key());
                     return verifier != null && verifier.confirmsResolution(
@@ -82,13 +85,16 @@ public final class CrawlComparison {
         for (Key key : keys) {
             var earlier = before.findings().get(key);
             var later = after.findings().get(key);
-            if (later != null) {
+            if (key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)) {
+                changes.add(change(Status.UNVERIFIED, later == null ? earlier : later));
+            } else if (later != null) {
                 Status status = later.unverified() ? Status.UNVERIFIED
                         : earlier == null ? Status.NEW : Status.STILL_PRESENT;
                 changes.add(change(status, later));
             } else {
                 var verifier = verifiers.get(key.rule());
-                boolean resolved = verifier != null && verifier.confirmsResolution(
+                boolean resolved = key.rule().startsWith("SITEMAP_") ? after.observedSitemapPage(key)
+                        : verifier != null && verifier.confirmsResolution(
                         new ResolutionVerifier.PriorFinding(key, earlier.evidence()), after.coverage());
                 changes.add(change(resolved ? Status.RESOLVED : Status.UNVERIFIED, earlier));
             }

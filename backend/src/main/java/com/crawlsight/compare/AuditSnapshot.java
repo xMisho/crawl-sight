@@ -14,7 +14,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin) {
+record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin,
+                     JsonNode sitemapScope, Map<URI, Integer> sitemapResponses) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
@@ -53,7 +54,33 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
                 throw new IllegalArgumentException("Duplicate coverage URL: " + url);
             }
         }
-        return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")));
+        var sitemapResponses = new HashMap<URI, Integer>();
+        var sitemap = report.path("sitemap");
+        for (var row : sitemap.path("urls")) {
+            if (!"FETCHED".equals(row.path("outcome").asString(""))) continue;
+            var url = row.path("declaration").path("url");
+            var status = row.path("statusCode");
+            if (url.isString() && status.isIntegralNumber()) {
+                sitemapResponses.put(CrawlEvidence.url(url.asString()), status.asInt());
+            }
+        }
+        return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")),
+                sitemap.isObject() ? report.path("configuration").path("scope") : null, sitemapResponses);
+    }
+
+    boolean compatibleSitemap(AuditSnapshot other) {
+        return sitemapScope != null && sitemapScope.isObject() && sitemapScope.equals(other.sitemapScope)
+                && startOrigin != null && startOrigin.equals(other.startOrigin);
+    }
+
+    boolean observedSitemapPage(Key key) {
+        Integer status = sitemapResponses.get(key.source());
+        if (status == null) return false;
+        return switch (key.rule()) {
+            case "SITEMAP_URL_4XX", "SITEMAP_URL_5XX", "SITEMAP_URL_REDIRECT" -> true;
+            case "SITEMAP_URL_NOINDEX", "SITEMAP_URL_CANONICAL_ELSEWHERE" -> status >= 200 && status < 300;
+            default -> false;
+        };
     }
 
     private static URI startOrigin(JsonNode value) {

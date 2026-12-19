@@ -101,6 +101,11 @@ public class SiteCrawler {
         }
         progress.accept(new Progress(0, seeds.size(), seeds.size(), 0));
         RobotsPolicy robots = RobotsPolicy.load(seed, requests);
+        var sitemap = scope.sitemaps().enabled()
+                ? SitemapDiscovery.discover(seed, rules, scope.sitemaps(), robots, requests) : null;
+        var sitemapEntries = sitemap == null ? List.<SitemapDiscovery.Entry>of().iterator() : sitemap.entries().iterator();
+        Set<URI> sitemapAdmitted = new java.util.LinkedHashSet<>();
+        var sitemapFrontierExclusions = new java.util.LinkedHashMap<URI, String>();
         Queue<Visit> pending = new ArrayDeque<>();
         var filtered = new java.util.LinkedHashMap<URI, String>();
         var queryVariants = new java.util.HashMap<String, Integer>();
@@ -117,7 +122,28 @@ public class SiteCrawler {
             }
         }
 
-        while (!pending.isEmpty() && entries.size() < maxPages) {
+        while (entries.size() < maxPages && (!pending.isEmpty() || sitemapEntries.hasNext())) {
+            while (pending.isEmpty() && sitemapEntries.hasNext()) {
+                checkCancelled();
+                var entry = sitemapEntries.next();
+                URI target = entry.url();
+                if (entry.exclusion() != null || discovered.contains(target)) continue;
+                if (discovered.size() == maxDiscovered) {
+                    discoveryTruncated = true;
+                    sitemapFrontierExclusions.putIfAbsent(target, "DISCOVERY_LIMIT");
+                    continue;
+                }
+                boolean trackQuery = scope.maxQueryVariantsPerPath() != null && target.getRawQuery() != null;
+                if (trackQuery && queryVariants.getOrDefault(target.getRawPath(), 0) >= scope.maxQueryVariantsPerPath()) {
+                    sitemapFrontierExclusions.putIfAbsent(target, "QUERY_VARIANTS");
+                    continue;
+                }
+                discovered.add(target);
+                sitemapAdmitted.add(target);
+                pending.add(new Visit(target, -1, 0));
+                if (trackQuery) queryVariants.merge(target.getRawPath(), 1, Integer::sum);
+            }
+            if (pending.isEmpty()) break;
             checkCancelled();
             Visit visit = pending.remove();
             URI url = visit.url();
@@ -138,12 +164,13 @@ public class SiteCrawler {
                         && page.redirectLocation() != null && page.redirectLocation().resolvedUrl() != null;
                 List<String> links = followRedirect ? List.of(page.redirectLocation().resolvedUrl().toString())
                         : page.statusCode() >= 200 && page.statusCode() < 300 ? page.internalLinks() : List.of();
+                if (visit.depth() < 0 && scope.maxDepth() != null) links = List.of();
                 for (String link : links) {
                     checkCancelled();
                     URI raw = URI.create(link);
                     if (!CrawlUrls.isHttpUrlWithoutCredentials(raw)) continue;
                     URI target = rules.normalize(raw);
-                    int depth = visit.depth() + 1;
+                    int depth = visit.depth() < 0 ? -1 : visit.depth() + 1;
                     String rejection = rules.rejection(target, depth);
                     if (rejection != null) {
                         if (!discovered.contains(target) && filtered.size() < maxDiscovered) filtered.putIfAbsent(target, rejection);
@@ -181,7 +208,10 @@ public class SiteCrawler {
         checkCancelled();
         return new CrawlResult(List.copyOf(entries), pending.size(), List.copyOf(robotsSkipped),
                 robots.error(), discovered.size(), discoveryTruncated, queueTruncated, pending.stream().map(Visit::url).toList(),
-                filtered.entrySet().stream().map(e -> new FilteredUrl(e.getKey(), e.getValue())).toList());
+                filtered.entrySet().stream().map(e -> new FilteredUrl(e.getKey(), e.getValue())).toList(),
+                sitemap == null ? null : SitemapCoverage.summarize(sitemap, entries, seeds, sitemapAdmitted,
+                        sitemapFrontierExclusions, robotsSkipped, rules, maxDiscovered, discoveryTruncated || queueTruncated
+                                || !pending.isEmpty() || sitemapEntries.hasNext() || !robotsSkipped.isEmpty()));
     }
 
     private static PageInspection normalizeObservation(PageInspection page, CrawlScope.Rules rules) {
@@ -208,7 +238,13 @@ public class SiteCrawler {
     public record CrawlResult(List<CrawlEntry> entries, int remainingUrls,
                               List<URI> robotsSkipped, String robotsError,
                               int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
-                              List<URI> unvisitedUrls, List<FilteredUrl> filteredUrls) {
+                              List<URI> unvisitedUrls, List<FilteredUrl> filteredUrls, SitemapCoverage sitemap) {
+        public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped, String robotsError,
+                           int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
+                           List<URI> unvisitedUrls, List<FilteredUrl> filteredUrls) {
+            this(entries, remainingUrls, robotsSkipped, robotsError, discoveredUrls, discoveryTruncated,
+                    queueTruncated, unvisitedUrls, filteredUrls, null);
+        }
         public CrawlResult(List<CrawlEntry> entries, int remainingUrls, List<URI> robotsSkipped, String robotsError,
                            int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated, List<URI> unvisitedUrls) {
             this(entries, remainingUrls, robotsSkipped, robotsError, discoveredUrls, discoveryTruncated, queueTruncated,

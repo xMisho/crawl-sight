@@ -261,6 +261,55 @@ preserves query parameters and records redirects without following them.
   with the original defaults.
 
 
+## XML sitemap discovery and auditing
+
+Enable sitemap assistance in the same `scope` object accepted by manual jobs
+and schedules. With `enabled: true`, the crawler checks robots.txt declarations
+and the standard locations `/sitemap.xml`, `/sitemap_index.xml`, and
+`/sitemap.xml.gz`. Supply up to eight additional same-origin sitemap URLs:
+
+```json
+{
+  "url": "https://example.com/",
+  "maxPages": 50,
+  "scope": {
+    "sitemaps": {
+      "enabled": true,
+      "urls": ["https://example.com/additional.xml"]
+    }
+  }
+}
+```
+
+Sitemap documents share the existing pinned origin, robots policy and request
+pacer. Sitemap requests have a separate cap of 16 documents and up to four
+nested index levels. They count toward the job timeout. HTTP response bodies
+and expanded gzip content are each capped at 2 MiB per document. Discovery
+retains up to 2,000 URL declarations per job. XML DTDs and external entities
+are disabled. Sitemap document redirects are reported as retrieval errors.
+
+The crawl processes its seed and link frontier before adding sitemap-only
+URLs. Sitemap page requests share the page and frontier budgets, URL filters,
+query rules and robots checks. A sitemap alone supplies no internal link
+depth. With a finite depth limit, the crawler can inspect a sitemap-only URL
+directly and leaves its outgoing links outside the traversal. Document fetches
+can be outside a configured subdirectory, while every listed page must pass
+the page scope rules.
+
+The optional schema-v1 `sitemap` section reports document outcomes, declared
+and unique URLs, fetch results, original declarations and lastmod values.
+Robots exclusions, scope exclusions, errors, and unverified URLs are listed
+separately. Potential orphan candidates are successfully fetched sitemap URLs
+without an observed incoming internal link or seed provenance. Scope, crawl
+limits, robots rules and fetch errors can leave the link graph incomplete.
+
+Sitemap findings cover observed 4xx and 5xx statuses, redirects, noindex,
+canonical targets elsewhere, and duplicate or invalid declarations. Status and
+metadata findings require a fetched response. Comparisons use compatible
+scope and observed sitemap evidence; older reports and unfetched pages leave
+changes unverified. Scheduled jobs store the sitemap options with their scope,
+and automated regression baselines require matching settings.
+
 ## Schedule management
 
 PostgreSQL mode exposes `/api/v1/schedules`. List and job-history endpoints

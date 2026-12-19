@@ -42,7 +42,7 @@ public final class AuditJson {
                 crawl.queueTruncated(), crawl.robotsError(), urls(crawl), crawl.filteredUrls(), redirects(crawl, metadata.configuration()));
         var report = new Report(SCHEMA_VERSION, CrawlUrls.normalize(startUrl),
                 metadata.startedAt().toString(), metadata.finishedAt().toString(), metadata.configuration(), coverage,
-                findings.stream().map(AuditJson::finding).toList());
+                findings.stream().map(AuditJson::finding).toList(), crawl.sitemap());
         WRITER.writeValue(output, report);
     }
 
@@ -116,7 +116,9 @@ public final class AuditJson {
     }
 
     private record Report(int schemaVersion, URI startUrl, String startedAt, String finishedAt,
-                          Configuration configuration, Coverage coverage, List<Finding> findings) {}
+                          Configuration configuration, Coverage coverage, List<Finding> findings,
+                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                          com.crawlsight.crawler.SitemapCoverage sitemap) {}
 
     private record Coverage(int discoveredUrls, boolean discoveryTruncated, boolean queueTruncated,
                             String robotsError, List<UrlCoverage> urls,

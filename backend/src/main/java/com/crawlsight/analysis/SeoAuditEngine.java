@@ -29,7 +29,8 @@ public class SeoAuditEngine {
     }
 
     public List<SeoRule.Descriptor> catalogue() {
-        return rules.stream().flatMap(rule -> rule.descriptors().stream()).distinct()
+        return java.util.stream.Stream.concat(rules.stream().flatMap(rule -> rule.descriptors().stream()),
+                        java.util.Arrays.stream(SitemapAudit.Rule.values()).map(SitemapAudit.Rule::descriptor)).distinct()
                 .sorted(Comparator.comparing(SeoRule.Descriptor::id)).toList();
     }
 
@@ -40,9 +41,10 @@ public class SeoAuditEngine {
                 .filter(entry -> entry.page() != null)
                 .map(entry -> new AuditPage(entry.url(), entry.page()))
                 .toList();
-        var findings = rules.stream()
+        var pageFindings = rules.stream()
                 .peek(rule -> Cancellation.check())
-                .<SeoFinding>flatMap(rule -> rule.evaluate(pages).stream())
+                .<SeoFinding>flatMap(rule -> rule.evaluate(pages).stream());
+        var findings = java.util.stream.Stream.concat(pageFindings, SitemapAudit.evaluate(crawl).stream())
                 .peek(finding -> Cancellation.check())
                 .sorted((left, right) -> {
                     Cancellation.check();

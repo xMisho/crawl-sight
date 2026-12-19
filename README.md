@@ -10,7 +10,7 @@ included starting with v0.2.0. You can compare the samples without running a cra
 ## Interactive dashboard
 
 CrawlSight provides a browser workspace for starting, monitoring, and cancelling
-crawls, inspecting evidence from 19 technical SEO rules, and verifying changes
+crawls, inspecting evidence from 26 technical SEO rules, and verifying changes
 between audits.
 
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)
@@ -376,7 +376,7 @@ curl -sS http://127.0.0.1:8080/api/v1/status
 The API supports crawl jobs with live progress and cancellation, audit report
 retrieval, local report comparison, and a catalogue of registered SEO rules.
 See the [API documentation](docs/api.md) for examples, configurable crawl budgets,
-advanced URL filtering, and error codes.
+advanced URL filtering, opt-in XML sitemap discovery and auditing, and error codes.
 
 Use `serve --postgres` to persist crawl jobs and reports across restarts.
 PostgreSQL mode also exposes website history, saved-report comparisons, and

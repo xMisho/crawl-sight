@@ -22,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
@@ -65,7 +67,8 @@ class AuditRegressionWorkerTest {
             assertEquals("NO_BASELINE", state(jdbc, baseline));
 
             var changed = START.plusSeconds(900);
-            var scope = new com.crawlsight.crawler.CrawlScope(null, 1, null, null, null, null, null, null, false, 0, null);
+            var scope = new com.crawlsight.crawler.CrawlScope(null, null, null, null, null, null, null, null, false, 0, null,
+                    new com.crawlsight.crawler.SitemapDiscovery.Options(true, List.of()));
             var scoped = new CrawlSchedule(schedule, URL, new CrawlJobService.CrawlOptions(20, 100, scope),
                     CrawlSchedule.Recurrence.CUSTOM, 900, changed);
             history.editSchedule(scoped, changed).orElseThrow();

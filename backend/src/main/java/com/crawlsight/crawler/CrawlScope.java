@@ -15,12 +15,20 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
                          List<String> includePaths, List<String> excludePaths,
                          List<String> includeRegex, List<String> excludeRegex,
                          List<String> excludeParameters, Boolean removeTrackingParameters,
-                         Integer maxRedirectHops, Integer maxQueryVariantsPerPath) {
+                         Integer maxRedirectHops, Integer maxQueryVariantsPerPath, SitemapDiscovery.Options sitemaps) {
+    public CrawlScope(String subdirectory, Integer maxDepth, List<String> additionalSeeds,
+                      List<String> includePaths, List<String> excludePaths, List<String> includeRegex,
+                      List<String> excludeRegex, List<String> excludeParameters, Boolean removeTrackingParameters,
+                      Integer maxRedirectHops, Integer maxQueryVariantsPerPath) {
+        this(subdirectory, maxDepth, additionalSeeds, includePaths, excludePaths, includeRegex, excludeRegex,
+                excludeParameters, removeTrackingParameters, maxRedirectHops, maxQueryVariantsPerPath, null);
+    }
     public static final CrawlScope DEFAULT = new CrawlScope(null, null, null, null, null, null, null, null, false, 0, null);
     private static final Set<String> TRACKING = Set.of("utm_source", "utm_medium", "utm_campaign",
             "utm_term", "utm_content", "utm_id", "gclid", "fbclid", "msclkid");
 
     public CrawlScope {
+        if (sitemaps == null) sitemaps = SitemapDiscovery.Options.DEFAULT;
         removeTrackingParameters = Boolean.TRUE.equals(removeTrackingParameters);
         if (maxRedirectHops == null) maxRedirectHops = 0;
         if (subdirectory != null) subdirectory = pathPrefix(subdirectory);
@@ -83,6 +91,7 @@ public record CrawlScope(String subdirectory, Integer maxDepth, List<String> add
         }
 
         public List<URI> seeds(URI start) {
+            sitemaps.validateOrigin(start);
             var seeds = new ArrayList<URI>();
             seeds.add(normalize(start));
             for (String extra : additionalSeeds) seeds.add(normalize(URI.create(extra)));

@@ -339,7 +339,10 @@ public final class CrawlHistory {
     private static final JsonMapper SCOPE_JSON = JsonMapper.builder().build();
 
     private static String encodeScope(CrawlScope scope) {
-        return scope.equals(CrawlScope.DEFAULT) ? "{}" : SCOPE_JSON.writeValueAsString(scope);
+        if (scope.equals(CrawlScope.DEFAULT)) return "{}";
+        tools.jackson.databind.node.ObjectNode json = SCOPE_JSON.valueToTree(scope);
+        if (!scope.sitemaps().enabled()) json.remove("sitemaps");
+        return SCOPE_JSON.writeValueAsString(json);
     }
 
     private static CrawlScope decodeScope(String json) {
