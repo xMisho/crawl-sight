@@ -7,7 +7,7 @@ containing `java` and `jstat`.
 
 ```sh
 mvn -f backend/pom.xml clean package
-python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --repeats 1
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.8.0.jar --repeats 1
 ```
 
 The script starts a controlled HTTP fixture on loopback for each size. Every
@@ -79,7 +79,7 @@ Build the JAR, then run the benchmark with Python 3 and a local JDK containing
 
 ```sh
 mvn -f backend/pom.xml clean package
-python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.8.0.jar
 ```
 
 Use `--java` and `--jstat` to select executables from the same JDK. For the historical run, the sizes
@@ -140,8 +140,8 @@ The local fixture repeats a product menu on each page in addition to its normal
 links. Run these commands from the repository root with a packaged JAR.
 
 ```sh
-python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --sizes 500 1000 --menu-links 120 --repeats 2
-python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.7.0.jar --sizes 1000 --menu-links 160 --repeats 1
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.8.0.jar --sizes 500 1000 --menu-links 120 --repeats 2
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.8.0.jar --sizes 1000 --menu-links 160 --repeats 1
 ```
 
 These are controlled CLI JSON export runs on JDK 25, with 100% page coverage.

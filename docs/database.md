@@ -16,7 +16,7 @@ export SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/crawlsight'
 export SPRING_DATASOURCE_USERNAME=crawlsight
 export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.7.0.jar serve --postgres
+java -jar backend/target/crawl-sight-0.8.0.jar serve --postgres
 ```
 
 Compose supports `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PORT` overrides.

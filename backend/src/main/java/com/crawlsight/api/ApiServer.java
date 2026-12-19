@@ -19,7 +19,7 @@ public final class ApiServer {
         try {
             port = requestedPort(args, postgres ? 2 : 1);
         } catch (IllegalArgumentException exception) {
-            System.err.println("Usage: java -jar crawl-sight-0.7.0.jar serve [--postgres] [port]");
+            System.err.println("Usage: java -jar crawl-sight-0.8.0.jar serve [--postgres] [port]");
             System.err.println("Port must be an integer between 0 and 65535.");
             return 2;
         }

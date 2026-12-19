@@ -17,7 +17,7 @@ async function startServer(dbPort: string, password: string, fixed: boolean) {
     '-Dloader.main=com.crawlsight.api.jobs.BrowserCrawlFixture',
     '-Dfixture.api.port=8772', '-Dfixture.site.port=8773', '-Dfixture.postgres=true',
     `-Dfixture.fixed=${fixed}`,
-    '-cp', '../backend/target/crawl-sight-0.7.0.jar', 'org.springframework.boot.loader.launch.PropertiesLauncher',
+    '-cp', '../backend/target/crawl-sight-0.8.0.jar', 'org.springframework.boot.loader.launch.PropertiesLauncher',
   ], { env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${dbPort}/postgres`,
     SPRING_DATASOURCE_USERNAME: 'postgres', SPRING_DATASOURCE_PASSWORD: password } });
   let output = '';
