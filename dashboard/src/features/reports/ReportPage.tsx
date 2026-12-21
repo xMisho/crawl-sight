@@ -12,6 +12,7 @@ import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
 
 const ActionPlanPage = lazy(() => import('./ActionPlanPage'));
 const ProfessionalReport = lazy(() => import('./ProfessionalReport'));
+const ExportPanel = lazy(() => import('../exports/ExportPanel'));
 const Analysis = lazy(() => import('./Analysis'));
 
 export function ReportPage() {
@@ -84,11 +85,12 @@ function Report({ id }: { id: string }) {
       <CrawlConfiguration report={report} />
     </Card>
     <nav className="history-actions" aria-label="Audit views">
-      {['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture', 'Professional Report'].map(name =>
+      {['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture', 'Professional Report', 'Exports'].map(name =>
         <Button key={name} aria-pressed={view === name} onClick={() => { setInspectUrl(undefined); setView(name); }}>{name}</Button>)}
     </nav>
     {view !== 'Findings' ? <Suspense fallback={<Skeleton />}>
-      {view === 'Professional Report' ? <ProfessionalReport id={id} report={report} details={details} update={setDetails} />
+      {view === 'Exports' ? <ExportPanel id={id} report={report} details={details} update={setDetails} />
+        : view === 'Professional Report' ? <ProfessionalReport id={id} report={report} details={details} update={setDetails} />
         : view === 'Action Plan' ? <ActionPlanPage id={id} report={report}
         explore={url => { setInspectUrl(url); setView('URL Explorer'); }} />
         : <Analysis report={report} id={id} view={view} inspectUrl={inspectUrl} />}

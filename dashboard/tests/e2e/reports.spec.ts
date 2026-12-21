@@ -1,3 +1,4 @@
+import { unzipSync, strFromU8 } from 'fflate';
 import { checkLimits } from './reportLimits';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -205,6 +206,14 @@ test('packaged memory API rejects oversize output and recovers under graph load'
   await expect(report).toContainText('Affected URLs · 3 of 17 shown');
   await expect(report).toContainText('Remediation roadmap');
   expect(await report.locator('.pro-item').count()).toBeLessThanOrEqual(104);
+  await page.getByRole('button', { name: 'Exports', exact: true }).click();
+  await page.getByLabel('Export format').selectOption('xlsx');
+  const file = page.waitForEvent('download', { timeout: 15000 });
+  await page.getByRole('button', { name: 'Download XLSX' }).click();
+  const workbook = unzipSync(readFileSync(await (await file).path()));
+  expect(strFromU8(workbook['xl/workbook.xml'])).toContain('Long values');
+  expect(strFromU8(workbook['xl/worksheets/sheet11.xml']).match(/x{32000}/g)?.length).toBeGreaterThan(200);
+  expect(strFromU8(workbook['xl/worksheets/sheet2.xml'])).toContain('MISSING_PAGE_TITLE');
 });
 
 test('Action Plan bounds issues and affected URLs on a narrow screen and handles empty data', async ({ page }) => {

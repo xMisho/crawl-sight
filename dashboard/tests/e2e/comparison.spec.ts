@@ -21,4 +21,11 @@ test('temporary mode compares two uploaded reports through the real API', async 
     await page.getByLabel('Outcome', { exact: true }).selectOption(value);
     await expect(changes.getByText(label, { exact: true }).first()).toBeVisible();
   }
+  await page.getByLabel("Comparison export").selectOption("json");
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON", exact: true }).click();
+  const data = JSON.parse(readFileSync(await (await file).path(), "utf8"));
+  expect(data.comparison.changes.length).toBeGreaterThan(0);
+  expect(data.comparison.changes.every((c: {status: string}) => c.status === "UNVERIFIED")).toBe(true);
+  expect(data.comparison.originMismatch).toBeTruthy();
 });

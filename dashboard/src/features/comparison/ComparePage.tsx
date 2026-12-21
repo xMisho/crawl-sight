@@ -1,3 +1,4 @@
+import { ComparisonDownload } from '../exports/ExportPanel';
 import { comparableUrl, coverageWarnings } from './coverage';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -236,6 +237,8 @@ export function ComparisonResults({ result, before, after }: { result: Compariso
       </>} />)}</div>
     <Card className="report-section">
       <h2>Changes</h2>
+      <ComparisonDownload comparison={{ ...result, changes: rows.map(row => row.change) }}
+        before={before.startUrl} after={after.startUrl} warnings={warnings} />
       <div className="report-filters">
         <Input label="Search changes" value={params.get('changeSearch') ?? ''} onChange={event => update('changeSearch', event.target.value)} />
         <div className="field"><label htmlFor="change-status">Outcome</label>

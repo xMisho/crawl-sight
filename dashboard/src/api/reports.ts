@@ -50,6 +50,7 @@ const reportSchema = z.object({
     potentialOrphanCandidates: z.array(z.string()),
   }).nullish(),
   architecture: z.object({
+    edges: z.array(z.looseObject({ source: z.string(), target: z.string() })).nullish(),
     truncated: z.boolean(), incomplete: z.boolean(), seeds: z.array(z.string()),
     depthDistribution: z.record(z.string(), count),
     summary: z.record(z.string(), count),
