@@ -1,5 +1,6 @@
 package com.crawlsight.api.jobs;
 
+import com.crawlsight.analysis.ActionPlan;
 import com.crawlsight.api.ApiErrorController.ApiError;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.MediaType;
@@ -55,6 +56,11 @@ public class CrawlJobController {
     @PostMapping("/{id}/cancel")
     public CrawlJob cancel(@PathVariable UUID id) {
         return jobs.cancel(id).orElseThrow(CrawlJobService.UnknownJob::new);
+    }
+
+    @GetMapping("/{id}/report/action-plan")
+    public ActionPlan actionPlan(@PathVariable UUID id) {
+        return ActionPlan.derive(jobs.report(id));
     }
 
     @GetMapping("/{id}/report/architecture")

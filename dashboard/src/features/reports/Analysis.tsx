@@ -11,10 +11,10 @@ type Row = { cells: Record<string, string | number>; evidence?: Record<string, u
 const size = 15;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-function Grid<T extends Row>({ name, rows, inspect, primary = 5 }: {
-  name: string; rows: T[]; inspect?: (row: T) => ReactNode; primary?: number;
+function Grid<T extends Row>({ name, rows, inspect, initial, primary = 5 }: {
+  name: string; rows: T[]; initial?: T; inspect?: (row: T) => ReactNode; primary?: number;
 }) {
-  const [selected, select] = useState<T>();
+  const [selected, select] = useState<T | undefined>(initial);
   const [search, setSearch] = useState('');
   const [field, setField] = useState('');
   const [sort, setSort] = useState('');
@@ -72,11 +72,14 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
   </>;
 }
 
-function Explorer({ report }: { report: AuditReport }) {
+function Explorer({ report, inspectUrl }: { report: AuditReport; inspectUrl?: string }) {
   const rows = useMemo(() => observations(report), [report]);
   return <><h2>URL Explorer</h2>
     <p className="muted">Select a URL for evidence. Sources show observed discovery paths. Eligible means no blocking directive was observed in successful HTML.</p>
-    <Grid name="URLs" rows={rows} inspect={row => <Inspector report={report} row={row} />} />
+    {inspectUrl && !rows.some(row => row.cells.URL === inspectUrl) &&
+      <p className="coverage-limit">No URL observation was recorded for {inspectUrl}.</p>}
+    <Grid name="URLs" rows={rows} initial={inspectUrl ? rows.find(row => row.cells.URL === inspectUrl) : undefined}
+      inspect={row => <Inspector report={report} row={row} />} />
   </>;
 }
 
@@ -103,7 +106,7 @@ function Sitemaps({ report }: { report: AuditReport }) {
   </>;
 }
 
-export default function Analysis({ report, id, view }: { report: AuditReport; id: string; view: string }) {
-  return <Card className="report-section">{view === 'URL Explorer' ? <Explorer report={report} />
+export default function Analysis({ report, id, view, inspectUrl }: { inspectUrl?: string; report: AuditReport; id: string; view: string }) {
+  return <Card className="report-section">{view === 'URL Explorer' ? <Explorer report={report} inspectUrl={inspectUrl} />
     : view === 'Sitemaps' ? <Sitemaps report={report} /> : <Architecture report={report} id={id} />}</Card>;
 }

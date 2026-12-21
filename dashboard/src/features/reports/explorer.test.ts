@@ -27,6 +27,7 @@ it('distinguishes HTTP errors, redirects, robots and header directives', () => {
   const entry = { url, state: 'FETCHED' as const, statusCode: 200, xRobotsTags: ['googlebot: noindex'] };
   expect(indexability(entry)).toBe('Noindex');
   expect(indexability({ ...entry, statusCode: 301 })).toBe('Redirect');
+  expect(indexability({ ...entry, statusCode: 302 })).toBe('Redirect');
   expect(indexability({ ...entry, statusCode: 503 })).toBe('Error');
   expect(indexability({ ...entry, state: 'SKIPPED_ROBOTS' })).toBe('SKIPPED_ROBOTS');
 });

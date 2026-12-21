@@ -12,7 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.io.IOException;
 import java.util.concurrent.Semaphore;
 
-/** Bound concurrent report reads through response serialization across both graph routes. */
+/** Bound concurrent report reads through response serialization across graph and action plan routes. */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class ArchitectureAdmission implements WebMvcConfigurer, HandlerInterceptor {
@@ -21,6 +21,7 @@ final class ArchitectureAdmission implements WebMvcConfigurer, HandlerIntercepto
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns(
+                "/api/v1/jobs/*/report/action-plan", "/api/v1/history/reports/*/action-plan",
                 "/api/v1/jobs/*/report/architecture/**", "/api/v1/history/reports/*/architecture/**");
     }
 
@@ -31,7 +32,7 @@ final class ArchitectureAdmission implements WebMvcConfigurer, HandlerIntercepto
         response.setHeader("Retry-After", "1");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getWriter().write("""
-                {"code":"ARCHITECTURE_BUSY","message":"Two graph requests are in progress. Retry shortly."}
+                {"code":"ARCHITECTURE_BUSY","message":"Two analysis requests are in progress. Retry shortly."}
                 """);
         return false;
     }

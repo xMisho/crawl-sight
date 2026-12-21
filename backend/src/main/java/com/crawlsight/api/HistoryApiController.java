@@ -1,5 +1,6 @@
 package com.crawlsight.api;
 
+import com.crawlsight.analysis.ActionPlan;
 import com.crawlsight.api.ApiErrorController.ApiError;
 import com.crawlsight.api.jobs.CrawlJob;
 import com.crawlsight.compare.CrawlComparison;
@@ -49,6 +50,11 @@ public class HistoryApiController {
         long offset = offset(page, size);
         if (!history.auditedWebsiteExists(websiteId)) throw new MissingWebsite();
         return page(history.websiteJobs(websiteId, size + 1, offset), page, size);
+    }
+
+    @GetMapping("/reports/{jobId}/action-plan")
+    public ActionPlan actionPlan(@PathVariable UUID jobId) {
+        return ActionPlan.derive(report(jobId));
     }
 
     @GetMapping("/reports/{jobId}/architecture")

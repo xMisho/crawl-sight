@@ -96,6 +96,10 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await page.getByRole('link', { name: 'Open latest report' }).click();
     await expect(page.getByRole('button', { name: 'Missing page title', exact: true })).toBeVisible();
 
+    await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Missing page title/ })).toBeVisible();
+    const savedPlan = await page.request.get(origin + '/api/v1/history/reports/' + first + '/action-plan');
+    expect((await savedPlan.json()).issues).toContainEqual(expect.objectContaining({ rule: 'MISSING_PAGE_TITLE', priority: 'P2' }));
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
     await page.getByRole('button', { name: 'URL Explorer' }).click();

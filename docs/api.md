@@ -436,7 +436,7 @@ Append `/architecture/export`
 to the report endpoint to download the complete architecture section as JSON. Older reports
 without architecture return HTTP 404 for these resources.
 
-Two architecture requests can run at a time across job and history routes,
+Two architecture or action plan requests can run at a time across job and history routes,
 including exports. Admission occurs before report retrieval. Excess requests
 receive HTTP 429 with `code: "ARCHITECTURE_BUSY"` and `Retry-After: 1`.
 The job status endpoint uses no graph slots.
@@ -448,3 +448,49 @@ labels, image alt text and link titles. They do not run a browser accessibility 
 Truncation and incomplete crawl coverage make absence-based conclusions inconclusive.
 A potential orphan is a sitemap-listed page with no observed incoming links under the recorded
 coverage. Links from pages outside the observed crawl can still exist.
+
+### Action plan
+
+Use `GET /api/v1/jobs/{id}/report/action-plan` for retained and persisted
+audits or `GET /api/v1/history/reports/{jobId}/action-plan` for saved audits.
+Both derive a summary on demand from schema-v1 data. No additional report
+or database record is written. The two requests share the existing graph
+admission limit. Retry HTTP 429 responses after one second.
+
+The response contains `issues` (at most 52) and audit-wide `limitations`.
+Each issue includes its rule, category, highest observed severity, the set of
+observed severities, priority, baseline, rationale and evidence limitations.
+`sampleIndex` is a zero-based index into the original report's findings,
+preferring the first confirmed observation. The message preview is capped at
+240 characters. The dashboard uses the existing report for evidence and shows
+ten issues or affected URLs per page.
+
+Count distinct source URLs per rule. For duplicate titles, descriptions and
+content, count the members in `evidence.urls` instead. Invalid sitemap entries
+count the declaring documents. Counts include unverified observations, with a
+separate `unverifiedCount`. The affected percentage describes observed reach,
+not a sitewide estimate. For example, reciprocity uses pages with valid
+hreflang declarations, while invalid hreflang includes malformed declarations.
+Missing denominators yield null counts and percentages. An empty list means
+no recognized issues were recorded within the available evidence.
+
+| Priority | Baseline meaning |
+| --- | --- |
+| P1 Critical | Direct indexing conflicts or crawl loops |
+| P2 High | Important technical SEO issues |
+| P3 Medium | Context-dependent optimization issues |
+| P4 Low | Minor or advisory observations and checks awaiting verification |
+
+[IssuePriority.java](../backend/src/main/java/com/crawlsight/analysis/IssuePriority.java)
+lists every rule's baseline and applicable population. Original severities stay
+unchanged. Unverified-only groups and groups with no severity or affected URL
+evidence receive P4. Incomplete coverage or mixed verification prevents reach
+escalation. Confirmed direct conflicts retain P1 even when unrelated pages
+were not fetched.
+
+For complete evidence, broad reach requires at least five distinct affected
+URLs **and** at least 20% of the rule's observed eligible population. A P3
+issue of at least medium severity can then reach P2. Only high-severity
+sitemap 5xx and noindex findings can rise from P2 to P1. Advisory warnings
+keep P4 regardless of reach. Ties sort by descending affected URL count,
+then rule ID.
