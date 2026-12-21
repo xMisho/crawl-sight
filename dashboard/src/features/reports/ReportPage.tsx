@@ -11,6 +11,7 @@ import { categoryLabel } from './guidance';
 import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
 
 const ActionPlanPage = lazy(() => import('./ActionPlanPage'));
+const ProfessionalReport = lazy(() => import('./ProfessionalReport'));
 const Analysis = lazy(() => import('./Analysis'));
 
 export function ReportPage() {
@@ -20,6 +21,7 @@ export function ReportPage() {
 
 function Report({ id }: { id: string }) {
   const [view, setView] = useState('Findings');
+  const [details, setDetails] = useState({ client: '', website: '' });
   const [inspectUrl, setInspectUrl] = useState<string>();
   const options = reportQuery(id);
   const query = useQuery(options);
@@ -82,11 +84,12 @@ function Report({ id }: { id: string }) {
       <CrawlConfiguration report={report} />
     </Card>
     <nav className="history-actions" aria-label="Audit views">
-      {['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture'].map(name =>
+      {['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture', 'Professional Report'].map(name =>
         <Button key={name} aria-pressed={view === name} onClick={() => { setInspectUrl(undefined); setView(name); }}>{name}</Button>)}
     </nav>
     {view !== 'Findings' ? <Suspense fallback={<Skeleton />}>
-      {view === 'Action Plan' ? <ActionPlanPage id={id} report={report}
+      {view === 'Professional Report' ? <ProfessionalReport id={id} report={report} details={details} update={setDetails} />
+        : view === 'Action Plan' ? <ActionPlanPage id={id} report={report}
         explore={url => { setInspectUrl(url); setView('URL Explorer'); }} />
         : <Analysis report={report} id={id} view={view} inspectUrl={inspectUrl} />}
     </Suspense> : <>

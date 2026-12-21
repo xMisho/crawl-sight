@@ -1,13 +1,13 @@
 import { RecommendationPanel } from './RecommendationPanel';
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useActionPlan } from './actionPlan';
 import { ChevronDown } from 'lucide-react';
-import { getJson, requestMessage } from '../../api/client';
+import { requestMessage } from '../../api/client';
 import { isUnverified, type AuditReport } from '../../api/reports';
 import { Button, Card, EmptyState, ErrorState, Input, Pagination, Skeleton } from '../../components/ui';
 import { EvidenceValues } from './EvidencePanel';
 import { categoryLabel, ruleDescription, ruleLabel } from './guidance';
-import { affectedUrls, defaults, labels, levels, planSchema, visibleIssues, type Issue } from './actionPlan';
+import { affectedUrls, defaults, labels, levels, visibleIssues, type Issue } from './actionPlan';
 
 type Context = { report: AuditReport; explore: (url: string) => void };
 const pageSize = 10;
@@ -40,10 +40,7 @@ function Details({ issue, report, explore }: Context & { issue: Issue }) {
 }
 
 export default function ActionPlanPage({ id, report, explore }: Context & { id: string }) {
-  const query = useQuery({
-    queryKey: ['audit-report', id, 'action-plan'], staleTime: 60000, gcTime: 90000, retry: false,
-    queryFn: async ({ signal }) => planSchema.parse(await getJson(`/jobs/${encodeURIComponent(id)}/report/action-plan`, signal)),
-  });
+  const query = useActionPlan(id);
   const [filters, setFilters] = useState(defaults);
   const [page, setPage] = useState(0);
   const [open, expand] = useState('');

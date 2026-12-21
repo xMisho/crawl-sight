@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/client';
 import { z } from 'zod';
 import type { AuditFinding } from '../../api/reports';
 import { ruleLabel } from './guidance';
@@ -40,4 +42,11 @@ export function affectedUrls(findings: AuditFinding[], issue: Pick<Issue, 'rule'
     }
   }
   return [...urls];
+}
+
+export function useActionPlan(id: string) {
+  return useQuery({
+    queryKey: ['audit-report', id, 'action-plan'], staleTime: 60000, gcTime: 90000, retry: false,
+    queryFn: async ({ signal }) => planSchema.parse(await getJson(`/jobs/${encodeURIComponent(id)}/report/action-plan`, signal)),
+  });
 }

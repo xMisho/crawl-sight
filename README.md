@@ -25,6 +25,18 @@ to explore its links. The graph shows up to eight links at once. Paging reveals
 more recorded links. Check the separate coverage warnings before interpreting
 missing links, sitemap candidates or changes between audits.
 
+**Professional Report** presents the audit scope, observed response and
+indexability counts, priority distribution, technical analysis and a remediation
+roadmap. Enter optional client and website names, then choose **Print report**
+to use the browser's print dialog. Names last only while the audit stays open.
+Review the displayed URLs and scope settings before sharing.
+
+The report groups findings by rule and shows up to three distinct affected
+URLs per issue. Recommendations describe a representative example. See
+Action Plan for the full recorded lists. Historical audits use their saved
+evidence with the current priority policy and recommendation wording.
+Eligibility does not establish actual search engine indexing.
+
 **Action Plan** groups findings by rule and counts each affected URL once per
 rule. Its four cards count issues. Expand an issue for the priority rationale,
 coverage limits and representative evidence, then open a URL in the explorer.
