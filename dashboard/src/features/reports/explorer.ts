@@ -11,7 +11,7 @@ export function indexability(entry?: CoverageEntry) {
   if (!entry || entry.state !== 'FETCHED') return entry?.state ?? 'Unknown';
   const code = entry.statusCode ?? 0;
   if (code >= 400) return 'Error';
-  if ([300, 301, 303, 307, 308].includes(code)) return 'Redirect';
+  if ([300, 301, 302, 303, 307, 308].includes(code)) return 'Redirect';
   const directives = [entry.html?.metaRobots, entry.html?.xRobotsTags, entry.xRobotsTags].flat().join(' ');
   if (/\b(noindex|none)\b/i.test(directives)) return 'Noindex';
   return entry.html && code >= 200 && code < 300 ? 'Eligible' : 'Unknown';
@@ -37,6 +37,9 @@ export function observations(report: AuditReport) {
     const row = get(item.url);
     row.sources.add('Filtered');
     row.exclusions.push(item.reason);
+  }
+  for (const doc of report.sitemap?.documents ?? []) {
+    if (doc.url) get(doc.url).sources.add('Sitemap document');
   }
   for (const item of report.sitemap?.urls ?? []) {
     if (!item.declaration.url) continue;

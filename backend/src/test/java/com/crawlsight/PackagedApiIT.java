@@ -167,6 +167,8 @@ class PackagedApiIT {
             assertEquals(52, catalogue.size());
             var ids = catalogue.values().stream().map(rule -> rule.path("id").asString()).toList();
             assertEquals(ids.stream().distinct().sorted().toList(), ids);
+            assertEquals(ids, java.util.Arrays.stream(com.crawlsight.analysis.IssuePriority.Rule.values())
+                    .map(Enum::name).sorted().toList());
             assertTrue(catalogue.values().stream().anyMatch(rule ->
                     rule.path("id").asString().equals("HREFLANG_TARGET_ERROR")
                             && rule.path("category").asString().equals("INTERNATIONAL_SEO")));

@@ -47,6 +47,7 @@ class CrawlJobsIntegrationTest {
             assertEquals(1, running.at("/progress/attemptedPages").asInt());
             assertEquals(2, running.at("/progress/discoveredUrls").asInt());
             assertEquals(409, api.perform(local(get(job + "/report"))).andReturn().getResponse().getStatus());
+            assertEquals(409, api.perform(local(get(job + "/report/action-plan"))).andReturn().getResponse().getStatus());
             assertEquals(1, read(api, JOBS).size());
 
             site.release.countDown();
@@ -58,6 +59,10 @@ class CrawlJobsIntegrationTest {
             assertEquals(3, report.at("/coverage/urls").size());
             assertEquals("UNVISITED", report.at("/coverage/urls/2/state").asString());
             assertEquals("MISSING_PAGE_TITLE", report.at("/findings/0/key/rule").asString());
+            var plan = read(api, job + "/report/action-plan");
+            assertEquals("MISSING_PAGE_TITLE", plan.at("/issues/0/rule").asString());
+            assertEquals("P2", plan.at("/issues/0/priority").asString());
+            assertEquals(report, read(api, job + "/report"));
         }
     }
 
@@ -360,6 +365,8 @@ class CrawlJobsIntegrationTest {
         assertEquals(before, older.at("/items/0/id").asString());
         assertEquals(false, older.path("hasMore").asBoolean());
         assertEquals(report, read(api, root + "/reports/" + before));
+        assertEquals(read(jobsApi, first + "/report/action-plan"),
+                read(api, root + "/reports/" + before + "/action-plan"));
         assertEquals(1, read(api, root + "/reports/" + before + "/summary").path("findings").asInt());
         assertEquals(after, read(api, website + "/summary").path("jobId").asString());
         var comparison = read(api, root + "/compare?before=" + before + "&after=" + after);

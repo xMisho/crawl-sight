@@ -1,0 +1,165 @@
+{
+  "schemaVersion" : 1,
+  "startUrl" : "http://127.0.0.1:49911/",
+  "startedAt" : "2026-12-21T09:08:38.451107Z",
+  "finishedAt" : "2026-12-21T09:08:38.523681Z",
+  "configuration" : {
+    "maxPages" : 1,
+    "maxDiscoveredUrls" : 10000,
+    "maxPendingUrls" : 2000,
+    "delayMillis" : 1,
+    "scope" : null
+  },
+  "coverage" : {
+    "discoveredUrls" : 1,
+    "discoveryTruncated" : false,
+    "queueTruncated" : false,
+    "robotsError" : null,
+    "urls" : [ {
+      "url" : "http://127.0.0.1:49911/",
+      "state" : "FETCHED",
+      "statusCode" : 200,
+      "fetchError" : null,
+      "html" : {
+        "title" : "Home",
+        "internalLinks" : [ ],
+        "hreflang" : [ ],
+        "invalidHreflang" : [ ],
+        "canonicalDestinations" : [ ],
+        "metaDescription" : "",
+        "h1Headings" : [ "Home" ],
+        "canonicalDeclarations" : [ ],
+        "metaRobots" : [ "index,noindex" ],
+        "xRobotsTags" : [ ],
+        "contentMetrics" : {
+          "titleCount" : 1,
+          "descriptionCount" : 0,
+          "titleLength" : 4,
+          "descriptionLength" : 0,
+          "wordCount" : 1,
+          "fingerprint" : "4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942",
+          "missingAltCount" : 0,
+          "missingAltImages" : [ ],
+          "language" : "en",
+          "languageProblem" : null,
+          "soft404Indicator" : false
+        }
+      },
+      "redirectLocation" : null,
+      "xRobotsTags" : [ ]
+    } ],
+    "filteredUrls" : [ ],
+    "redirectChains" : [ ]
+  },
+  "findings" : [ {
+    "key" : {
+      "rule" : "CONFLICTING_INDEXABILITY",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Conflicting indexability directives",
+    "severity" : "MEDIUM",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "metaRobots" : [ "index,noindex" ],
+      "xRobotsTags" : [ ]
+    }
+  }, {
+    "key" : {
+      "rule" : "MISSING_CANONICAL",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing canonical tag",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "canonicalDeclarations" : [ ]
+    }
+  }, {
+    "key" : {
+      "rule" : "MISSING_META_DESCRIPTION",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Missing meta description",
+    "severity" : "LOW",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "metaDescription" : ""
+    }
+  }, {
+    "key" : {
+      "rule" : "NOINDEX",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Noindex directive",
+    "severity" : "INFO",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "metaRobots" : [ "index,noindex" ],
+      "xRobotsTags" : [ ]
+    }
+  }, {
+    "key" : {
+      "rule" : "POTENTIALLY_THIN_CONTENT",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Review whether the small amount of visible content serves the page purpose.",
+    "severity" : "INFO",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "threshold" : 100,
+      "wordCount" : 1
+    }
+  }, {
+    "key" : {
+      "rule" : "SHORT_TITLE",
+      "source" : "http://127.0.0.1:49911/",
+      "target" : "",
+      "qualifier" : ""
+    },
+    "message" : "Review this short title and add descriptive context where useful.",
+    "severity" : "INFO",
+    "category" : "ON_PAGE",
+    "evidence" : {
+      "length" : 4,
+      "threshold" : 30
+    }
+  } ],
+  "architecture" : {
+    "seeds" : [ "http://127.0.0.1:49911/" ],
+    "depthThreshold" : 3,
+    "truncated" : false,
+    "incomplete" : false,
+    "depthDistribution" : {
+      "0" : 1
+    },
+    "summary" : {
+      "observedUrls" : 1,
+      "reachableUrls" : 1,
+      "distinctEdges" : 0,
+      "occurrences" : 0,
+      "potentialOrphans" : 0,
+      "insufficientOrphanEvidence" : 0
+    },
+    "pages" : [ {
+      "url" : "http://127.0.0.1:49911/",
+      "inspected" : true,
+      "depth" : 0,
+      "incomingPages" : 0,
+      "incomingOccurrences" : 0,
+      "outgoingTargets" : 0,
+      "outgoingOccurrences" : 0,
+      "orphanAssessment" : null
+    } ],
+    "edges" : [ ]
+  }
+}

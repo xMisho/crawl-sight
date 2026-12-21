@@ -37,6 +37,21 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   const response = await page.request.get(reportUrl.href);
   expect(response.ok()).toBe(true);
   expect(readFileSync(await file.path())).toEqual(await response.body());
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'SEO Action Plan' })).toBeVisible();
+  await page.getByLabel('Search issues').fill('MISSING_PAGE_TITLE');
+  await page.getByRole('button', { name: 'P4', exact: true }).click();
+  await expect(page.getByText('No matching issues')).toBeVisible();
+  await page.getByRole('button', { name: 'P2', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Severity', exact: true }).selectOption('MEDIUM');
+  await page.getByRole('combobox', { name: 'SEO category' }).selectOption('ON_PAGE');
+  await page.getByRole('combobox', { name: 'Sort issues' }).selectOption('affected');
+  await page.getByRole('button', { name: /Missing page title/ }).click();
+  await expect(page.getByText('Why P2?')).toBeVisible();
+  await expect(page.getByText('Representative evidence')).toBeVisible();
+  await page.getByRole('button', { name: /Open in URL Explorer/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('http://127.0.0.1:8769/');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'URL Explorer' }).click();
   await page.getByLabel('Search URLs').fill('private');
   await page.getByRole('button', { name: /8769.*private/ }).click();
@@ -166,4 +181,39 @@ test('packaged memory API rejects oversize output and recovers under graph load'
   await expect(alert).toContainText('8 MiB');
   await expect(alert).toContainText('Reduce the page budget or narrow the crawl scope');
   await expect(page.getByRole('link', { name: 'Open audit report' })).toHaveCount(0);
+});
+
+test('Action Plan bounds issues and affected URLs on a narrow screen and handles empty data', async ({ page }) => {
+  const rules = ['MISSING_PAGE_TITLE', 'MISSING_H1', 'MISSING_CANONICAL', 'SHORT_TITLE', 'MULTIPLE_H1',
+    'LONG_TITLE', 'MULTIPLE_TITLES', 'MISSING_HTML_LANGUAGE', 'IMAGE_MISSING_ALT', 'MISSING_META_DESCRIPTION', 'NOINDEX'];
+  const urls = Array.from({ length: 21 }, (_, i) => ({ url: 'https://example.test/article/' + i, state: 'FETCHED', statusCode: 200 }));
+  const findings = rules.flatMap(rule => urls.map(({ url }) => ({
+    key: { rule, source: url }, category: 'ON_PAGE', severity: 'MEDIUM', message: 'Test observation',
+  })));
+  const issues = rules.map((rule, i) => ({ rule, category: 'ON_PAGE', severity: 'MEDIUM', severities: ['MEDIUM'],
+    groupedUrls: false, baseline: 'P2', priority: 'P2', findingCount: 21, unverifiedCount: 0, affectedCount: 21, eligibleCount: 21,
+    affectedPercent: 100, population: 'pages', sampleIndex: i * 21, sampleMessage: 'Test observation', rationale: 'Test', limitations: [] }));
+  let empty = false;
+  await page.route(endpoint, route => route.fulfill({ json: { ...sample, findings: empty ? [] : findings,
+    coverage: { ...sample.coverage, urls, discoveredUrls: urls.length } } }));
+  await page.route(endpoint + '/action-plan', route => route.fulfill({ json: {
+    issues: empty ? [] : issues, limitations: ['Crawl coverage is incomplete.'],
+  } }));
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(path);
+  const button = page.getByRole('button', { name: 'Action Plan', exact: true });
+  await button.click();
+  await expect(page.locator('.plan-row')).toHaveCount(10);
+  await expect(page.getByText('Crawl coverage is incomplete.')).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('.plan-row')).toHaveCount(1);
+  await page.locator('.plan-row').click();
+  await expect(page.getByRole('button', { name: /Open in URL Explorer/ })).toHaveCount(10);
+  await page.locator('.plan-detail').getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('button', { name: /article\/10 / })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  empty = true;
+  await page.reload();
+  await button.click();
+  await expect(page.getByText('No issues recorded')).toBeVisible();
 });

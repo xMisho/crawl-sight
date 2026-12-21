@@ -5,7 +5,7 @@ const limitReason = 'Audit report exceeds the size limit.';
 export async function checkReportFailure(api: APIRequestContext, origin: string, id: string, postgres: boolean) {
   const job = origin + '/api/v1/jobs/' + id;
   expect(await (await api.get(job)).json()).toMatchObject({ state: 'FAILED', reason: limitReason, errorCode: 'REPORT_SIZE_LIMIT_EXCEEDED' });
-  for (const suffix of ['/report', '/report/architecture', '/report/architecture/export']) {
+  for (const suffix of ['/report', '/report/action-plan', '/report/architecture', '/report/architecture/export']) {
     const missing = await api.get(job + suffix);
     expect(missing.status()).toBe(409);
     expect((await missing.json()).code).toBe('REPORT_SIZE_LIMIT_EXCEEDED');
@@ -35,6 +35,17 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
   const bytes = (await (await api.get(report)).body()).length;
   expect(bytes).toBeGreaterThan(7 * 1024 * 1024);
   expect(bytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+  const summary = await api.get(report + '/action-plan');
+  expect(summary.status()).toBe(200);
+  expect((await summary.body()).length).toBeLessThan(128 * 1024);
+  const plan = await summary.json();
+  expect(plan.issues).toContainEqual(expect.objectContaining({
+    rule: 'MISSING_PAGE_TITLE', findingCount: 17, affectedCount: 17, eligibleCount: 17,
+  }));
+  if (postgres) {
+    const historical = await api.get(origin + '/api/v1/history/reports/' + good + '/action-plan');
+    expect(await historical.json()).toEqual(plan);
+  }
   const routes = [report + '/architecture'];
   if (postgres) routes.push(origin + '/api/v1/history/reports/' + good + '/architecture');
   for (const route of routes) {
