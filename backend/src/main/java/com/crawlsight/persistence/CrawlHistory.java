@@ -566,6 +566,17 @@ public final class CrawlHistory {
                 """, CrawlHistory::readJob, websiteId, limit, offset);
     }
 
+    public List<CrawlJob> trendJobs(UUID websiteId, Instant from, Instant until) {
+        return jdbc.query("""
+                SELECT j.* FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id
+                JOIN audit_reports r ON r.job_id = j.id
+                WHERE o.website_id = ? AND j.state = 'COMPLETED' AND j.finished_at IS NOT NULL
+                  AND j.finished_at >= COALESCE(?, '-infinity'::timestamptz)
+                  AND j.finished_at < COALESCE(?, 'infinity'::timestamptz)
+                ORDER BY j.finished_at DESC, j.id DESC LIMIT 8
+                """, CrawlHistory::readJob, websiteId, timestamp(from), timestamp(until));
+    }
+
     public Optional<UUID> latestAudit(UUID websiteId) {
         return jdbc.query("""
                 SELECT j.id FROM origins o JOIN crawl_jobs j ON j.origin_id = o.id

@@ -34,10 +34,11 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
                         int affectedCount, Integer eligibleCount, Double affectedPercent, String population,
                         boolean groupedUrls, int sampleIndex, String sampleMessage, List<String> limitations, String rationale) {}
 
-    private record Report(Coverage coverage, List<Finding> findings, Sitemap sitemap, Graph architecture) {}
-    private record Coverage(List<Page> urls, boolean queueTruncated, boolean discoveryTruncated, String robotsError) {}
-    private record Page(String url, String state, Integer statusCode, Html html) {}
-    private record Html(String title, String metaDescription, Presence hreflang, Presence invalidHreflang,
+    record Report(Coverage coverage, List<Finding> findings, Sitemap sitemap, Graph architecture,
+                  tools.jackson.databind.JsonNode configuration, String startUrl) {}
+    record Coverage(List<Page> urls, Integer discoveredUrls, Boolean queueTruncated, Boolean discoveryTruncated, String robotsError) {}
+    record Page(String url, String state, Integer statusCode, Html html, List<String> xRobotsTags) {}
+    record Html(List<String> metaRobots, List<String> xRobotsTags, String title, String metaDescription, Presence hreflang, Presence invalidHreflang,
                         Presence canonicalDestinations, Presence internalLinks, Metrics contentMetrics) {}
 
     // Only presence matters for eligibility. Avoid materializing thousands of link and alternate objects.
@@ -68,7 +69,7 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
     private record Node(String url, boolean inspected, Integer depth) {}
     private record Key(String rule, String source) {}
     private record Evidence(String outcome, List<String> urls) {}
-    private record Finding(Key key, Severity severity, String category, String message, Evidence evidence) {}
+    record Finding(Key key, Severity severity, String category, String message, Evidence evidence) {}
 
     private static <T> List<T> safe(List<T> values) {
         return values == null ? List.of() : values;
@@ -77,14 +78,21 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
     private static boolean present(String value) { return value != null && !value.isBlank(); }
 
     public static ActionPlan derive(byte[] bytes) {
-        var report = JSON.readValue(bytes, Report.class);
+        return derive(project(bytes), (issue, urls) -> {});
+    }
+
+    static Report project(byte[] bytes) {
+        return JSON.readValue(bytes, Report.class);
+    }
+
+    static ActionPlan derive(Report report, java.util.function.BiConsumer<Issue, Set<String>> collect) {
         var limits = new ArrayList<String>();
         var populations = new EnumMap<Population, Set<String>>(Population.class);
         for (var type : Population.values()) populations.put(type, new HashSet<>());
         var coverage = report.coverage;
         var pages = coverage == null ? List.<Page>of() : safe(coverage.urls);
         if (pages.isEmpty()) limits.add("No URL coverage was recorded.");
-        if (coverage != null && (coverage.discoveryTruncated || coverage.queueTruncated || present(coverage.robotsError)
+        if (coverage != null && (!Boolean.FALSE.equals(coverage.discoveryTruncated) || !Boolean.FALSE.equals(coverage.queueTruncated) || present(coverage.robotsError)
                 || pages.stream().anyMatch(p -> !"FETCHED".equals(p.state)))) {
             limits.add("Crawl coverage is incomplete. Counts describe observed URLs only.");
         }
@@ -148,7 +156,9 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
             boolean limited = crawlIncomplete || (rule.name().startsWith("SITEMAP_") && sitemapLimited)
                     || (rule.population == DEPTH || rule == Rule.POTENTIAL_ORPHAN_PAGE
                     || rule == Rule.INTERNAL_LINKING_OPPORTUNITY || rule == Rule.EMPTY_INTERNAL_LINK_ANCHOR) && graphLimited;
-            issues.add(group.issue(populations.get(rule.population), limited));
+            var issue = group.issue(populations.get(rule.population), limited);
+            issues.add(issue);
+            collect.accept(issue, Collections.unmodifiableSet(group.urls));
         });
         issues.sort(Comparator.comparing(Issue::priority).thenComparing(Comparator.comparingInt(Issue::affectedCount).reversed())
                 .thenComparing(issue -> issue.rule.name()));

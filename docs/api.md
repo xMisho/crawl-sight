@@ -207,6 +207,18 @@ The existing `GET /api/v1/jobs/{id}/report` endpoint also serves persisted repor
 | `/compare?before={jobId}&after={jobId}` | Comparison using the same engine as `POST /api/v1/compare` |
 | `/reports/{jobId}/summary` | Finding totals by severity and category, plus URL counts by coverage state |
 | `/websites/{websiteId}/summary` | Summary for the most recently completed audit |
+| `/websites/{websiteId}/trends?from=YYYY-MM-DD&to=YYYY-MM-DD` | Latest eight completed audits with stored reports, oldest first. Both UTC dates are optional and inclusive. |
+| `/progress?before={jobId}&after={jobId}` | Counts by rule and comparison status for two different saved audits. `CONFIRMED_NEW` is a subset of `NEW`. |
+
+Trend points include the job ID, completion time, page limit and compact
+metrics. Priority counts group findings by rule. Distinct affected URL totals
+and per-priority counts can overlap across priorities. Indexability uses
+successful HTML and recorded robots directives. Undetermined responses include
+redirects, non-HTML responses and missing evidence. HTTP 4xx and 5xx responses
+are counted separately. Configuration and URL coverage warnings compare
+adjacent points within the selected range. Progress uses the existing regression
+verifiers and treats cross-origin results as unverified. Both routes share the
+two-request analysis limit. Full reports are not returned.
 
 Website and job listings accept a zero-based `page` and a `size` from 1 to 50.
 The defaults are page 0 and size 20. Each response includes `items`, `page`,
@@ -436,7 +448,7 @@ Append `/architecture/export`
 to the report endpoint to download the complete architecture section as JSON. Older reports
 without architecture return HTTP 404 for these resources.
 
-Two architecture or action plan requests can run at a time across job and history routes,
+Two architecture, action plan, trend or progress requests can run at a time across job and history routes,
 including exports. Admission occurs before report retrieval. Excess requests
 receive HTTP 429 with `code: "ARCHITECTURE_BUSY"` and `Retry-After: 1`.
 The job status endpoint uses no graph slots.
