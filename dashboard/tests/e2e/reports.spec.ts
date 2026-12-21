@@ -192,13 +192,19 @@ test('large legacy URL lists stay paged and switching sections reuses one report
 
 test('packaged memory API rejects oversize output and recovers under graph load', async ({ request, page }) => {
   test.setTimeout(60000);
-  const { failed } = await checkLimits(request, 'http://127.0.0.1:8770', 'http://127.0.0.1:8769/', false);
+  const { failed, good } = await checkLimits(request, 'http://127.0.0.1:8770', 'http://127.0.0.1:8769/', false);
   await page.goto('http://127.0.0.1:8770/dashboard/crawls/' + failed);
   const alert = page.getByRole('alert');
   await expect(alert.getByRole('heading', { name: 'Report size limit exceeded' })).toBeVisible();
   await expect(alert).toContainText('8 MiB');
   await expect(alert).toContainText('Reduce the page budget or narrow the crawl scope');
   await expect(page.getByRole('link', { name: 'Open audit report' })).toHaveCount(0);
+  await page.goto('http://127.0.0.1:8770/dashboard/reports/' + good);
+  await page.getByRole('button', { name: 'Professional Report' }).click();
+  const report = page.getByRole('article', { name: 'Professional SEO report' });
+  await expect(report).toContainText('Affected URLs · 3 of 17 shown');
+  await expect(report).toContainText('Remediation roadmap');
+  expect(await report.locator('.pro-item').count()).toBeLessThanOrEqual(104);
 });
 
 test('Action Plan bounds issues and affected URLs on a narrow screen and handles empty data', async ({ page }) => {
@@ -234,4 +240,44 @@ test('Action Plan bounds issues and affected URLs on a narrow screen and handles
   await page.reload();
   await button.click();
   await expect(page.getByText('No issues recorded')).toBeVisible();
+});
+
+test('professional report preserves historical evidence, shares the plan and prints only the report', async ({ page }) => {
+  let downloads = 0;
+  let plans = 0;
+  const legacy = JSON.parse(readFileSync(new URL('../../../backend/src/test/resources/audit-v0.8.0.json', import.meta.url), 'utf8'));
+  const index = legacy.findings.findIndex((f: { key: { rule: string } }) => f.key.rule === 'SHORT_TITLE');
+  const finding = legacy.findings[index];
+  await page.route(endpoint, route => {
+    downloads++;
+    return route.fulfill({ json: { ...legacy, findings: [finding], architecture: null } });
+  });
+  await page.route(endpoint + '/action-plan', route => {
+    plans++;
+    return route.fulfill({ json: { issues: [{
+      rule: 'SHORT_TITLE', priority: 'P4', baseline: 'P4', sampleIndex: 0, sampleMessage: finding.message,
+      affectedCount: 1, findingCount: 1, groupedUrls: false, unverifiedCount: 0, population: 'pages with a title',
+      limitations: [], rationale: 'Length alone is advisory.', severities: ['INFO'],
+    }], limitations: [] } });
+  });
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto(path);
+  const tab = page.getByRole('button', { name: 'Professional Report' });
+  await tab.click();
+  await page.getByLabel('Client name').fill('Example Client');
+  await page.getByLabel('Website name').fill('Example Store');
+  const report = page.getByRole('article', { name: 'Professional SEO report' });
+  await expect(report).toContainText('Link architecture was not recorded.');
+  await expect(report).toContainText('Character count · 4');
+  await expect(report).toContainText('1 of 1 discovered URLs fetched');
+  expect(await report.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+  await expect(page.locator('.plan-row')).toHaveCount(1);
+  await tab.click();
+  await page.emulateMedia({ media: 'print' });
+  await expect(report).toBeVisible();
+  await expect(report).toContainText('Prepared for Example Client');
+  await expect(report).toContainText('Example Store');
+  await expect(page.locator('nav:visible, button:visible, input:visible')).toHaveCount(0);
+  expect([downloads, plans]).toEqual([1, 1]);
 });
