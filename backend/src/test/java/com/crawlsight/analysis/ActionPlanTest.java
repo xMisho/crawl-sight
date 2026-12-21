@@ -38,6 +38,8 @@ class ActionPlanTest {
         assertEquals(P1, IssuePriority.decide(SITEMAP_URL_5XX, HIGH, 5, 25, false, false).priority());
         assertEquals(P2, IssuePriority.decide(SITEMAP_URL_5XX, HIGH, 5, 26, false, false).priority());
         assertEquals(P2, IssuePriority.decide(SITEMAP_URL_5XX, HIGH, 5, 25, true, false).priority());
+        assertEquals(P3, IssuePriority.decide(MISSING_CANONICAL, LOW, 20, 20, false, false).priority());
+        assertEquals(P2, IssuePriority.decide(CONFLICTING_CANONICALS, LOW, 1, 20, false, false).priority());
         assertEquals(P2, IssuePriority.decide(DUPLICATE_PAGE_TITLE, MEDIUM, 5, 10, false, false).priority());
         assertEquals(P3, IssuePriority.decide(DUPLICATE_PAGE_TITLE, LOW, 5, 10, false, false).priority());
         assertEquals(P3, IssuePriority.decide(DUPLICATE_PAGE_TITLE, MEDIUM, 4, 10, false, false).priority());

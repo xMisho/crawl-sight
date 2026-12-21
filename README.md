@@ -31,6 +31,13 @@ coverage limits and representative evidence, then open a URL in the explorer.
 [Priority policy and API](docs/api.md#action-plan) explain how reach and
 evidence affect the order.
 
+Open **Remediation steps and verification** in Findings or the Action Plan to
+review the evidence, recommended fix and checks to run afterward. **Copy
+recommendation** includes the observed URL and guidance. Review the text before
+sharing URLs that contain sensitive parameters. For grouped issues, check each
+finding before applying the example to other pages. Unverified findings show
+evidence checks first.
+
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)
 
 Start the packaged server with Java 21 or newer, then open

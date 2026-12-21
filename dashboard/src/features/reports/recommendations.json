@@ -1,0 +1,834 @@
+{
+  "SITEMAP_INVALID_URL": {
+    "label": "Sitemap invalid URL",
+    "explanation": "A declaration is malformed or outside the permitted origin.",
+    "impact": "A submitted location cannot be used as a working discovery path.",
+    "action": "Use an absolute URL within the sitemap's approved origin.",
+    "steps": [
+      "Locate the original loc entry in the recorded sitemap.",
+      "Correct escaping and generate an absolute URL on the intended origin."
+    ],
+    "verification": [
+      "Parse the new document and check that the URL is accepted."
+    ],
+    "caveats": [
+      "For a separate site, check ownership and sitemap scope first."
+    ]
+  },
+  "SITEMAP_DUPLICATE_URL": {
+    "label": "Sitemap duplicate URL",
+    "explanation": "A URL appears in multiple sitemap entries.",
+    "impact": "Repeated declarations add no new discovery paths.",
+    "action": "Keep a single declaration for this URL.",
+    "steps": [
+      "Compare the first and repeated entries across sitemap files.",
+      "Assign each URL to one generator and remove overlapping entries."
+    ],
+    "verification": [
+      "Count occurrences across the regenerated sitemap index."
+    ],
+    "caveats": [
+      "Repeated entries alone do not imply duplicate pages."
+    ]
+  },
+  "SITEMAP_URL_CANONICAL_ELSEWHERE": {
+    "label": "Sitemap URL canonical elsewhere",
+    "explanation": "A listed URL prefers another canonical.",
+    "impact": "The sitemap nominates a URL whose response points away from indexing it.",
+    "action": "List the canonical URL in the sitemap.",
+    "steps": [
+      "Compare the listed page with its declared destination.",
+      "If equivalent, list the preferred URL. Otherwise correct the page canonical."
+    ],
+    "verification": [
+      "Fetch the listed URL and confirm the canonical matches the intended page."
+    ],
+    "caveats": [
+      "A canonical can itself be incorrect."
+    ]
+  },
+  "SITEMAP_URL_NOINDEX": {
+    "label": "Sitemap URL noindex",
+    "explanation": "A listed URL declares noindex.",
+    "impact": "The sitemap nominates a URL whose response points away from indexing it.",
+    "action": "Remove this URL from the sitemap or remove the noindex directive.",
+    "steps": [
+      "Check the page template and response headers for exclusion directives.",
+      "If intentional, omit the entry. Otherwise clear the unintended directive at its source."
+    ],
+    "verification": [
+      "Recheck the generated sitemap and effective directives for the intended crawler."
+    ],
+    "caveats": [
+      "Keep private and utility pages excluded when appropriate."
+    ]
+  },
+  "SITEMAP_URL_REDIRECT": {
+    "label": "Sitemap URL redirect",
+    "explanation": "A listed URL redirects.",
+    "impact": "The sitemap nominates a URL whose response points away from indexing it.",
+    "action": "Replace this sitemap URL with its eligible final destination.",
+    "steps": [
+      "Trace the listed URL to its final response.",
+      "Replace the entry with the preferred eligible destination."
+    ],
+    "verification": [
+      "Fetch the regenerated entry and confirm success without a redirect."
+    ],
+    "caveats": [
+      "A temporary redirect may justify keeping the original entry."
+    ]
+  },
+  "SITEMAP_URL_5XX": {
+    "label": "Sitemap URL 5xx",
+    "explanation": "A listed URL returned a server error.",
+    "impact": "A submitted location cannot be used as a working discovery path.",
+    "action": "Fix the server error or remove the URL from the sitemap.",
+    "steps": [
+      "Retry the listed URL and match failures to server logs.",
+      "Repair the failing route or dependency. Remove only retired entries."
+    ],
+    "verification": [
+      "Repeat the request over time and confirm stable successful responses."
+    ],
+    "caveats": [
+      "One outage does not establish permanent removal."
+    ]
+  },
+  "SITEMAP_URL_4XX": {
+    "label": "Sitemap URL 4xx",
+    "explanation": "A listed URL returned a client error.",
+    "impact": "A submitted location cannot be used as a working discovery path.",
+    "action": "Remove this URL from the sitemap or restore a successful response.",
+    "steps": [
+      "Check the exact path and intended access policy.",
+      "Restore public content or remove obsolete entries from the generator."
+    ],
+    "verification": [
+      "Reparse the document and fetch retained entries without authentication."
+    ],
+    "caveats": [
+      "Respect protected routes and temporary rate limits."
+    ]
+  },
+  "POTENTIAL_SOFT_404": {
+    "label": "Potential soft 404",
+    "explanation": "A successful page resembles a missing-page response.",
+    "impact": "A successful response may still describe a missing page.",
+    "action": "Review this successful response for a missing-page message and return an appropriate status if needed.",
+    "steps": [
+      "Compare the rendered page with a known missing page.",
+      "Restore useful content if live. For a permanently absent resource return 404 or 410."
+    ],
+    "verification": [
+      "Compare the HTTP status and visible content for both paths."
+    ],
+    "caveats": [
+      "A title mentioning an error can be legitimate editorial content."
+    ]
+  },
+  "INTERNAL_LINK_5XX": {
+    "label": "Internal link 5xx",
+    "explanation": "An internal destination returned a server error.",
+    "impact": "Following the link led to an HTTP error.",
+    "action": "Fix the server error or update the internal link.",
+    "steps": [
+      "Retry the destination and inspect logs for the failing request.",
+      "Repair the endpoint or point the link to a working equivalent."
+    ],
+    "verification": [
+      "Follow the source link repeatedly and check for stable success."
+    ],
+    "caveats": [
+      "Avoid rewriting navigation for a transient outage."
+    ]
+  },
+  "REDIRECT_LOOP": {
+    "label": "Redirect loop",
+    "explanation": "Following Location headers revisits a URL.",
+    "impact": "A redirect cycle prevents crawlers from reaching a final response.",
+    "action": "Remove circular HTTP redirects and return a final response.",
+    "steps": [
+      "Trace Location headers until the first repeated address.",
+      "Align protocol, host and path rules across the edge and application."
+    ],
+    "verification": [
+      "Start at each entry point and confirm the chain terminates."
+    ],
+    "caveats": [
+      "Test cookie and locale conditions before removing a rule."
+    ]
+  },
+  "REDIRECT_CHAIN": {
+    "label": "Redirect chain",
+    "explanation": "The HTTP destination redirects again.",
+    "impact": "Extra hops add requests before a crawler reaches the destination.",
+    "action": "Link directly to the observed final destination.",
+    "steps": [
+      "Record each hop and identify the intended final page.",
+      "Point stable redirects and internal references straight to that page."
+    ],
+    "verification": [
+      "Trace the original URL and count the remaining hops."
+    ],
+    "caveats": [
+      "Preserve required authentication and locale selection."
+    ]
+  },
+  "INVALID_HTML_LANGUAGE": {
+    "label": "Invalid HTML language",
+    "explanation": "The declared document language is malformed.",
+    "impact": "Assistive technology may use the wrong language.",
+    "action": "Replace the html language value with a well-formed language tag.",
+    "steps": [
+      "Identify the language of the main content.",
+      "Correct the root lang attribute using a valid language tag."
+    ],
+    "verification": [
+      "Validate the tag and check screen reader pronunciation."
+    ],
+    "caveats": [
+      "Use a regional variant only when appropriate."
+    ]
+  },
+  "MISSING_HTML_LANGUAGE": {
+    "label": "Missing HTML language",
+    "explanation": "The root element has no language declaration.",
+    "impact": "Assistive technology may use the wrong language.",
+    "action": "Set the document language on the html element.",
+    "steps": [
+      "Determine the primary language for each template.",
+      "Set the root lang value from the current locale."
+    ],
+    "verification": [
+      "Inspect the delivered HTML for each language variant."
+    ],
+    "caveats": [
+      "Mark passages in other languages separately."
+    ]
+  },
+  "IMAGE_MISSING_ALT": {
+    "label": "Image missing alt",
+    "explanation": "An image lacks an alt attribute. Empty attributes are allowed.",
+    "impact": "Missing alternative text may hide meaningful image content.",
+    "action": "Provide useful alt text for informative images and empty alt for decorative images.",
+    "steps": [
+      "Classify each flagged image as informative, functional or decorative.",
+      "Describe its meaning or link purpose. Set alt=\"\" for decoration."
+    ],
+    "verification": [
+      "Inspect the rendered image attributes and accessible names."
+    ],
+    "caveats": [
+      "Avoid repeating nearby text or adding keywords for their own sake."
+    ]
+  },
+  "POTENTIALLY_THIN_CONTENT": {
+    "label": "Potentially thin content",
+    "explanation": "The visible word count suggests a page worth reviewing.",
+    "impact": "A low word count alone does not establish poor content quality.",
+    "action": "Review whether the small amount of visible content serves the page purpose.",
+    "steps": [
+      "Check the rendered main content against the user task.",
+      "Restore missing text or add specific information where the task is underserved."
+    ],
+    "verification": [
+      "Confirm the intended content is visible and crawlable."
+    ],
+    "caveats": [
+      "A short tool or contact page may already be complete."
+    ]
+  },
+  "EXACT_DUPLICATE_CONTENT": {
+    "label": "Exact duplicate content",
+    "explanation": "Inspected pages have matching normalized text fingerprints.",
+    "impact": "Matching text may make separate pages hard to distinguish.",
+    "action": "Review these matching content pages and consolidate or differentiate them.",
+    "steps": [
+      "Compare matching pages and their intended audiences.",
+      "Consolidate interchangeable copies or add genuinely distinct content."
+    ],
+    "verification": [
+      "Compare the recrawled text and preferred URLs."
+    ],
+    "caveats": [
+      "Shared boilerplate or sparse HTML can yield a match."
+    ]
+  },
+  "HREFLANG_CANONICAL_CONFLICT": {
+    "label": "Hreflang canonical conflict",
+    "explanation": "The alternate points to a page that canonicalizes elsewhere.",
+    "impact": "The indicated alternate may be unavailable for its intended audience.",
+    "action": "Align the hreflang alternate with its canonical destination.",
+    "steps": [
+      "Compare alternate and canonical content, language and audience.",
+      "Correct the mistaken canonical or update the alternate across the cluster."
+    ],
+    "verification": [
+      "Check that alternates resolve to the intended canonical language pages."
+    ],
+    "caveats": [
+      "Do not collapse distinct localized content automatically."
+    ]
+  },
+  "CANONICAL_TARGET_ROBOTS_BLOCKED": {
+    "label": "Canonical target robots blocked",
+    "explanation": "Robots rules prevent checking the preferred URL.",
+    "impact": "Crawlers may be unable to inspect the preferred destination.",
+    "action": "Review the robots.txt rule blocking the canonical destination.",
+    "steps": [
+      "Locate the matching robots rule for the relevant crawler.",
+      "If public access is intended, narrow the rule. Otherwise review the preferred URL."
+    ],
+    "verification": [
+      "Retest robots access before inspecting the destination."
+    ],
+    "caveats": [
+      "A blocked fetch leaves indexability unknown."
+    ]
+  },
+  "CANONICAL_LOOP": {
+    "label": "Canonical loop",
+    "explanation": "Canonical declarations form a cycle.",
+    "impact": "Circular canonical declarations have no final preferred page.",
+    "action": "Choose a single canonical destination and remove circular declarations.",
+    "steps": [
+      "List the pages in the cycle and select one preferred equivalent.",
+      "Point all copies directly to it and remove the reverse reference."
+    ],
+    "verification": [
+      "Follow every canonical and confirm a stable endpoint."
+    ],
+    "caveats": [
+      "Separate pages with distinct intent before consolidating."
+    ]
+  },
+  "CANONICAL_CHAIN": {
+    "label": "Canonical chain",
+    "explanation": "The preferred URL points to another canonical.",
+    "impact": "The declared preference does not identify one final destination directly.",
+    "action": "Point directly to the final canonical URL.",
+    "steps": [
+      "Trace declarations and compare the endpoint with each source.",
+      "Replace intermediate references with the confirmed preferred URL."
+    ],
+    "verification": [
+      "Inspect the source and target for further changes of preference."
+    ],
+    "caveats": [
+      "The last observed URL may be an unintended template default."
+    ]
+  },
+  "HREFLANG_TARGET_NOINDEX": {
+    "label": "Hreflang target noindex",
+    "explanation": "An alternate language destination declares noindex.",
+    "impact": "The indicated alternate may be unavailable for its intended audience.",
+    "action": "Use an indexable hreflang destination or resolve its noindex directive.",
+    "steps": [
+      "Check whether the localized page is meant for public search.",
+      "Replace excluded alternates or remove an unintended exclusion."
+    ],
+    "verification": [
+      "Check effective directives and reciprocal links for the locale."
+    ],
+    "caveats": [
+      "Keep intentionally excluded translations out of the cluster."
+    ]
+  },
+  "CANONICAL_TARGET_NOINDEX": {
+    "label": "Canonical target noindex",
+    "explanation": "The preferred URL declares noindex.",
+    "impact": "The preferred destination explicitly disallows indexing.",
+    "action": "Use an indexable canonical destination or resolve its noindex directive.",
+    "steps": [
+      "Confirm which equivalent should appear in search.",
+      "Select an eligible preferred page or clear an accidental exclusion there."
+    ],
+    "verification": [
+      "Fetch the preferred URL and check HTML and HTTP directives."
+    ],
+    "caveats": [
+      "Do not expose intentionally excluded content."
+    ]
+  },
+  "MULTIPLE_META_DESCRIPTIONS": {
+    "label": "Multiple meta descriptions",
+    "explanation": "The document head contains several description tags.",
+    "impact": "The page may lack a distinct summary for search snippets.",
+    "action": "Keep one meta description in the document head.",
+    "steps": [
+      "Find competing template and plugin outputs.",
+      "Keep one owner for the page summary and disable duplicate output."
+    ],
+    "verification": [
+      "Count nonblank description tags in the delivered head."
+    ],
+    "caveats": [
+      "Social preview tags can remain separate."
+    ]
+  },
+  "MULTIPLE_TITLES": {
+    "label": "Multiple titles",
+    "explanation": "The document head contains several title elements.",
+    "impact": "The title may not clearly distinguish this page.",
+    "action": "Keep one descriptive title in the document head.",
+    "steps": [
+      "Inspect layout and page components that emit titles.",
+      "Choose one component and pass it the page-specific title."
+    ],
+    "verification": [
+      "Count title elements in the HTML head after rendering."
+    ],
+    "caveats": [
+      "Leave SVG titles used for accessibility intact."
+    ]
+  },
+  "LONG_META_DESCRIPTION": {
+    "label": "Long meta description",
+    "explanation": "Description length exceeds the configured maximum.",
+    "impact": "Length alone does not show whether the text serves its purpose.",
+    "action": "Review this long description and prioritize the most useful summary.",
+    "steps": [
+      "Identify the central benefit and any repeated boilerplate.",
+      "Lead with the benefit and trim redundant phrases."
+    ],
+    "verification": [
+      "Read the revised summary in a narrow preview."
+    ],
+    "caveats": [
+      "The configured length is advisory."
+    ]
+  },
+  "SHORT_META_DESCRIPTION": {
+    "label": "Short meta description",
+    "explanation": "Description length falls below the configured minimum.",
+    "impact": "Length alone does not show whether the text serves its purpose.",
+    "action": "Review this short description and summarize the page more clearly if needed.",
+    "steps": [
+      "Compare the summary with the main user question.",
+      "Add a distinguishing detail if the answer is unclear."
+    ],
+    "verification": [
+      "Read the summary alongside the title and check accuracy."
+    ],
+    "caveats": [
+      "Concise summaries can be sufficient."
+    ]
+  },
+  "LONG_TITLE": {
+    "label": "Long title",
+    "explanation": "Title length exceeds the configured maximum.",
+    "impact": "Length alone does not show whether the text serves its purpose.",
+    "action": "Review this long title and move the most specific wording earlier.",
+    "steps": [
+      "Check where the unique topic appears in the title.",
+      "Move it forward and shorten repeated branding."
+    ],
+    "verification": [
+      "Preview the title on a narrow screen and inspect the head."
+    ],
+    "caveats": [
+      "Display width varies by device."
+    ]
+  },
+  "SHORT_TITLE": {
+    "label": "Short title",
+    "explanation": "Title length falls below the configured minimum.",
+    "impact": "Length alone does not show whether the text serves its purpose.",
+    "action": "Review this short title and add descriptive context where useful.",
+    "steps": [
+      "Compare the title with adjacent pages.",
+      "Add a distinguishing subject or location if needed."
+    ],
+    "verification": [
+      "Check that the title makes sense outside the site."
+    ],
+    "caveats": [
+      "A short proper name may already be clear."
+    ]
+  },
+  "NOINDEX": {
+    "label": "Noindex directive",
+    "explanation": "Detects noindex in the HTML robots metadata or HTTP X-Robots-Tag header.",
+    "impact": "This directive can exclude a page from search, but exclusion may be intentional.",
+    "action": "Review whether the page should appear in search. Remove noindex from the applicable meta tags and response headers if it should be indexed.",
+    "steps": [
+      "Confirm the intended audience and search visibility.",
+      "If exclusion is accidental, remove it from the responsible template or header rule."
+    ],
+    "verification": [
+      "Fetch again and inspect robots metadata and X-Robots-Tag for that crawler."
+    ],
+    "caveats": [
+      "Leave deliberate exclusions in place."
+    ]
+  },
+  "CONFLICTING_INDEXABILITY": {
+    "label": "Conflicting indexability directives",
+    "explanation": "Flags contradictory index and noindex directives for the same crawler.",
+    "impact": "Opposing directives leave the intended indexing policy unclear.",
+    "action": "Make the robots meta tag and HTTP header agree for each affected crawler.",
+    "steps": [
+      "Group HTML and header directives by crawler.",
+      "Resolve contradictory settings in the template, server or CDN."
+    ],
+    "verification": [
+      "Recheck the effective policy for each affected agent."
+    ],
+    "caveats": [
+      "Different crawlers may intentionally have different policies."
+    ]
+  },
+  "MISSING_HREFLANG_SELF_REFERENCE": {
+    "label": "Missing hreflang self-reference",
+    "explanation": "Checks whether a page with hreflang alternates includes its own URL.",
+    "impact": "Search engines may not recognize the relationship between language versions.",
+    "action": "Add a valid hreflang declaration for this page’s own language and URL.",
+    "steps": [
+      "Identify this page’s locale and canonical URL.",
+      "Include that pair in its own alternate set."
+    ],
+    "verification": [
+      "Compare the self-reference with the actual page and sibling sets."
+    ],
+    "caveats": [
+      "A generic fallback may serve a different purpose."
+    ]
+  },
+  "CONFLICTING_HREFLANG": {
+    "label": "Conflicting hreflang declarations",
+    "explanation": "Finds hreflang codes that point to more than one destination from the same page.",
+    "impact": "Search engines may not recognize the relationship between language versions.",
+    "action": "Choose one destination per hreflang language or region code on the page.",
+    "steps": [
+      "Group destinations by the reported locale.",
+      "Choose the correct page for each code and update all cluster members."
+    ],
+    "verification": [
+      "Check for a single destination per code and reciprocal links."
+    ],
+    "caveats": [
+      "Different regional codes can share one suitable URL."
+    ]
+  },
+  "CANONICAL_TARGET_ERROR": {
+    "label": "Canonical target returns an HTTP error",
+    "explanation": "Checks whether an observed canonical destination returned an HTTP error.",
+    "impact": "Crawlers may be unable to inspect the preferred destination.",
+    "action": "Restore the canonical target or update the declaration to the preferred working URL.",
+    "steps": [
+      "Check the destination status and compare equivalent pages.",
+      "Restore the destination or correct the canonical at its source."
+    ],
+    "verification": [
+      "Fetch the preferred URL and check for a successful eligible page."
+    ],
+    "caveats": [
+      "Check temporary failures before changing preference."
+    ]
+  },
+  "CANONICAL_TARGET_REDIRECT": {
+    "label": "Canonical target redirects",
+    "explanation": "Checks whether an observed canonical destination returned a redirect.",
+    "impact": "The declared preference does not identify one final destination directly.",
+    "action": "Point the canonical link at the preferred final URL that returns a successful response.",
+    "steps": [
+      "Trace the destination and compare its content to the source.",
+      "Update the declaration to the stable equivalent endpoint."
+    ],
+    "verification": [
+      "Fetch the declared URL with redirects disabled and check for success."
+    ],
+    "caveats": [
+      "A temporary destination may be unsuitable as a canonical."
+    ]
+  },
+  "HREFLANG_TARGET_ERROR": {
+    "label": "Hreflang target returns an HTTP error",
+    "explanation": "Checks whether an observed hreflang destination returned an HTTP error.",
+    "impact": "The indicated alternate may be unavailable for its intended audience.",
+    "action": "Restore the alternate page or update the hreflang declaration to a working localized URL.",
+    "steps": [
+      "Open the alternate in its intended locale.",
+      "Restore the translation or correct the URL throughout the cluster."
+    ],
+    "verification": [
+      "Fetch both pages and verify reciprocal language links."
+    ],
+    "caveats": [
+      "Avoid substituting an unrelated default-language page."
+    ]
+  },
+  "INTERNAL_LINK_REDIRECT": {
+    "label": "Internal link points to a redirect",
+    "explanation": "Identifies internal links whose observed destination returned a redirect.",
+    "impact": "Extra hops add requests before a crawler reaches the destination.",
+    "action": "Update the link to point directly to the working final URL.",
+    "steps": [
+      "Follow the link and confirm the intended endpoint.",
+      "Update the source href if the destination is stable."
+    ],
+    "verification": [
+      "Follow the revised link and check for a direct response."
+    ],
+    "caveats": [
+      "Preserve necessary routing and tracking behavior."
+    ]
+  },
+  "MISSING_META_DESCRIPTION": {
+    "label": "Missing meta description",
+    "explanation": "Finds successfully inspected HTML pages with a missing or blank meta description.",
+    "impact": "The page may lack a distinct summary for search snippets.",
+    "action": "Add a nonblank meta description in the HTML head that summarizes the page.",
+    "steps": [
+      "Identify the main question answered by the page.",
+      "Write a concise answer in the page description field."
+    ],
+    "verification": [
+      "Inspect the delivered head for one useful summary."
+    ],
+    "caveats": [
+      "Search engines may choose a different snippet."
+    ]
+  },
+  "DUPLICATE_META_DESCRIPTION": {
+    "label": "Duplicate meta descriptions",
+    "explanation": "Groups pages that share a nonblank meta description.",
+    "impact": "The page may lack a distinct summary for search snippets.",
+    "action": "Write a distinct meta description for each page.",
+    "steps": [
+      "Compare the grouped URLs and their purposes.",
+      "Use page-specific facts in each summary where intent differs."
+    ],
+    "verification": [
+      "Recrawl the group and compare the resulting descriptions."
+    ],
+    "caveats": [
+      "For equivalent copies, review consolidation first."
+    ]
+  },
+  "MISSING_H1": {
+    "label": "Missing H1 heading",
+    "explanation": "Finds HTML pages without an H1 heading.",
+    "impact": "Heading structure can affect how readers identify the main topic.",
+    "action": "Add an H1 that describes the main topic of the page.",
+    "steps": [
+      "Identify the main visible heading.",
+      "Mark it as an H1 in the page template."
+    ],
+    "verification": [
+      "Inspect the heading outline and accessible text."
+    ],
+    "caveats": [
+      "Avoid adding a redundant hidden heading."
+    ]
+  },
+  "MULTIPLE_H1": {
+    "label": "Multiple H1 headings",
+    "explanation": "Identifies HTML pages with more than one H1 heading.",
+    "impact": "Heading structure can affect how readers identify the main topic.",
+    "action": "Review the heading structure. Where one main heading makes sense, use H2 or lower for subsections.",
+    "steps": [
+      "Review the hierarchy and repeated layout headings.",
+      "Where appropriate, keep the main heading and demote subsections."
+    ],
+    "verification": [
+      "Read the heading outline in document order."
+    ],
+    "caveats": [
+      "Multiple H1 elements alone do not prove an SEO problem."
+    ]
+  },
+  "MISSING_CANONICAL": {
+    "label": "Missing canonical tag",
+    "explanation": "Finds HTML pages missing a canonical declaration.",
+    "impact": "Without a declared preference, search engines may choose a different version of a duplicate page.",
+    "action": "Check for equivalent URLs before adding a canonical link.",
+    "steps": [
+      "Compare URL variants, parameters and duplicate content.",
+      "For equivalent copies, choose one preferred URL and declare it in the HTML head."
+    ],
+    "verification": [
+      "Inspect each variant and fetch the preferred URL to confirm it is eligible."
+    ],
+    "caveats": [
+      "A unique page may need no change."
+    ]
+  },
+  "BROKEN_INTERNAL_LINK": {
+    "label": "Broken internal link",
+    "explanation": "Identifies internal links with an observed HTTP error at the destination.",
+    "impact": "Following the link led to an HTTP error.",
+    "action": "Update the source link to a working URL, restore the target page, or remove the link if it is obsolete.",
+    "steps": [
+      "Locate the source href and reproduce the destination response.",
+      "Correct the path, restore the page or remove an obsolete link."
+    ],
+    "verification": [
+      "Follow the revised link from the source and confirm the intended content."
+    ],
+    "caveats": [
+      "Restricted content may require authentication."
+    ]
+  },
+  "CONFLICTING_CANONICALS": {
+    "label": "Conflicting canonical URLs",
+    "explanation": "Finds pages declaring multiple distinct canonical destinations.",
+    "impact": "The declared preference does not identify one final destination directly.",
+    "action": "Choose the preferred URL and keep a single canonical declaration pointing to it.",
+    "steps": [
+      "Compare the declared URLs with the intended preferred page.",
+      "Remove conflicting plugin or template output and keep one preference."
+    ],
+    "verification": [
+      "Inspect HTML and Link headers for consistent destinations."
+    ],
+    "caveats": [
+      "Check equivalence before consolidating URLs."
+    ]
+  },
+  "DUPLICATE_PAGE_TITLE": {
+    "label": "Duplicate page titles",
+    "explanation": "Groups pages that share a nonblank title.",
+    "impact": "The title may not clearly distinguish this page.",
+    "action": "Give each distinct page a title that describes its own content.",
+    "steps": [
+      "Compare the topics of the grouped URLs.",
+      "Include the distinguishing topic in each distinct page title."
+    ],
+    "verification": [
+      "Recrawl and compare title values across the group."
+    ],
+    "caveats": [
+      "Equivalent copies may need consolidation instead."
+    ]
+  },
+  "HREFLANG_RECIPROCITY": {
+    "label": "Hreflang reciprocity",
+    "explanation": "Checks return links between hreflang alternates and records when coverage prevents verification.",
+    "impact": "Search engines may not recognize the relationship between language versions.",
+    "action": "Ensure the alternate page can be crawled and declares a return hreflang link to the source.",
+    "steps": [
+      "Compare language declarations on both pages.",
+      "If the pairing is intended, add the missing return reference."
+    ],
+    "verification": [
+      "Fetch both pages and match the reciprocal URLs and locale codes."
+    ],
+    "caveats": [
+      "An inaccessible alternate leaves reciprocity unresolved."
+    ]
+  },
+  "INVALID_HREFLANG": {
+    "label": "Invalid hreflang",
+    "explanation": "Identifies malformed hreflang declarations.",
+    "impact": "Search engines may not recognize the relationship between language versions.",
+    "action": "Correct the language and region codes and make sure the declaration points to a valid HTTP(S) URL.",
+    "steps": [
+      "Inspect the recorded code, URL and validation reason.",
+      "Correct the code or replace the malformed href in the template."
+    ],
+    "verification": [
+      "Validate the declaration and fetch the alternate."
+    ],
+    "caveats": [
+      "Preserve a valid x-default fallback."
+    ]
+  },
+  "MISSING_PAGE_TITLE": {
+    "label": "Missing page title",
+    "explanation": "Finds successfully inspected HTML pages with a missing or blank title.",
+    "impact": "The page lacks a primary signal for its topic and search result title.",
+    "action": "Add a descriptive, nonblank title element inside the page’s HTML head.",
+    "steps": [
+      "Identify the main topic and check the title template.",
+      "Populate the title field and ensure the layout emits it once."
+    ],
+    "verification": [
+      "Inspect the delivered head for a single descriptive title."
+    ],
+    "caveats": [
+      "Check dynamically rendered titles before adding another."
+    ]
+  },
+  "POTENTIAL_ORPHAN_PAGE": {
+    "label": "Potential orphan page",
+    "explanation": "Finds inspected sitemap pages with no incoming links observed in the crawl.",
+    "impact": "Discovery may depend on the sitemap because no incoming link was observed.",
+    "action": "Check whether this page needs a discoverable internal path.",
+    "steps": [
+      "Check whether the listed page belongs in public navigation.",
+      "If useful, link to it from a relevant reachable page."
+    ],
+    "verification": [
+      "Recrawl from the site entrance and confirm an incoming path."
+    ],
+    "caveats": [
+      "Limited coverage can hide existing links."
+    ]
+  },
+  "EXCESSIVE_CRAWL_DEPTH": {
+    "label": "Excessive crawl depth",
+    "explanation": "Finds pages whose shortest observed link path exceeds the configured depth threshold.",
+    "impact": "Internal paths can affect discovery, but their importance depends on the site structure.",
+    "action": "Link from a relevant page closer to a crawl seed.",
+    "steps": [
+      "Trace the shortest observed path from a seed.",
+      "Add a relevant shortcut from a higher-level category if useful."
+    ],
+    "verification": [
+      "Repeat the crawl with the same seeds and compare depth."
+    ],
+    "caveats": [
+      "Deep archives may be intentional."
+    ]
+  },
+  "FEW_INCOMING_INTERNAL_LINKS": {
+    "label": "Few incoming internal links",
+    "explanation": "Finds reachable pages with only one observed linking page.",
+    "impact": "Internal paths can affect discovery, but their importance depends on the site structure.",
+    "action": "Add contextual links from other relevant pages where useful.",
+    "steps": [
+      "Review the existing linking page and related topics.",
+      "Add a useful reference from another relevant page."
+    ],
+    "verification": [
+      "Check the distinct incoming page count on recrawl."
+    ],
+    "caveats": [
+      "A niche page can be adequately linked already."
+    ]
+  },
+  "EMPTY_INTERNAL_LINK_ANCHOR": {
+    "label": "Empty internal link anchor",
+    "explanation": "Finds links with no observed anchor text or accessible label.",
+    "impact": "The observed link lacks context about its destination.",
+    "action": "Give the link descriptive text or an accessible name.",
+    "steps": [
+      "Inspect the link text, nested image and accessible name.",
+      "Add descriptive text or a meaningful image alternative."
+    ],
+    "verification": [
+      "Check the accessible name and destination in the rendered page."
+    ],
+    "caveats": [
+      "A script may supply a label after initial load."
+    ]
+  },
+  "INTERNAL_LINKING_OPPORTUNITY": {
+    "label": "Internal linking opportunity",
+    "explanation": "Identifies observed two-hop paths that could provide a shorter route to a deep page.",
+    "impact": "Internal paths can affect discovery, but their importance depends on the site structure.",
+    "action": "Consider linking directly to the target if it is relevant to the source page.",
+    "steps": [
+      "Review the recorded intermediate page and target.",
+      "Add a shortcut only if readers benefit from skipping that step."
+    ],
+    "verification": [
+      "Follow the shortcut and compare the observed path length."
+    ],
+    "caveats": [
+      "Preserve necessary context or required workflow steps."
+    ]
+  }
+}

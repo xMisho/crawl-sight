@@ -1,23 +1,23 @@
 import type { Ref } from 'react';
-import { isUnverified } from '../../api/reports';
-import type { AuditFinding, CoverageEntry } from '../../api/reports';
+import { RecommendationPanel } from './RecommendationPanel';
+import type { AuditFinding, AuditReport, CoverageEntry } from '../../api/reports';
 import { Card } from '../../components/ui';
-import { recommendation, ruleLabel } from './guidance';
+import { ruleLabel } from './guidance';
 import { coverageLabels } from './ReportCoverage';
 
 export function EvidenceValues({ values }: { values: Record<string, unknown> }) {
   return <dl className="evidence-values">
     {Object.entries(values).map(([label, value]) => <div key={label}>
       <dt className="muted">{label.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ')}</dt>
-      <dd>{typeof value === 'object' && value !== null
+      <dd>{label === 'canonicalDeclarations' && Array.isArray(value) && !value.length ? 'No canonical declarations found.' : typeof value === 'object' && value !== null
         ? <pre>{JSON.stringify(value, null, 2)}</pre>
         : value === '' ? 'Blank' : value === null || value === undefined ? 'Not recorded' : <code>{String(value)}</code>}</dd>
     </div>)}
   </dl>;
 }
 
-export function EvidencePanel({ finding, coverage, panelRef }: {
-  finding?: AuditFinding; coverage: Map<string, CoverageEntry>; panelRef: Ref<HTMLElement>;
+export function EvidencePanel({ finding, coverage, report, panelRef }: {
+  finding?: AuditFinding; report: AuditReport; coverage: Map<string, CoverageEntry>; panelRef: Ref<HTMLElement>;
 }) {
   const affected = new Set<string>();
   if (finding) {
@@ -28,7 +28,6 @@ export function EvidencePanel({ finding, coverage, panelRef }: {
       for (const url of urls) if (typeof url === 'string') affected.add(url);
     }
   }
-  const unverified = finding && isUnverified(finding);
 
   return <Card ref={panelRef} className="report-section evidence-panel" aria-labelledby="evidence-heading" tabIndex={-1}>
     <h2 id="evidence-heading">Finding evidence</h2>
@@ -51,10 +50,7 @@ export function EvidencePanel({ finding, coverage, panelRef }: {
         </details>;
       })}
       {finding.evidence && Object.keys(finding.evidence).length > 0 && <EvidenceValues values={finding.evidence} />}
-      <div className="recommendation">
-        <h3>{unverified ? 'How to verify' : 'Recommended action'}</h3>
-        <p>{recommendation(finding.key.rule, !!unverified)}</p>
-      </div>
+      <RecommendationPanel finding={finding} report={report} />
     </>}
   </Card>;
 }
