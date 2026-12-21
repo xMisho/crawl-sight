@@ -1,3 +1,4 @@
+import { RecommendationPanel } from './RecommendationPanel';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
@@ -27,6 +28,8 @@ function Details({ issue, report, explore }: Context & { issue: Issue }) {
       <p>{isUnverified(sample) ? 'Unverified' : 'Observed'} · {issue.sampleMessage}</p>
       <EvidenceValues values={{ source: sample.key.source, ...(sample.key.target ? { target: sample.key.target } : {}),
         ...Object.fromEntries(Object.entries(sample.evidence ?? {}).filter(([key]) => key !== 'urls')) }} />
+      {issue.findingCount > 1 && <p className="muted">Guidance applies to this example. Check each URL before applying changes across the group.</p>}
+      <RecommendationPanel finding={sample} report={report} />
     </> : <p>No representative evidence recorded.</p>}
     <h3>Affected URLs</h3>
     {urls.length === 0 && <p>URL details were not recorded.</p>}

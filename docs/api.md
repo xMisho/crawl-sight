@@ -483,7 +483,8 @@ no recognized issues were recorded within the available evidence.
 
 [IssuePriority.java](../backend/src/main/java/com/crawlsight/analysis/IssuePriority.java)
 lists every rule's baseline and applicable population. Original severities stay
-unchanged. Unverified-only groups and groups with no severity or affected URL
+unchanged. Missing canonical declarations start at P3 because unique pages may
+need no change. Conflicting declarations remain P2. Unverified-only groups and groups with no severity or affected URL
 evidence receive P4. Incomplete coverage or mixed verification prevents reach
 escalation. Confirmed direct conflicts retain P1 even when unrelated pages
 were not fetched.
@@ -494,3 +495,23 @@ issue of at least medium severity can then reach P2. Only high-severity
 sitemap 5xx and noindex findings can rise from P2 to P1. Advisory warnings
 keep P4 regardless of reach. Ties sort by descending affected URL count,
 then rule ID.
+
+
+### Recommendation data
+
+The dashboard reads a [JSON registry](../dashboard/src/features/reports/recommendations.json)
+keyed by the 52 rule IDs returned by `GET /api/v1/rules`. Each entry contains
+`label`, `explanation`, `impact`, `action` and ordered string arrays named
+`steps`, `verification` and `caveats`.
+
+For a selected schema-v1 finding, [buildRecommendation](../dashboard/src/features/reports/recommendation.ts)
+derives a serializable object with those fields plus `rule`, `mode` (review or
+verify), `source`, optional `target` and `qualifier`, `context` and `related`.
+Verify mode substitutes evidence checks for corrective steps. The Action Plan
+uses the representative finding at `sampleIndex`. For individual instructions,
+resolve each finding separately. Related URL previews include at most five
+entries and strings from the audit are shortened to 512 characters plus an
+ellipsis. Always use the original report for exact URLs.
+
+The registry is applied at display time, including to historical audits.
+No recommendation text is persisted or appended to report downloads.

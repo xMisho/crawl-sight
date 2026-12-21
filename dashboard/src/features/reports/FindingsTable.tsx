@@ -177,6 +177,6 @@ export function FindingsTable({ report }: { report: AuditReport }) {
       {lastPage > 0 && <Pagination page={pageIndex} hasMore={pageIndex < lastPage}
         onChange={page => update('page', page ? String(page + 1) : '')} />}
     </Card>
-    <EvidencePanel finding={selected} coverage={observations} panelRef={panel} />
+    <EvidencePanel key={selectedId} report={report} finding={selected} coverage={observations} panelRef={panel} />
   </div>;
 }

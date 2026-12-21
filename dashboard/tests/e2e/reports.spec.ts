@@ -2,6 +2,7 @@ import { checkLimits } from './reportLimits';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
+const registry = JSON.parse(readFileSync(new URL('../../src/features/reports/recommendations.json', import.meta.url), 'utf8'));
 const job = 'c6a67cc8-f22d-41de-9f09-52993c44fb50';
 const sample = JSON.parse(readFileSync(new URL('../../../demo/reports/full/before.json', import.meta.url), 'utf8'));
 const path = `/dashboard/reports/${job}`;
@@ -25,6 +26,12 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   await expect(finding).toBeVisible();
   await finding.click();
   await expect(page.getByText('Add a descriptive, nonblank title', { exact: false })).toBeVisible();
+  await page.getByText('Remediation steps and verification').click();
+  await expect(page.locator('.recommendation ol')).toContainText('title template');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy recommendation' }).click();
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('MISSING_PAGE_TITLE');
   const coverage = page.getByRole('table', { name: 'Crawl coverage' });
   await expect(coverage.getByText('Blocked by robots.txt')).toBeVisible();
   const download = page.waitForEvent('download');
@@ -39,6 +46,17 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   expect(readFileSync(await file.path())).toEqual(await response.body());
   await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'SEO Action Plan' })).toBeVisible();
+  const catalogue = await (await page.request.get('/api/v1/rules')).json();
+  expect(catalogue.map((r: { id: string }) => r.id).sort()).toEqual(Object.keys(registry).sort());
+  await page.getByLabel('Search issues').fill('MISSING_CANONICAL');
+  await page.locator('.plan-row').click();
+  await expect(page.locator('.plan-detail')).toContainText('Why P3?');
+  await expect(page.locator('.plan-detail')).toContainText('No canonical declarations found.');
+  await page.getByText('Remediation steps and verification').click();
+  await expect(page.locator('.recommendation')).toContainText('unique page');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.getByRole('button', { name: 'Copy recommendation' }).click();
+  await expect(page.locator('.recommendation textarea')).toHaveValue(/MISSING_CANONICAL/);
   await page.getByLabel('Search issues').fill('MISSING_PAGE_TITLE');
   await page.getByRole('button', { name: 'P4', exact: true }).click();
   await expect(page.getByText('No matching issues')).toBeVisible();

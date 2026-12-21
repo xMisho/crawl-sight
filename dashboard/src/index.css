@@ -295,3 +295,9 @@ button.crawl-link { cursor: pointer; text-align: left; overflow-wrap: anywhere; 
   .plan-row { gap: var(--space-2); }
   .action-plan .analysis-controls .field { width: 100%; }
 }
+
+.recommendation { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.recommendation summary { cursor: pointer; font-weight: 600; }
+.recommendation details > * + * { margin-top: var(--space-2); }
+.recommendation ol { list-style: decimal; padding-left: 1.5rem; }
+.recommendation li + li { margin-top: var(--space-2); }
