@@ -115,6 +115,9 @@ class ActionPlanTest {
         assertEquals(1, plan.issues().size());
         assertEquals(10000, plan.issues().getFirst().affectedCount());
         assertTrue(JSON.writeValueAsBytes(plan).length < 2048);
+        var point = new AuditTrends().add(bytes);
+        assertEquals(10000, point.affected());
+        assertTrue(JSON.writeValueAsBytes(point).length < 2048);
     }
 
     private static ActionPlan parse(String json) {

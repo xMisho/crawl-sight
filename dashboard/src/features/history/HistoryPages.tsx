@@ -55,7 +55,6 @@ function WebsiteDetails({ id }: { id: string }) {
   const cache = useQueryClient();
   const latest = useQuery(summaryQuery('websites', id));
   const jobs = useQuery(websiteJobsQuery(id, page));
-  const recent = useQuery(websiteJobsQuery(id, 0, 20));
   const removal = useMutation({
     mutationFn: deleteAudit,
     onSuccess: async (_, auditId) => {
@@ -78,9 +77,7 @@ function WebsiteDetails({ id }: { id: string }) {
     {latest.isPending ? <Card><Skeleton /></Card> : latest.isError
       ? <ErrorState message={requestMessage(latest.error)} busy={latest.isFetching} retry={() => void latest.refetch()} />
       : <LatestSummary summary={latest.data} />}
-    {recent.isPending ? <Card><Skeleton /></Card> : recent.isError
-      ? <ErrorState message={requestMessage(recent.error)} busy={recent.isFetching} retry={() => void recent.refetch()} />
-      : <Suspense fallback={<Card><Skeleton /></Card>}><AuditTrends jobs={recent.data.items} /></Suspense>}
+    <Suspense fallback={<Card><Skeleton /></Card>}><AuditTrends site={id} /></Suspense>
     <Card className="report-section">
       <h2>Audit history</h2>
       {jobs.isPending ? <Skeleton /> : jobs.isError

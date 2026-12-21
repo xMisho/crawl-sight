@@ -1,6 +1,12 @@
 package com.crawlsight.api;
 
 import com.crawlsight.analysis.ActionPlan;
+import com.crawlsight.analysis.AuditTrends;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
 import com.crawlsight.api.ApiErrorController.ApiError;
 import com.crawlsight.api.jobs.CrawlJob;
 import com.crawlsight.compare.CrawlComparison;
@@ -50,6 +56,38 @@ public class HistoryApiController {
         long offset = offset(page, size);
         if (!history.auditedWebsiteExists(websiteId)) throw new MissingWebsite();
         return page(history.websiteJobs(websiteId, size + 1, offset), page, size);
+    }
+
+    public record Trend(UUID jobId, String finishedAt, Integer maxPages, AuditTrends.Point metrics) {}
+
+    @GetMapping("/websites/{websiteId}/trends")
+    public List<Trend> trends(@PathVariable UUID websiteId, @RequestParam(required = false) LocalDate from,
+                              @RequestParam(required = false) LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("Invalid date range.");
+        if (!history.auditedWebsiteExists(websiteId)) throw new MissingWebsite();
+        Instant start = from == null ? null : from.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant end = to == null ? null : to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        var trends = new AuditTrends();
+        var points = new ArrayList<Trend>();
+        for (var job : history.trendJobs(websiteId, start, end).reversed()) {
+            points.add(new Trend(job.id(), job.finishedAt().toString(), job.maxPages(), trends.add(report(job.id()))));
+        }
+        return points;
+    }
+
+    @GetMapping("/progress")
+    public Map<String, Map<String, Integer>> progress(@RequestParam UUID before, @RequestParam UUID after) {
+        if (before.equals(after)) throw new IllegalArgumentException("Choose two different audits.");
+        var analysis = CrawlComparison.standard().analyzeRegression(readReport(before), readReport(after));
+        var confirmed = new HashSet<>(analysis.confirmedRegressionKeys());
+        var result = new TreeMap<String, Map<String, Integer>>();
+        for (var change : analysis.comparison().changes()) {
+            var counts = result.computeIfAbsent(change.key().rule(), ignored -> new TreeMap<>());
+            String outcome = analysis.comparison().originMismatch() == null ? change.status().name() : "UNVERIFIED";
+            counts.merge(outcome, 1, Integer::sum);
+            if (confirmed.contains(change.key())) counts.merge("CONFIRMED_NEW", 1, Integer::sum);
+        }
+        return result;
     }
 
     @GetMapping("/reports/{jobId}/action-plan")

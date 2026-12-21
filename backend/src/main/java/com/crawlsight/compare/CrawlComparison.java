@@ -93,7 +93,8 @@ public final class CrawlComparison {
             var later = after.findings().get(key);
             var advanced = AdvancedResolution.rule(key.rule());
             var architecture = ArchitectureEvidence.rule(key.rule());
-            if (architecture != null && earlier != null && !before.architecture().compatible(after.architecture())
+            if (earlier != null && earlier.unverified()
+                    || architecture != null && earlier != null && !before.architecture().compatible(after.architecture())
                     || key.rule().startsWith("SITEMAP_") && !before.compatibleSitemap(after)
                     || advanced != null && !sameAdvancedSettings(advanced, before, after)) {
                 changes.add(change(Status.UNVERIFIED, later == null ? earlier : later));

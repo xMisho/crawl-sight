@@ -74,3 +74,32 @@ export const compareUploads = async (before: unknown, after: unknown) =>
   validate(comparisonSchema, await postJson('/compare', { before, after }));
 
 export const deleteAudit = (id: string) => deleteRequest(`/history/reports/${encodeURIComponent(id)}`);
+
+const trendSchema = z.object({
+  jobId: z.string(), finishedAt: z.string(), maxPages: count.nullish(),
+  metrics: z.object({
+    states: counts, severities: counts, findings: count, affected: count, affectedByPriority: counts,
+    eligible: count, noindex: count, unknown: count, clientErrors: count, serverErrors: count,
+    warnings: z.array(z.string()),
+    issues: z.array(z.object({ rule: z.string(), priority: z.enum(['P1','P2','P3','P4']),
+      findings: count, affected: count, unverified: count })).max(52),
+  }),
+});
+export type Trend = z.infer<typeof trendSchema>;
+
+export const trendsQuery = (site: string, from: string, to: string) => queryOptions({
+  queryKey: ['history', 'trends', site, from, to], staleTime: 30000, retry: false,
+  queryFn: async ({ signal }) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    return validate(z.array(trendSchema).max(8), await getJson(
+      `/history/websites/${encodeURIComponent(site)}/trends?${params}`, signal));
+  },
+});
+
+export const progressQuery = (before: string, after: string) => queryOptions({
+  queryKey: ['history', 'progress', before, after], staleTime: 60000, retry: false,
+  queryFn: async ({ signal }) => validate(z.record(z.string(), counts),
+    await getJson(`/history/progress?${new URLSearchParams({ before, after })}`, signal)),
+});

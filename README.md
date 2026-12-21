@@ -50,6 +50,23 @@ sharing URLs that contain sensitive parameters. For grouped issues, check each
 finding before applying the example to other pages. Unverified findings show
 evidence checks first.
 
+### Historical insights
+
+In PostgreSQL mode, open a saved website and use **Audit trends**. Select an
+inclusive UTC date range to see the latest eight completed audits in that
+window. Switch between impact, technical status, and severity and coverage.
+Open a numbered audit or choose a consecutive pair under **Remediation progress**
+to inspect the underlying comparison. Temporary mode supports comparing two
+uploaded JSON reports without creating a saved history.
+
+Priority filters use each audit's current Action Plan classification. Impact
+counts include unverified checks. The affected URL count deduplicates across
+selected rules. Recurrence requires confirmed observations of the same rule in
+at least two audits, which may involve different pages. Technical metrics always
+cover the whole audit. Check coverage warnings before interpreting increases.
+A newly observed finding is a confirmed regression only when earlier evidence
+supports that conclusion. Missing evidence cannot establish a fix.
+
 ### Exporting an audit
 
 Open **Exports** on a completed or historical audit. Generation runs in a local

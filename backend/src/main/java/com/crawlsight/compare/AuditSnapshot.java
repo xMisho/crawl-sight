@@ -147,7 +147,8 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
 
     record Finding(Key key, String message, String severity, String category, JsonNode evidence) {
         boolean unverified() {
-            return key.rule().equals("HREFLANG_RECIPROCITY") && evidence.path("outcome").asString("").equals("UNVERIFIED");
+            return evidence.path("outcome").asString("").equals("UNVERIFIED")
+                    || key.rule().equals("HREFLANG_RECIPROCITY") && message.equals("target not verified");
         }
     }
 }

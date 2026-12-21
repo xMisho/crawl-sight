@@ -119,6 +119,22 @@ class CrawlComparisonTest {
     }
 
     @Test
+    void unverifiedLegacyFindingCannotBecomeAPersistentIssueOrVerifiedFix() {
+        var json = JsonMapper.builder().build();
+        var before = json.readTree("""
+                {"schemaVersion":1,"coverage":{"urls":[]},"findings":[{
+                  "key":{"rule":"HREFLANG_RECIPROCITY","source":"https://example.test/","target":"https://example.test/fr","qualifier":"fr"},
+                  "message":"target not verified"}]}
+                """);
+        var after = json.readTree("""
+                {"schemaVersion":1,"coverage":{"urls":[]},"findings":[]}
+                """);
+        var comparison = new CrawlComparison(Map.of("HREFLANG_RECIPROCITY", (finding, coverage) -> true));
+        assertEquals(UNVERIFIED, comparison.compare(before, after).changes().getFirst().status());
+        assertEquals(UNVERIFIED, comparison.compare(before, before).changes().getFirst().status());
+    }
+
+    @Test
     void registeredVerifierCanUsePriorFindingEvidence() {
         var json = JsonMapper.builder().build();
         var before = json.readTree("""
