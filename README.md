@@ -19,7 +19,7 @@ before choosing 250 or 1,000. Larger budgets can exceed the report size limit
 on densely linked sites. [See measured examples](docs/memory-benchmark.md#phase-6-dashboard-and-dense-crawls).
 
 Open a completed or historical audit to switch between **Findings**, **Action Plan**, **URL Explorer**,
-**Sitemaps** and **Architecture**. Select a URL for observations and associated
+**Sitemaps**, **Architecture**, **Professional Report** and **Exports**. Select a URL for observations and associated
 findings. In Architecture, choose a direction and select a neighboring URL
 to explore its links. The graph shows up to eight links at once. Paging reveals
 more recorded links. Check the separate coverage warnings before interpreting
@@ -49,6 +49,36 @@ recommendation** includes the observed URL and guidance. Review the text before
 sharing URLs that contain sensitive parameters. For grouped issues, check each
 finding before applying the example to other pages. Unverified findings show
 evidence checks first.
+
+### Exporting an audit
+
+Open **Exports** on a completed or historical audit. Generation runs in a local
+browser worker. Keep the tab open until the download starts, or use **Cancel
+export**. Optional client and website names are shared with Professional Report
+while the audit stays open. Inspect the results for private URLs before sharing.
+
+| Format | Contents |
+| --- | --- |
+| PDF | Executive summary, limitations, technical analysis and remediation roadmap. Shows up to three example URLs per issue and shortens long URLs. Check previews for glyphs unsupported by the embedded Roboto font. |
+| Excel | Ten sheets covering summary, prioritized issues, affected URLs, findings, URL evidence, metadata, indexability, hreflang, sitemaps and internal links. Very long cells reference numbered parts on an additional **Long values** sheet. |
+| CSV | One selected dataset with quoted UTF-8 fields and spreadsheet formula protection. |
+| JSON | Versioned enriched report with structured recommendations, sections and datasets represented by headers and rows. Use **Download JSON report** for the original schema-v1 audit used by Compare. |
+
+Priority filters narrow issues, affected URLs and findings. Summary totals and
+URL-level datasets retain the full observed scope. The affected URL dataset
+includes every recorded member for each selected issue. Current guidance is
+based on a representative finding. Historical reports may lack link or sitemap
+evidence. Missing data does not indicate a clean audit.
+
+In **Compare**, select saved audits or upload original reports, filter changes,
+then choose CSV or JSON. Downloads include all matching pages of changes.
+
+The audit data export budget is 100,000 rows across selected datasets and
+32 MiB for CSV or enriched JSON, or for uncompressed Excel row XML. These
+limits are separate from the 8 MiB stored report limit. For oversized exports,
+choose an individual CSV dataset or narrow issue priorities. Excel uses literal
+text cells for audit strings. CSV prefixes formula-like fields with an apostrophe.
+Use JSON when exact machine-readable values are required.
 
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)
 
