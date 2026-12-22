@@ -258,3 +258,6 @@ The original test counted only long text fragments and missed two characters
 per heading. The final test reconstructs the complete worksheet values. A CSV
 selector was also narrowed to its exact combobox name. The other 34 browser
 tests passed in the full run and the corrected export scenario passed separately.
+The final v0.9.0 candidate then passed all 35 packaged browser tests in a
+single run. A separate Chromium smoke test completed a one-page audit of
+https://example.com/ through the dashboard in temporary mode.
