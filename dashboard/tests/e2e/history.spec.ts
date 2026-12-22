@@ -1,3 +1,4 @@
+import { verifyAuditWorkflow } from './auditWorkflow';
 import { checkLimits, checkReportFailure } from './reportLimits';
 import { execFile, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -17,7 +18,7 @@ async function startServer(dbPort: string, password: string, fixed: boolean) {
     '-Dloader.main=com.crawlsight.api.jobs.BrowserCrawlFixture',
     '-Dfixture.api.port=8772', '-Dfixture.site.port=8773', '-Dfixture.postgres=true',
     `-Dfixture.fixed=${fixed}`,
-    '-cp', '../backend/target/crawl-sight-0.8.0.jar', 'org.springframework.boot.loader.launch.PropertiesLauncher',
+    '-cp', '../backend/target/crawl-sight-0.9.0.jar', 'org.springframework.boot.loader.launch.PropertiesLauncher',
   ], { env: { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${dbPort}/postgres`,
     SPRING_DATASOURCE_USERNAME: 'postgres', SPRING_DATASOURCE_PASSWORD: password } });
   let output = '';
@@ -100,6 +101,7 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await expect(page.getByRole('button', { name: /Missing page title/ })).toBeVisible();
     const savedPlan = await page.request.get(origin + '/api/v1/history/reports/' + first + '/action-plan');
     expect((await savedPlan.json()).issues).toContainEqual(expect.objectContaining({ rule: 'MISSING_PAGE_TITLE', priority: 'P2' }));
+    await verifyAuditWorkflow(page, fixtureSite);
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
     await page.getByRole('button', { name: 'URL Explorer' }).click();

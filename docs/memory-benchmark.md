@@ -204,3 +204,57 @@ A separate admission test holds two slots, checks rejection, simulates an
 exception and verifies slot reuse. The limit applies to simultaneous graph
 requests, not total successes in a burst. It bounds concurrent storage reads
 and serialization, without establishing a ceiling for total JVM memory.
+
+## v0.9.0 validation · dense crawl and reliability
+
+On December 22, 2026, the local development build based on `b8d60e7` was
+tested with the Phase 6 changes. The benchmarked development JAR used the 0.8.0
+filename. Reproduce the workload with the following command.
+
+```sh
+python3 tools/benchmark_crawl.py backend/target/crawl-sight-0.9.0.jar --sizes 1000 --menu-links 100 --repeats 3
+```
+
+The measurements came from one trial followed by two additional trials.
+The fixture adds 100 repeated product links per page. Each run used a fresh
+JVM, G1, 64 MiB initial and 512 MiB maximum heap, four reported processors
+and 1 ms CLI pacing. Heap and RSS are sampled peaks at roughly 100 ms intervals.
+
+| JSON | Trial | Seconds | Heap MiB | RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 1 | 3.23 | 64.91 | 241.06 |
+| Off | 2 | 3.23 | 63.59 | 248.38 |
+| Off | 3 | 3.26 | 64.09 | 246.97 |
+| On | 1 | 3.35 | 66.11 | 236.73 |
+| On | 2 | 3.44 | 79.60 | 242.73 |
+| On | 3 | 3.45 | 74.22 | 242.16 |
+
+All six trials attempted 1,000 URLs without fetch failures or unvisited URLs.
+Each JSON run produced 7,625,386 bytes and verified all ten seeded missing
+titles. Full URL coverage does not imply complete link evidence under the
+graph limits. These local CLI samples exclude browser memory and PostgreSQL.
+They cannot predict production performance or establish a memory improvement.
+
+The packaged browser suite also submitted 32 concurrent mixed architecture
+and Action Plan requests against an 8,224,438-byte stored report. The first
+burst returned three successful responses in temporary mode and two in
+PostgreSQL mode. The other requests returned HTTP 429 with Retry-After set
+to one second. Both routes recovered. Counts depend on scheduling because
+the two slots limit simultaneous handling, not total successes per burst.
+The oversize fixture failed with REPORT_SIZE_LIMIT_EXCEEDED and no partial
+report. The PostgreSQL test repeated that check after a restart.
+
+In a targeted rerun of the temporary-mode export test, cancelling the XLSX
+worker produced no download. A fresh export completed in 128 ms and produced
+a 25,875-byte workbook. The repetitive data compresses unusually well.
+Reassembling the continuation cells reproduced all 17 headings of 480,000
+characters each. The metadata CSV (8,161,240 bytes, 84 ms) and enriched JSON
+(8,211,552 bytes, 80 ms) also contained all headings. These one-off timings
+include browser automation and local file reads. The running catalog crawl
+reached CANCELLED within 37 ms of the confirmation action in one observation.
+Report, architecture and Action Plan reads returned HTTP 409.
+
+The original test counted only long text fragments and missed two characters
+per heading. The final test reconstructs the complete worksheet values. A CSV
+selector was also narrowed to its exact combobox name. The other 34 browser
+tests passed in the full run and the corrected export scenario passed separately.

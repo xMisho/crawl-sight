@@ -53,9 +53,11 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
     expect((await api.get(route + '?size=1')).status()).toBe(200);
   }
   const requests = Array.from({ length: 32 }, async (_, index) => {
-    const route = routes[index % routes.length];
+    const route = routes[Math.floor(index / 2) % routes.length];
     const page = index % 16;
-    const response = await api.get(route + '?collection=edges&size=1&page=' + page);
+    const analysis = index % 2 === 1;
+    const response = await api.get(analysis ? route.replace(/architecture$/, 'action-plan')
+      : route + '?collection=edges&size=1&page=' + page);
     const body = await response.json();
     if (response.status() === 429) {
       expect(body.code).toBe('ARCHITECTURE_BUSY');
@@ -63,14 +65,20 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
       return false;
     }
     expect(response.status()).toBe(200);
-    expect(body.items).toHaveLength(1);
-    expect(body.items[0].source).toBe(site + 'dense/' + page);
+    if (analysis) expect(body).toEqual(plan);
+    else {
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0].source).toBe(site + 'dense/' + page);
+    }
     return true;
   });
   expect((await api.get(jobs + '/' + good)).status()).toBe(200);
   const successes = (await Promise.all(requests)).filter(Boolean).length;
   console.log({ postgres, bytes, successes, busy: requests.length - successes });
   expect(successes).toBeGreaterThan(0);
-  for (const route of routes) expect((await api.get(route + '?size=1')).status()).toBe(200);
+  for (const route of routes) {
+    expect((await api.get(route + '?size=1')).status()).toBe(200);
+    expect(await (await api.get(route.replace(/architecture$/, 'action-plan'))).json()).toEqual(plan);
+  }
   return { failed, good };
 }

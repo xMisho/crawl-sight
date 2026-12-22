@@ -1,3 +1,4 @@
+import { download, pdfPages, verifyAuditWorkflow } from './auditWorkflow';
 import { unzipSync, strFromU8 } from 'fflate';
 import { checkLimits } from './reportLimits';
 import { readFileSync } from 'node:fs';
@@ -78,6 +79,7 @@ test('real browser submits a crawl to the test-only backend and inspects its sav
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sitemaps', exact: true }).click();
   await expect(page.getByRole('table', { name: 'Documents' })).toContainText('sitemap.xml');
+  await verifyAuditWorkflow(page, 'http://127.0.0.1:8769/');
   await page.getByRole('button', { name: 'Architecture', exact: true }).click();
   await expect(page.getByRole('table', { name: 'Internal links' })).toContainText('Private');
   await page.getByRole('button', { name: /Center .*private/ }).click();
@@ -208,12 +210,49 @@ test('packaged memory API rejects oversize output and recovers under graph load'
   expect(await report.locator('.pro-item').count()).toBeLessThanOrEqual(104);
   await page.getByRole('button', { name: 'Exports', exact: true }).click();
   await page.getByLabel('Export format').selectOption('xlsx');
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  const started = page.waitForEvent('worker');
+  await page.getByRole('button', { name: 'Download XLSX' }).click();
+  const worker = await started;
+  const stopped = new Promise<void>(resolve => worker.once('close', () => resolve()));
+  await page.getByRole('button', { name: 'Cancel export' }).click();
+  await stopped;
+  expect(downloads).toBe(0);
+
+  const restart = performance.now();
   const file = page.waitForEvent('download', { timeout: 15000 });
   await page.getByRole('button', { name: 'Download XLSX' }).click();
-  const workbook = unzipSync(readFileSync(await (await file).path()));
+  const exported = readFileSync(await (await file).path());
+  console.log({ xlsxBytes: exported.length, restartToDownloadMs: Math.round(performance.now() - restart) });
+  expect(downloads).toBe(1);
+  const workbook = unzipSync(exported);
   expect(strFromU8(workbook['xl/workbook.xml'])).toContain('Long values');
-  expect(strFromU8(workbook['xl/worksheets/sheet11.xml']).match(/x{32000}/g)?.length).toBeGreaterThan(200);
+  // Reassemble the continuation cells in sheet order, including the short final fragment.
+  const longValues = strFromU8(workbook['xl/worksheets/sheet11.xml']);
+  const headings = await page.evaluate(xml => {
+    const sheet = new DOMParser().parseFromString(xml, 'application/xml');
+    const cells = new Map<string, string>();
+    for (const row of Array.from(sheet.querySelectorAll('row')).slice(1)) {
+      const [name, index, column, part, value] = Array.from(row.children, cell => cell.textContent ?? '');
+      if (name !== 'Metadata' || column !== 'H1') continue;
+      const key = name + index + column;
+      cells.set(key, (part === '1' ? '' : cells.get(key)) + value);
+    }
+    return Array.from(cells.values(), value => JSON.parse(value)[0] === 'x'.repeat(480000));
+  }, longValues);
+  expect(headings).toEqual(Array(17).fill(true));
   expect(strFromU8(workbook['xl/worksheets/sheet2.xml'])).toContain('MISSING_PAGE_TITLE');
+  for (const format of ['csv', 'json']) {
+    await page.getByLabel('Export format').selectOption(format);
+    if (format === 'csv') await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('Metadata');
+    const start = performance.now();
+    const result = readFileSync(await (await download(page, format.toUpperCase())).path());
+    console.log({ format, bytes: result.length, elapsedMs: Math.round(performance.now() - start) });
+    const text = result.toString();
+    expect(text.split('x'.repeat(480000))).toHaveLength(18);
+    if (format === 'json') expect(JSON.parse(text).tables.Metadata.rows.length).toBeGreaterThanOrEqual(17);
+  }
 });
 
 test('Action Plan bounds issues and affected URLs on a narrow screen and handles empty data', async ({ page }) => {
@@ -289,4 +328,61 @@ test('professional report preserves historical evidence, shares the plan and pri
   await expect(report).toContainText('Example Store');
   await expect(page.locator('nav:visible, button:visible, input:visible')).toHaveCount(0);
   expect([downloads, plans]).toEqual([1, 1]);
+});
+
+test('catalog audit exports every prioritized issue and multilingual client details', async ({ page, request }, info) => {
+  test.setTimeout(120000);
+  const origin = 'http://127.0.0.1:8770';
+  const jobs = origin + '/api/v1/jobs';
+  const accepted = await request.post(jobs, { data: { url: 'http://127.0.0.1:8769/catalog/', maxPages: 350, delayMillis: 100 } });
+  expect(accepted.status()).toBe(202);
+  const { id } = await accepted.json();
+  const job = jobs + '/' + id;
+  await expect.poll(async () => (await (await request.get(job)).json()).state, { timeout: 80000 }).toBe('COMPLETED');
+  const raw = await (await request.get(job + '/report')).body();
+  const report = JSON.parse(raw.toString());
+  const plan = await (await request.get(job + '/report/action-plan')).json();
+  console.log({ urls: report.coverage.urls.length, rules: plan.issues.length, findings: report.findings.length, bytes: raw.length });
+  expect(report.coverage.urls.length).toBeGreaterThanOrEqual(310);
+  expect(plan.issues.length).toBeGreaterThanOrEqual(24);
+  await page.goto(origin + '/dashboard/reports/' + id);
+  await page.getByRole('button', { name: 'Exports', exact: true }).click();
+  await page.getByLabel('Client name').fill('التدقيق الفني · 网站审计');
+  await page.getByLabel('Website name').fill('İstanbul Şişli Çığ Özgür');
+  const file = await download(page, 'PDF');
+  await file.saveAs(info.outputPath('catalog.pdf'));
+  const bytes = readFileSync(await file.path());
+  const pages = await pdfPages(bytes);
+  const text = pages.join(' ');
+  expect(text).toContain('İstanbul Şişli Çığ Özgür');
+  expect(bytes.toString('latin1')).toContain('/Subtype /Image');
+  expect(text.match(/Verification ·/g)).toHaveLength(plan.issues.length);
+  for (const issue of plan.issues) expect(text).toContain(issue.priority + ' ' + registry[issue.rule].label);
+  await page.getByLabel('Export format').selectOption('xlsx');
+  const book = await download(page, 'XLSX');
+  await book.saveAs(info.outputPath('catalog.xlsx'));
+  const sheets = unzipSync(readFileSync(await book.path()));
+  expect(strFromU8(sheets['xl/worksheets/sheet1.xml'])).toContain('التدقيق الفني · 网站审计');
+  expect(strFromU8(sheets['xl/worksheets/sheet4.xml']).match(/<row /g)).toHaveLength(report.findings.length + 1);
+});
+
+test('cancel a running catalog crawl without exposing a partial report', async ({ request, page }) => {
+  const origin = 'http://127.0.0.1:8770';
+  const jobs = origin + '/api/v1/jobs';
+  const accepted = await request.post(jobs, { data: { url: 'http://127.0.0.1:8769/catalog/', maxPages: 350, delayMillis: 200 } });
+  expect(accepted.status()).toBe(202);
+  const { id } = await accepted.json();
+  const job = jobs + '/' + id;
+  await expect.poll(async () => (await (await request.get(job)).json()).progress.attemptedPages).toBeGreaterThan(1);
+  await page.goto(origin + '/dashboard/crawls/' + id);
+  await page.getByRole('button', { name: 'Cancel crawl' }).click();
+  const start = performance.now();
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await expect.poll(async () => (await (await request.get(job)).json()).state).toBe('CANCELLED');
+  console.log({ cancellationObservedMs: Math.round(performance.now() - start) });
+  for (const path of ['/report', '/report/action-plan', '/report/architecture']) {
+    expect((await request.get(job + path)).status()).toBe(409);
+  }
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Open audit report' })).toHaveCount(0);
 });

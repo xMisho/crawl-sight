@@ -1,5 +1,9 @@
-# crawl-sight
-An extensible Java-based website crawler and technical SEO auditing platform designed to identify, analyze and report on-site SEO issues.
+# CrawlSight
+
+CrawlSight is a local technical SEO crawler. Audit a website, prioritize issues,
+share a report and check fixes against a later crawl.
+
+[What's new in v0.9.0](docs/release-notes-v0.9.0.md) · [Action Plan](docs/images/action-plan.png) · [Professional report](docs/images/professional-report.png) · [Exports](docs/images/audit-exports.png) · [Historical trends](docs/images/audit-trends.png)
 
 ## Download
 
@@ -76,7 +80,7 @@ while the audit stays open. Inspect the results for private URLs before sharing.
 
 | Format | Contents |
 | --- | --- |
-| PDF | Executive summary, limitations, technical analysis and remediation roadmap. Shows up to three example URLs per issue and shortens long URLs. Check previews for glyphs unsupported by the embedded Roboto font. |
+| PDF | Executive summary, limitations, technical analysis and remediation roadmap. Shows up to three example URLs per issue and shortens long URLs. Latin names use embedded Roboto. Names containing other scripts use browser-rendered images, which depend on installed fonts and cannot be searched as text. Check the preview before sharing. |
 | Excel | Ten sheets covering summary, prioritized issues, affected URLs, findings, URL evidence, metadata, indexability, hreflang, sitemaps and internal links. Very long cells reference numbered parts on an additional **Long values** sheet. |
 | CSV | One selected dataset with quoted UTF-8 fields and spreadsheet formula protection. |
 | JSON | Versioned enriched report with structured recommendations, sections and datasets represented by headers and rows. Use **Download JSON report** for the original schema-v1 audit used by Compare. |
@@ -97,13 +101,15 @@ choose an individual CSV dataset or narrow issue priorities. Excel uses literal
 text cells for audit strings. CSV prefixes formula-like fields with an apostrophe.
 Use JSON when exact machine-readable values are required.
 
+Screenshots use controlled local catalog audits with different page budgets.
+
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](docs/images/dashboard-overview.png)
 
 Start the packaged server with Java 21 or newer, then open
 [the local dashboard](http://127.0.0.1:8080/dashboard/).
 
 ```sh
-java -jar crawl-sight-0.8.0.jar serve
+java -jar crawl-sight-0.9.0.jar serve
 ```
 
 Temporary mode supports live crawls, retained reports, and comparisons of
@@ -145,7 +151,7 @@ Use a page on your own site or a local test server.
 
 ```sh
 mvn -f backend/pom.xml clean package
-java -jar backend/target/crawl-sight-0.8.0.jar http://localhost:8000/
+java -jar backend/target/crawl-sight-0.9.0.jar http://localhost:8000/
 ```
 
 CrawlSight reports the HTTP status and extracts the title, meta description, headings,
@@ -157,7 +163,7 @@ HTML before JavaScript runs, reports redirect statuses directly, and inspects on
 Run this from the repository root after building the JAR. Start with a local test site.
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
+java -jar backend/target/crawl-sight-0.9.0.jar crawl http://localhost:8000/ 20 --delay-ms 1000
 ```
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
@@ -237,7 +243,7 @@ Add `--csv <path>` to export the hreflang findings as a UTF-8 CSV with the
 columns `outcome`, `language`, `source_url`, and `target_url`.
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
+java -jar backend/target/crawl-sight-0.9.0.jar crawl http://127.0.0.1:8000/en.html 10 --csv findings.csv
 ```
 
 The terminal still shows the crawl summary. With zero findings the CSV contains
@@ -267,7 +273,7 @@ Add `--json <path>` to write a versioned report with all audit findings
 and crawl coverage.
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
+java -jar backend/target/crawl-sight-0.9.0.jar crawl http://127.0.0.1:8000/en.html 10 --json audit.json
 ```
 
 Version 1 contains `startUrl`, `coverage`, and `findings`. Reports also record
@@ -355,7 +361,7 @@ Save a JSON report before making changes and another after recrawling. Compare
 them in that order. The command reads local files without making HTTP requests.
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar compare before.json after.json
+java -jar backend/target/crawl-sight-0.9.0.jar compare before.json after.json
 ```
 
 Findings are matched by stable key and grouped as **New**, **Still present**,
@@ -376,7 +382,7 @@ Add `--json <path>` to save the comparison for scripts while keeping the
 terminal summary:
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar compare before.json after.json --json comparison.json
+java -jar backend/target/crawl-sight-0.9.0.jar compare before.json after.json --json comparison.json
 ```
 
 The comparison JSON has its own `schemaVersion` (currently 1). It contains
@@ -395,7 +401,7 @@ syntax exits with code 2.
 Build the executable with `mvn -f backend/pom.xml package`, then start the viewer:
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar view
+java -jar backend/target/crawl-sight-0.9.0.jar view
 ```
 
 Open the printed address, normally `http://127.0.0.1:8765`. Choose two JSON
@@ -453,7 +459,7 @@ For scale measurements, see the [local memory benchmark](docs/memory-benchmark.m
 Start the loopback-only API from the repo root once the JAR is built.
 
 ```sh
-java -jar backend/target/crawl-sight-0.8.0.jar serve
+java -jar backend/target/crawl-sight-0.9.0.jar serve
 curl -sS http://127.0.0.1:8080/api/v1/status
 ```
 

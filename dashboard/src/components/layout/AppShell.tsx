@@ -47,7 +47,7 @@ export function AppShell() {
         <span className="connection-dot" aria-hidden="true" />{status}
       </Link>
       <span className="storage"><Database size={15} aria-hidden="true" />{storage}</span>
-      <span className="app-version">v0.8.0</span>
+      <span className="app-version">v0.9.0</span>
     </footer>
     <MobileNav open={mobilePath === location.key} onClose={() => setMobilePath(null)} />
     <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />

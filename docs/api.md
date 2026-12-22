@@ -4,7 +4,7 @@ Use Java 21 or newer. Build the JAR and start the API explicitly from the reposi
 
 ```sh
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.8.0.jar serve
+java -jar backend/target/crawl-sight-0.9.0.jar serve
 curl -i http://127.0.0.1:8080/api/v1/status
 ```
 
@@ -14,7 +14,7 @@ actual address. Use that address in the examples below if the port differs.
 Stop the server with Ctrl+C. The standalone inspection, crawl, and comparison
 commands still work, and `view` launches the local report viewer.
 
-CrawlSight v0.8.0 uses API routes under `/api/v1` and schema-v1 audit reports.
+CrawlSight v0.9.0 uses API routes under `/api/v1` and schema-v1 audit reports.
 Schema-v1 reports from earlier releases remain compatible. Standard server
 mode retains jobs and reports in memory. Start with `serve --postgres [port]`
 to enable persistent jobs, audit history, and durable storage limits.
@@ -74,7 +74,7 @@ Configure the server with JVM properties before `-jar`:
 | `timeout-seconds` | 120 | 1–3600 |
 
 For example, enable the Large preset with
-`java -Dcrawlsight.crawl.max-pages=1000 -Dcrawlsight.crawl.max-discovered=4000 -Dcrawlsight.crawl.timeout-seconds=1200 -jar crawl-sight-0.8.0.jar serve`.
+`java -Dcrawlsight.crawl.max-pages=1000 -Dcrawlsight.crawl.max-discovered=4000 -Dcrawlsight.crawl.timeout-seconds=1200 -jar crawl-sight-0.9.0.jar serve`.
 Set the timeout with request pacing and destination latency in mind.
 Larger budgets still enforce the 8 MiB serialized API report limit and database
 quotas. Dense discovery can exhaust the queue or discovery cap before reaching

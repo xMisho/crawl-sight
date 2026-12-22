@@ -1,13 +1,7 @@
+import { download } from './auditWorkflow';
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-
-async function download(page: Page, format: string) {
-  const pending = page.waitForEvent('download', { timeout: 15000 });
-  await page.getByRole('button', { name: 'Download ' + format, exact: true }).click();
-  return Promise.race([pending, page.locator('.field-error[role=alert]').first().innerText({ timeout: 16000 })
-    .then(message => { throw Error(message); })]);
-}
 
 test('historical audit downloads four local formats with shared names and filtered data', async ({ page }, info) => {
   const report = JSON.parse(readFileSync(new URL('../../../backend/src/test/resources/audit-v0.8.0.json', import.meta.url), 'utf8'));
