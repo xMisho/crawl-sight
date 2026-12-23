@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentPropsWithRef, ComponentPropsWithoutRef, ReactNode } from 'react';
 import { CircleAlert, FolderOpen, X } from 'lucide-react';
 
@@ -86,8 +86,12 @@ export function Pagination({ page, hasMore, onChange }: { page: number; hasMore:
 }
 
 export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return <span className="tooltip" aria-describedby={id}>{children}<span id={id} role="tooltip">{label}</span></span>;
+  const [dismissed, dismiss] = useState(false);
+  return <span className="tooltip" data-dismissed={dismissed || undefined}
+    onPointerEnter={() => dismiss(false)} onFocus={() => dismiss(false)}
+    onKeyDown={event => { if (event.key === 'Escape') dismiss(true); }}>
+    {children}<span role="tooltip">{label}</span>
+  </span>;
 }
 
 export function MetricCard({ label, value }: { label: string; value: ReactNode }) {
