@@ -6,13 +6,18 @@ import { Button, Input } from '../../components/ui';
 type Scope = Record<string, unknown>;
 const limits = z.object({ maxPages: z.number(), maxPending: z.number(), maxDiscovered: z.number(), timeoutSeconds: z.number() });
 
-export function AdvancedSettings({ pages, delay, select, scope, update }: {
-  pages: string; delay: string; select: (pages: string) => void; scope: Scope; update: (scope: Scope) => void;
-}) {
-  const { data } = useQuery({
-    queryKey: ['crawl-limits'], staleTime: 60000, retry: false,
+export function useCrawlLimits(enabled = true) {
+  return useQuery({
+    enabled, queryKey: ['crawl-limits'], staleTime: 60000, retry: false,
     queryFn: async ({ signal }) => limits.parse(await getJson('/jobs/limits', signal)),
   });
+}
+
+export function AdvancedSettings({ pages, delay, select, scope, update, limitsQuery }: {
+  limitsQuery: ReturnType<typeof useCrawlLimits>;
+  pages: string; delay: string; select: (pages: string) => void; scope: Scope; update: (scope: Scope) => void;
+}) {
+  const { data } = limitsQuery;
   function field(path: string) {
     const keys = path.split('.');
     const key = keys.pop()!;
@@ -47,11 +52,12 @@ export function AdvancedSettings({ pages, delay, select, scope, update }: {
       <Button key={n} disabled={!!data && n > data.maxPages} aria-pressed={Number(pages) === n}
         onClick={() => select(String(n))}>{['Small', 'Medium', 'Large'][i]} · {n}</Button>)}</div>
     {data ? <p className="muted">Server limits · {data.maxPages} pages · {data.maxDiscovered} discovered · {data.maxPending} pending · {data.timeoutSeconds}s</p>
-      : <p className="muted">The server will check resource limits on submission.</p>}
-    {data && Number(pages) > data.maxPages && <p className="field-error">Page count exceeds the server limit.</p>}
+      : limitsQuery.isFetching ? <p role="status">Checking server limits…</p>
+      : <p className="coverage-limit">Limits unavailable. The server will check on submission. <Button onClick={() => void limitsQuery.refetch()}>Retry limits</Button></p>}
     {data && (Number(pages) - 1) * Number(delay) >= data.timeoutSeconds * 1000 &&
-      <p className="coverage-limit">Request delays alone could exhaust the timeout.</p>}
+      <p className="coverage-limit">Request delays alone could exhaust the timeout. Reduce the page limit or narrow the scope.</p>}
     <details><summary>Crawl scope and depth</summary>
+      <p className="muted">Depth counts links from a starting URL. Depth 0 checks only the starting URLs.</p>
       <Input label="Subdirectory" placeholder="/docs" value={String(scope.subdirectory ?? '')}
         onChange={event => update({ ...scope, subdirectory: event.target.value || undefined })} />
       {number('maxDepth', 'Maximum depth', 0, 100, 'Unlimited')}

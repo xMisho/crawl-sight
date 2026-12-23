@@ -64,11 +64,12 @@ export function AuditSummary({ report, issues, fetched, pending, retry }: {
   const data = useMemo(() => summarizeFindings(report, issues), [report, issues]);
   const total = report.findings.length;
   const discovered = report.coverage.discoveredUrls;
-  const first = issues && visibleIssues(issues, defaults)[0];
+  const first = useMemo(() => issues && visibleIssues(issues, defaults)[0], [issues]);
   const sample = first && report.findings[first.sampleIndex];
   const recommendation = useMemo(() => sample && sample.key.rule === first?.rule
     ? buildRecommendation(sample, report) : undefined, [sample, first, report]);
   const segments = Object.entries(data.severity).filter(([, n]) => n > 0);
+  if (!fetched && !total) return <Card><p>There is no page evidence to summarize. Review the URL Explorer for fetch errors and blocked requests.</p></Card>;
   return <>
     <div className="audit-metrics">
       <Metric label="Crawl coverage" icon={ScanSearch} value={fetched + ' / ' + discovered} hint="Fetched / discovered URLs" />
@@ -89,6 +90,12 @@ export function AuditSummary({ report, issues, fetched, pending, retry }: {
       <Button onClick={() => switchView('Action Plan', undefined, first.rule)}>Review issue <ArrowUpRight /></Button>
     </section>}
     {issues && total > 0 && !issues.length && <p className="coverage-limit">No priorities recorded for these findings.</p>}
+    <details className="evidence-guide">
+      <summary>How to read these results</summary>
+      <p>Severity describes potential impact. Priority combines evidence and scope to help you decide what to fix first, from P1 to P4. Check unverified findings before acting.</p>
+      <p>Indexability describes whether a URL appears eligible for search results. A canonical identifies the preferred URL. Hreflang links language or regional alternatives.</p>
+      <p>Inspect a finding for evidence, use the Action Plan for repair steps, then choose Exports for a client report.</p>
+    </details>
     <div className="audit-charts">
       <Card className="audit-chart"><h2>Findings by severity</h2>
         <div className="severity-summary">

@@ -60,6 +60,11 @@ async function requestJson(path: `/${string}`, options: RequestInit, asBlob = fa
         ? 'The request timed out. Check Crawl jobs before trying again, since the server may have accepted it.'
         : 'The request timed out. Try again.');
     }
+    if (error instanceof TypeError && !signal.aborted) {
+      throw new ApiError(0, 'CONNECTION_FAILED', options.method === 'POST' && path === '/jobs'
+        ? 'Connection lost. Check Crawl jobs before resubmitting in case the crawl already started.'
+        : 'Could not reach CrawlSight. Check that the server is running and try again.');
+    }
     throw error;
   }
 }

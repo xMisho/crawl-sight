@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentPropsWithRef, ComponentPropsWithoutRef, ReactNode } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { CircleAlert, FolderOpen, X } from 'lucide-react';
 
 export function Button({ variant = 'secondary', className = '', type = 'button', ...props }:
@@ -38,7 +39,10 @@ export function Modal({ open, title, onClose, children, drawer = false, busy = f
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
   return <dialog ref={ref} aria-labelledby={titleId} className={drawer ? 'modal drawer' : 'modal'}
@@ -49,6 +53,14 @@ export function Modal({ open, title, onClose, children, drawer = false, busy = f
     </header>
     {children}
   </dialog>;
+}
+
+export function StartAudit({ guidance = true }: { guidance?: boolean }) {
+  const { openCrawl } = useOutletContext<{ openCrawl: () => void }>();
+  return <div className="start-audit">
+    {guidance && <p>Enter a website address and choose a page limit. Start small, then review findings and follow the Action Plan to prioritize fixes.</p>}
+    <Button variant="primary" onClick={openCrawl}>Set up an audit</Button>
+  </div>;
 }
 
 export function EmptyState({ title, children, icon = <FolderOpen /> }:
@@ -63,12 +75,12 @@ export function EmptyState({ title, children, icon = <FolderOpen /> }:
 export function ErrorState({ message, retry, busy }: { message: string; retry: () => void; busy: boolean }) {
   return <div className="error-state">
     <p role="alert"><CircleAlert size={18} aria-hidden="true" /> {message}</p>
-    <Button onClick={retry} disabled={busy}>Retry connection</Button>
+    <Button onClick={retry} disabled={busy}>{busy ? 'Retrying…' : 'Retry connection'}</Button>
   </div>;
 }
 
-export function Skeleton() {
-  return <div role="status" aria-label="Loading" className="skeleton"><span /><span /><span /></div>;
+export function Skeleton({ label = 'Loading' }: { label?: string }) {
+  return <div role="status" aria-label={label} className="skeleton"><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /><small>{label}…</small></div>;
 }
 
 export function Table({ children, label }: { children: ReactNode; label: string }) {
@@ -80,7 +92,7 @@ export function Table({ children, label }: { children: ReactNode; label: string 
 export function Pagination({ page, hasMore, onChange }: { page: number; hasMore: boolean; onChange: (value: number) => void }) {
   return <nav className="pagination" aria-label="Pagination">
     <Button disabled={page === 0} onClick={() => onChange(page - 1)}>Previous</Button>
-    <span>Page {page + 1}</span>
+    <span aria-live="polite" aria-atomic="true">Page {page + 1}</span>
     <Button disabled={!hasMore} onClick={() => onChange(page + 1)}>Next</Button>
   </nav>;
 }

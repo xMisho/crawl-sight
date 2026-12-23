@@ -8,7 +8,7 @@ import type { AuditSummary } from '../../api/history';
 import { jobQuery, jobsQuery } from '../../api/jobs';
 import type { CrawlJob } from '../../api/jobs';
 import { reportQuery } from '../../api/reports';
-import { Button, Card, EmptyState, ErrorState, Modal, Pagination, Skeleton, Table } from '../../components/ui';
+import { Button, Card, EmptyState, ErrorState, Modal, Pagination, Skeleton, StartAudit, Table } from '../../components/ui';
 import { JobBadge, JobTime } from '../crawls/CrawlJobsPage';
 import { categoryLabel } from '../reports/guidance';
 import { coverageLabels, readPage } from '../reports/ReportCoverage';
@@ -39,7 +39,7 @@ export function WebsitesPage({ history = false }: { history?: boolean }) {
     {items.length ? <div className="website-grid">
       {items.map(site => <WebsiteCard key={site.id} site={site} />)}
     </div> : <Card><EmptyState title={page ? 'This page is empty' : 'No audited websites yet'}>
-      {page ? 'Return to the previous page.' : 'Completed audits will appear here.'}
+      {page ? 'Return to the previous page.' : <StartAudit />}
     </EmptyState></Card>}
     {(page > 0 || hasMore) && <Pagination page={page} hasMore={hasMore} onChange={setPage} />}
   </>;

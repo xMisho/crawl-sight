@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, requestMessage } from '../../api/client';
 import { Link, useParams } from 'react-router-dom';
 import { cancelCrawl, isActive, jobQuery, jobsQuery } from '../../api/jobs';
-import { Button, Card, ErrorState, MetricCard, Modal, Skeleton } from '../../components/ui';
+import { StartAudit, Button, Card, ErrorState, MetricCard, Modal, Skeleton } from '../../components/ui';
 import { JobBadge, JobTime } from './CrawlJobsPage';
 
 export function CrawlJobPage() {
@@ -46,7 +46,7 @@ function JobDetails({ id }: { id: string }) {
       {error}
       <header className="job-heading">
         <div><h2 className="data-value">{job.destination}</h2><p className="muted data-value">Job {job.id}</p></div>
-        <JobBadge state={job.state} />
+        <span role="status"><JobBadge state={job.state} /></span>
       </header>
       <dl className="job-times">
         <div><dt className="muted">Submitted</dt><dd><JobTime value={job.submittedAt} /></dd></div>
@@ -54,6 +54,11 @@ function JobDetails({ id }: { id: string }) {
         <div><dt className="muted">Finished</dt><dd><JobTime value={job.finishedAt} /></dd></div>
       </dl>
       <JobFailure {...job} />
+      {(job.state === 'FAILED' || job.state === 'TIMED_OUT') && <div className="job-recovery">
+        <p>{job.state === 'TIMED_OUT' ? 'The crawl ran out of time. Try fewer pages or narrow the crawl scope.'
+          : 'Check the starting URL and crawl settings before trying again.'}</p>
+        <StartAudit guidance={false} />
+      </div>}
       {active && stillActive && <p role="status">The crawl is still active. Waiting for its final state.</p>}
       {active && !query.isError && <Button onClick={() => { cancel.reset(); setConfirm(true); }}>Cancel crawl</Button>}
       {job.state === 'COMPLETED' && <Link className="button button-primary" to={href}>Open audit report</Link>}

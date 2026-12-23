@@ -128,6 +128,12 @@ public class CrawlJobController {
         return error(507, "JOB_STORAGE_FULL", "Persistent crawl job quota exceeded.");
     }
 
+    @ExceptionHandler(CrawlJobService.BudgetExceeded.class)
+    ResponseEntity<ApiError> pageBudgetExceeded() {
+        return error(400, "INVALID_CRAWL_CONFIGURATION",
+                "This server allows up to " + jobs.budget().maxPages() + " pages per crawl. Reduce the page limit and try again.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidConfiguration() {
         return error(400, "INVALID_CRAWL_CONFIGURATION", "Provide an absolute HTTP(S) URL and valid crawl limits.");

@@ -445,3 +445,35 @@ test('all seven views fit desktop, tablet and phone widths in both themes', asyn
     }
   }
 });
+
+test('server page boundary blocks one over before submission and admits the exact cap', async ({ page }) => {
+  const base = 'http://127.0.0.1:8770';
+  const url = 'http://127.0.0.1:8769/';
+  const { maxPages } = await (await page.request.get(base + '/api/v1/jobs/limits')).json();
+  const submissions: number[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url() === base + '/api/v1/jobs') submissions.push(request.postDataJSON().maxPages);
+  });
+  await page.goto(base + '/dashboard/');
+  await page.getByRole('button', { name: 'New crawl' }).click();
+  await expect(page.getByText(/Server limits ·/)).toBeVisible();
+  await page.getByLabel('Website URL').fill(url);
+  await page.getByLabel('Request delay (ms)').fill('100');
+  const pages = page.getByLabel('Maximum pages');
+  const submit = page.getByRole('button', { name: 'Start crawl' });
+  await pages.fill(String(maxPages + 1));
+  await submit.click();
+  await expect(pages).toBeFocused();
+  await expect(pages).toHaveAccessibleDescription(new RegExp(maxPages + ' or fewer'));
+  expect(submissions).toEqual([]);
+  const rejected = await page.request.post(base + '/api/v1/jobs', { data: { url, delayMillis: 100, maxPages: maxPages + 1 } });
+  expect(rejected.status()).toBe(400);
+  expect(await rejected.json()).toMatchObject({
+    code: 'INVALID_CRAWL_CONFIGURATION', message: expect.stringContaining('up to ' + maxPages + ' pages'),
+  });
+  await pages.fill(String(maxPages));
+  await expect(pages).toHaveAttribute('aria-invalid', 'false');
+  await submit.click();
+  await expect(page.getByRole('link', { name: 'Open audit report' })).toBeVisible({ timeout: 15000 });
+  expect(submissions).toEqual([maxPages]);
+});

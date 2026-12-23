@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditReport, CoverageEntry } from '../../api/reports';
 import { Card, EmptyState, Pagination, Table } from '../../components/ui';
@@ -7,21 +8,22 @@ export const coverageLabels: Record<CoverageEntry['state'], string> = {
 };
 
 export function coverageSnapshot(coverage: AuditReport['coverage'], maxPages?: number) {
-  const fetched = coverage.urls.filter(entry => entry.state === 'FETCHED').length;
-  const attempted = fetched + coverage.urls.filter(entry => entry.state === 'FETCH_ERROR').length;
-  const pageLimitReached = maxPages !== undefined && attempted >= maxPages
-    && coverage.urls.some(entry => entry.state === 'UNVISITED');
-  return { fetched, attempted, pageLimitReached };
+  const counts = { FETCHED: 0, FETCH_ERROR: 0, UNVISITED: 0, SKIPPED_ROBOTS: 0 };
+  for (const { state } of coverage.urls) counts[state]++;
+  const fetched = counts.FETCHED;
+  const attempted = fetched + counts.FETCH_ERROR;
+  const pageLimitReached = maxPages !== undefined && attempted >= maxPages && counts.UNVISITED > 0;
+  return { fetched, attempted, pageLimitReached, counts };
 }
 
-export function ReportCoverage({ coverage, maxPages }: { coverage: AuditReport['coverage']; maxPages?: number }) {
+export function ReportCoverage({ coverage, snapshot }: { coverage: AuditReport['coverage']; snapshot: ReturnType<typeof coverageSnapshot> }) {
   const [params, setParams] = useSearchParams();
   const state = params.get('coverage') ?? '';
-  const urls = coverage.urls.filter(entry => !state || entry.state === state);
+  const urls = useMemo(() => state ? coverage.urls.filter(entry => entry.state === state) : coverage.urls, [coverage, state]);
   const pageSize = 15;
   const lastPage = Math.max(0, Math.ceil(urls.length / pageSize) - 1);
   const page = Math.min(lastPage, readPage(params.get('coveragePage')));
-  const { attempted, pageLimitReached } = coverageSnapshot(coverage, maxPages);
+  const { attempted, pageLimitReached, counts } = snapshot;
 
   function update(key: string, value: string) {
     setParams(current => {
@@ -37,7 +39,7 @@ export function ReportCoverage({ coverage, maxPages }: { coverage: AuditReport['
     <h2 id="coverage-heading">Crawl coverage</h2>
     <p className="muted">{coverage.discoveredUrls} URLs discovered · {attempted} attempted</p>
     <dl className="report-counts">{Object.entries(coverageLabels).map(([key, label]) => <div key={key}>
-      <dt className="muted">{label}</dt><dd>{coverage.urls.filter(entry => entry.state === key).length}</dd>
+      <dt className="muted">{label}</dt><dd>{counts[key as CoverageEntry['state']]}</dd>
     </div>)}</dl>
     {(pageLimitReached || coverage.discoveryTruncated || coverage.queueTruncated || coverage.robotsError) &&
       <div className="coverage-warning" role="status">
@@ -52,7 +54,7 @@ export function ReportCoverage({ coverage, maxPages }: { coverage: AuditReport['
         {Object.entries(coverageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </div>
-    {urls.length === 0 ? <EmptyState title="No matching URLs">Choose a different coverage state.</EmptyState> :
+    {urls.length === 0 ? <EmptyState title="No matching URLs">{coverage.urls.length ? 'Choose a different coverage state.' : 'No URL observations were recorded. Check the crawl settings and access to the starting URL.'}</EmptyState> :
       <Table label="Crawl coverage">
         <thead><tr><th scope="col">URL</th><th scope="col">State</th><th scope="col">HTTP status</th></tr></thead>
         <tbody>{urls.slice(page * pageSize, (page + 1) * pageSize).map(entry =>
