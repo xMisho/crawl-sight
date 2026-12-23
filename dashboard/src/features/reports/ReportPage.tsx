@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { EvidenceValues } from './EvidencePanel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -39,7 +39,9 @@ function Report({ id }: { id: string }) {
   const [details, setDetails] = useState({ client: '', website: '' });
   const options = reportQuery(id);
   const query = useQuery(options);
-  const plan = useActionPlan(id, query.isSuccess);
+  const plan = useActionPlan(id, query.isSuccess && view === 'Findings');
+  const current = query.data?.report;
+  const snapshot = useMemo(() => current && coverageSnapshot(current.coverage, current.configuration?.maxPages), [current]);
   const cache = useQueryClient();
   const download = useMutation({
     mutationFn: () => getJsonBlob(`/jobs/${encodeURIComponent(id)}/report`),
@@ -58,7 +60,7 @@ function Report({ id }: { id: string }) {
     },
   });
 
-  if (query.isPending) return <Card><Skeleton /></Card>;
+  if (query.isPending) return <Card><Skeleton label="Loading audit report" /></Card>;
   if (query.isError) {
     const error = query.error;
     return <Card className="report-section">
@@ -71,7 +73,7 @@ function Report({ id }: { id: string }) {
 
   const { report } = query.data;
 
-  const { fetched, attempted, pageLimitReached } = coverageSnapshot(report.coverage, report.configuration?.maxPages);
+  const { fetched, attempted, pageLimitReached } = snapshot!;
   const limits = [
     pageLimitReached && 'Page limit reached',
     report.coverage.discoveryTruncated && 'Discovery truncated',
@@ -102,6 +104,7 @@ function Report({ id }: { id: string }) {
         Graph {report.architecture.truncated ? 'truncated by observation limits' : 'coverage incomplete'}. Missing links and orphan assessments may be inconclusive.</p>}
       {fetched < report.coverage.discoveredUrls && <p className="coverage-limit">Some discovered URLs were not fetched. Findings reflect observed evidence only.</p>}
     </Card>
+    {!fetched && <p className="coverage-limit" role="status">No pages were fetched. Missing findings cannot confirm that the site passed. Check crawl coverage and access before retrying.</p>}
     <nav className="history-actions audit-tabs" aria-label="Audit views">
       {views.map(name => {
         const Icon = icons[name];
@@ -110,7 +113,7 @@ function Report({ id }: { id: string }) {
         </Button>;
       })}
     </nav>
-    {view !== 'Findings' ? <Suspense fallback={<Skeleton />}>
+    {view !== 'Findings' ? <Suspense fallback={<Skeleton label={'Loading ' + view} />}>
       {view === 'Exports' ? <ExportPanel id={id} report={report} details={details} update={setDetails} />
         : view === 'Professional Report' ? <ProfessionalReport id={id} report={report} details={details} update={setDetails} />
         : view === 'Action Plan' ? <ActionPlanPage id={id} report={report}
@@ -119,7 +122,7 @@ function Report({ id }: { id: string }) {
     </Suspense> : <>
     <AuditSummary report={report} fetched={fetched} issues={plan.data?.issues} pending={plan.isPending} retry={() => void plan.refetch()} />
     <FindingsTable report={report} issues={plan.data?.issues} />
-    <ReportCoverage coverage={report.coverage} maxPages={report.configuration?.maxPages} />
+    <ReportCoverage coverage={report.coverage} snapshot={snapshot!} />
     </>}
   </>;
 }

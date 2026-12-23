@@ -167,7 +167,7 @@ export function FindingsTable({ report, issues }: { report: AuditReport; issues?
       </div>
       <p className="muted" aria-live="polite">{filtered.length} of {rows.length} findings · Page {pageIndex + 1} of {lastPage + 1}</p>
       {table.getRowModel().rows.length === 0 ? <EmptyState title="No matching findings">
-        {rows.length ? 'Adjust your filters to see more findings.' : 'This audit recorded no findings.'}
+        {rows.length ? 'Adjust your filters to see more findings.' : 'No findings were recorded in the available evidence. Review coverage before drawing conclusions.'}
       </EmptyState> : <Table label="Audit findings">
         <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => {
           const sorted = header.column.getIsSorted();

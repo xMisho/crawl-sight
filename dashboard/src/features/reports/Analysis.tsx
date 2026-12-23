@@ -84,11 +84,12 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
 
 function Explorer({ report, inspectUrl }: { report: AuditReport; inspectUrl?: string }) {
   const rows = useMemo(() => observations(report), [report]);
+  const initial = inspectUrl ? rows.find(row => row.cells.URL === inspectUrl) : undefined;
   return <><h2>URL Explorer</h2>
     <p className="muted">Select a URL for evidence. Sources show observed discovery paths. Eligible means no blocking directive was observed in successful HTML.</p>
-    {inspectUrl && !rows.some(row => row.cells.URL === inspectUrl) &&
+    {inspectUrl && !initial &&
       <p className="coverage-limit">No URL observation was recorded for {inspectUrl}.</p>}
-    <Grid name="URLs" rows={rows} initial={inspectUrl ? rows.find(row => row.cells.URL === inspectUrl) : undefined}
+    <Grid name="URLs" rows={rows} initial={initial}
       inspect={row => <Inspector report={report} row={row} />} />
   </>;
 }

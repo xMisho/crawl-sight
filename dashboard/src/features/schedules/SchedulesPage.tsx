@@ -1,5 +1,5 @@
 import { JobFailure } from '../crawls/JobFailure';
-import { AdvancedSettings, cleanScope, validAdvancedSettings } from '../crawls/AdvancedSettings';
+import { useCrawlLimits, AdvancedSettings, cleanScope, validAdvancedSettings } from '../crawls/AdvancedSettings';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -131,8 +131,10 @@ function ScheduleDetail({ id }: { id: string }) {
 }
 
 function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () => void }) {
+  const limits = useCrawlLimits();
   const [scope, setScope] = useState<Record<string, unknown>>(schedule?.scope ?? {});
   const [fields, setFields] = useState(() => initialFields(schedule));
+  const pageCap = Math.min(1000, limits.data?.maxPages ?? 1000);
   const cache = useQueryClient();
   const navigate = useNavigate();
   const save = useMutation({
@@ -149,6 +151,10 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!validAdvancedSettings(event.currentTarget)) return;
+    if (Number(fields.maxPages) > pageCap) {
+      event.currentTarget.querySelector<HTMLInputElement>('#schedule-pages')?.focus();
+      return;
+    }
     if (!save.isPending) save.mutate();
   }
   const change = (name: keyof typeof fields, value: string) => setFields(previous => ({ ...previous, [name]: value }));
@@ -157,10 +163,12 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
       <fieldset disabled={save.isPending} className="report-section">
         <Input label="Website URL" type="url" value={fields.url} onChange={event => change('url', event.target.value)} />
         <div className="schedule-fields">
-        <Input label="Maximum pages" type="number" min="1" max="1000" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
+        <Input id="schedule-pages" label="Maximum pages" type="number" min="1" max={pageCap}
+          aria-invalid={Number(fields.maxPages) > pageCap} aria-describedby="schedule-limit" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
         <Input label="Request delay (ms)" type="number" min="100" max="10000" value={fields.delayMillis} onChange={event => change('delayMillis', event.target.value)} />
         </div>
-        <AdvancedSettings pages={fields.maxPages} delay={fields.delayMillis} scope={scope} update={setScope}
+        <p id="schedule-limit" className={Number(fields.maxPages) > pageCap ? 'field-error' : 'muted'}>Choose 1 to {pageCap} pages per run.</p>
+        <AdvancedSettings limitsQuery={limits} pages={fields.maxPages} delay={fields.delayMillis} scope={scope} update={setScope}
           select={maxPages => setFields(previous => ({ ...previous, maxPages }))} />
         <h3 className="insight-divider">Run timing</h3>
         <label className="field">Recurrence<select className="input" value={fields.recurrence} onChange={event => change('recurrence', event.target.value)}>

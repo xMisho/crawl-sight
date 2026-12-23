@@ -60,7 +60,7 @@ export function AppShell() {
       </aside>
       <main ref={main} id="workspace-content" className="workspace-main" tabIndex={-1}>
         <PageHeader />
-        <Outlet context={theme} />
+        <Outlet context={{ ...theme, openCrawl: () => setCrawlOpen(true) }} />
       </main>
     </div>
     <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} />

@@ -217,6 +217,9 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await page.getByRole('button', { name: 'Confirm pause' }).click();
     await expect(page.getByRole('button', { name: 'Resume schedule' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open report' })).toBeVisible({ timeout: 20000 });
+    await page.goto(origin + '/dashboard/monitoring');
+    await expect(page.locator('.event-entry')).toContainText('No comparable baseline', { timeout: 20000 });
+    await expect(page.locator('dl').filter({ hasText: 'Confirmed regressions' }).locator('dd')).toHaveText('—');
     await stopServer(server);
 
     server = await startServer(port, password, false);
@@ -298,6 +301,9 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
       const { summary } = await response.json();
       return { state: summary.state, confirmed: summary.confirmedRegressionCount };
     }, { timeout: 20000 }).toEqual({ state: 'COMPLETED', confirmed: 0 });
+    await page.goto(origin + '/dashboard/monitoring');
+    const unchanged = page.locator('.event-entry').filter({ has: page.locator('a[href="/dashboard/monitoring/' + admittedAuditId + '"]') });
+    await expect(unchanged).toContainText('0 confirmed regressions');
     expect((await page.request.get(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(200);
     expect((await page.request.delete(origin + `/api/v1/history/reports/${auditId}`)).status()).toBe(204);
 

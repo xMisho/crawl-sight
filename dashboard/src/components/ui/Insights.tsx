@@ -4,7 +4,7 @@ import { Card } from './index';
 type Tone = 'success' | 'danger' | 'info' | 'warning' | 'accent' | 'muted';
 
 export function Stat({ icon: Icon, label, value, tone }: {
-  icon: LucideIcon; label: string; value: number; tone: Tone;
+  icon: LucideIcon; label: string; value: number | string; tone: Tone;
 }) {
   return <Card className="insight-stat" data-tone={tone}>
     <dl><dt>{label}</dt><dd className="metric-value">{value}</dd></dl>

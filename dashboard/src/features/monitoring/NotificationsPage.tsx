@@ -60,7 +60,7 @@ export function NotificationsPage() {
       : <>
         {query.data.items.length ? query.data.items.map(item => <NotificationCard key={item.id} item={item}
           reading={read.isPending} mark={() => read.mutate(item.id)} />)
-          : <Card><EmptyState title="No matching notifications">Notifications appear here when monitoring detects an issue.</EmptyState></Card>}
+          : <Card><EmptyState title="No matching notifications">Notifications appear here when monitoring detects an issue. Check the filters or <Link className="text-link" to="/monitoring">Review monitoring activity</Link></EmptyState></Card>}
         {(page > 0 || query.data.hasMore) && <Pagination page={page} hasMore={query.data.hasMore} onChange={setPage} />}
       </>}
   </>;

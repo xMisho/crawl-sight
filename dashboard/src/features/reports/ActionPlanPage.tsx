@@ -74,9 +74,9 @@ export default function ActionPlanPage({ id, report, explore }: Context & { id: 
   return <Card className="report-section action-plan">
     <h2>SEO Action Plan</h2>
     <p className="muted">Counts show issues by priority. Expand an issue to see its evidence and affected URLs.</p>
-    <div className="plan-counts">{levels.map(level =>
+    {issues.length > 0 && <div className="plan-counts">{levels.map(level =>
       <div key={level} data-priority={level}><span className="plan-badge">{level}</span> <span>{labels[level]}</span>
-        <strong>{issues.filter(i => i.priority === level).length}</strong></div>)}</div>
+        <strong>{issues.filter(i => i.priority === level).length}</strong></div>)}</div>}
     {limitations.length > 0 && <p className="coverage-limit">{limitations.join(' ')}</p>}
     {issues.length === 0 ? <EmptyState title="No issues recorded">Only observed findings can be prioritized. Missing evidence leaves checks unresolved.</EmptyState> : <>
       <div className="history-actions" role="group" aria-label="Priority">

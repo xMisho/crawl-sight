@@ -17,7 +17,11 @@ test('historical audit downloads four local formats with shared names and filter
   await page.getByRole('button', { name: 'Professional Report' }).click();
   await page.getByLabel('Client name').fill('Example Client');
   await page.getByLabel('Website name').fill('Example Store');
-  await page.getByRole('button', { name: 'Exports', exact: true }).click();
+  const exportsTab = page.getByRole('button', { name: 'Exports', exact: true });
+  await exportsTab.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Export format' })).toHaveCount(1);
+  await expect(page.locator('.audit-export button[aria-pressed]')).toHaveCount(0);
   await expect(page.getByLabel('Client name')).toHaveValue('Example Client');
   for (const format of ['pdf', 'xlsx', 'csv', 'json']) {
     await page.getByLabel('Export format').selectOption(format);

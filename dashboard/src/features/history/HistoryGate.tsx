@@ -13,6 +13,8 @@ export function HistoryGate({ children, monitoring = false }: { children: ReactN
       {query.data.status !== 'ok' ? 'The backend is unavailable.'
         : query.data.capabilities?.storageMode === 'memory' ? monitoring ? 'Scheduling and monitoring require PostgreSQL mode.' : 'Saved audits require PostgreSQL mode.'
         : 'This server did not advertise historical audit support.'}
+      {query.data.capabilities?.storageMode === 'memory' &&
+        <p>You can still run a crawl, export the results and compare two saved JSON files in temporary mode.</p>}
       <Link className="text-link" to="/status">Check connection status</Link>
     </EmptyState></Card>;
   }

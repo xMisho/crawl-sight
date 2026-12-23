@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { progressQuery, trendsQuery, type Trend } from '../../api/history';
-import { Button, Card, ErrorState, Input, Table } from '../../components/ui';
+import { Button, Card, ErrorState, Input, Skeleton, Table } from '../../components/ui';
 import { JobTime } from '../crawls/CrawlJobsPage';
 import { levels, labels } from '../reports/actionPlan';
 import { ruleLabel } from '../reports/guidance';
@@ -29,7 +29,7 @@ type Points = ReturnType<typeof trendPoints>;
 function Chart({ name, points }: { name: ChartName; points: Points }) {
   const bars = name === 'Issues by priority' || name === 'Findings by severity';
   const Plot = bars ? BarChart : LineChart;
-  return <section aria-label={name}>
+  return <section aria-label={name} aria-describedby="trend-guide">
     <h3>{name}</h3>
     <ResponsiveContainer width="100%" height={240} minWidth={0}>
       <Plot data={points}>
@@ -41,10 +41,10 @@ function Chart({ name, points }: { name: ChartName; points: Points }) {
             const audit = points.find(point => String(point.label) === String(label));
             return audit?.finishedAt ? 'Audit ' + label + ' · ' + new Date(audit.finishedAt).toLocaleDateString() : 'Audit ' + label;
           }} />
-        <Legend iconType="circle" iconSize={8} />
-        {Object.entries(series[name]).map(([key, label]) => bars
+        <Legend iconType={bars ? "circle" : "line"} iconSize={8} />
+        {Object.entries(series[name]).map(([key, label], index) => bars
           ? <Bar maxBarSize={48} key={key} dataKey={key} name={label} stackId="issues" fill={`var(--${colors[key]})`} isAnimationActive={false} />
-          : <Line key={key} dataKey={key} name={label} stroke={`var(--${colors[key]})`} strokeWidth={2} isAnimationActive={false} />)}
+          : <Line strokeDasharray={[undefined, '6 3', '2 3', '8 3 2 3'][index]} key={key} dataKey={key} name={label} stroke={`var(--${colors[key]})`} strokeWidth={2} isAnimationActive={false} />)}
       </Plot>
     </ResponsiveContainer>
   </section>;
@@ -64,7 +64,7 @@ function Progress({ site, audits, priority }: { site: string; audits: Trend[]; p
       </select></label>
       <Link className="text-link" to={'/compare?' + params}>Inspect comparison evidence</Link>
     </div>
-    {query.isPending ? <p role="status">Checking evidence…</p> : query.isError
+    {query.isPending ? <Skeleton label="Checking evidence" /> : query.isError
       ? <ErrorState message="Comparison evidence unavailable." busy={query.isFetching} retry={() => void query.refetch()} />
       : <>
         <dl className="report-counts progress-totals">
@@ -87,9 +87,10 @@ export function AuditTrends({ site }: { site: string }) {
   const invalid = !!from && !!to && from > to;
   const query = useQuery({ ...trendsQuery(site, from, to), enabled: !invalid });
   const audits = query.data ?? [];
-  const points = trendPoints(audits, priority);
-  const patterns = recurring(points);
-  const changes = technicalChanges(points);
+  const { points, patterns, changes } = useMemo(() => {
+    const points = trendPoints(query.data ?? [], priority);
+    return { points, patterns: recurring(points), changes: technicalChanges(points) };
+  }, [query.data, priority]);
   const changed = new Set(points.map(p => [p.maxPages, p.fetched, p.unvisited, p.failed, p.blocked].join(':'))).size > 1;
   const charts: ChartName[] = view === 'Impact' ? ['Findings and affected URLs', 'Issues by priority']
     : view === 'Technical' ? ['Indexability', 'HTTP errors'] : ['Findings by severity', 'Coverage by audit'];
@@ -112,7 +113,7 @@ export function AuditTrends({ site }: { site: string }) {
       </select></label>
     </div>
     {invalid ? <p role="alert">Choose an end date on or after the start date.</p>
-      : query.isPending ? <p role="status">Loading audit trends…</p>
+      : query.isPending ? <Skeleton label="Loading audit trends" />
       : query.isError ? <ErrorState message="Audit trends unavailable." busy={query.isFetching} retry={() => void query.refetch()} />
       : !points.length ? <p>No completed audits in this date range.</p> : <>
         <p className="muted">{view === 'Impact' ? 'Priority counts group findings by rule. Affected URLs are counted once across selected rules, including unverified checks.'
@@ -122,6 +123,7 @@ export function AuditTrends({ site }: { site: string }) {
           <p key={w}>Audits {ids.join(', ')} · {w}</p>)}</div>}
         {points.length < 2 ? <p>At least two completed audits are needed for a trend.</p>
           : <div className="trend-charts">{charts.map(name => <Chart key={name} name={name} points={points} />)}</div>}
+        <p id="trend-guide" className="muted">Audit numbers run from oldest to newest. The table lists exact values for each series.</p>
         <Table label="Audit trend values">
           <thead><tr><th>Audit</th><th>Completed</th><th>Page limit</th>
             {columns.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>

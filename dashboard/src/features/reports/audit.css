@@ -28,7 +28,7 @@ nav.audit-tabs .button { padding-inline: var(--space-2); }
   background: color-mix(in srgb, var(--warning) 6%, transparent);
   display: block;
 }
-.audit-metrics, .audit-charts, .format-options {
+.audit-metrics, .audit-charts {
   display: grid;
   gap: var(--space-3);
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -126,9 +126,6 @@ nav.audit-tabs .button { padding-inline: var(--space-2); }
 .audit-analysis .depth-chart > div > div { background: var(--accent); }
 .audit-analysis .neighborhood { border: var(--line); }
 .report-options .report-filters { align-items: end; }
-.format-options .button { display: grid; justify-items: start; justify-content: start; white-space: normal; text-align: left; padding: var(--space-4); }
-.format-options strong { font-size: var(--type-section); }
-.format-options span { font-weight: 400; }
 .audit-export > p, .report-options > p { font-size: var(--type-data); }
 @media screen {
   .professional { border-radius: var(--radius-panel); box-shadow: var(--shadow-card); }
@@ -146,7 +143,6 @@ nav.audit-tabs .button { padding-inline: var(--space-2); }
 @media (max-width: 720px) {
   .next-action { flex-wrap: wrap; }
   .next-action > div { flex: 1 1 70%; }
-  .format-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .audit-metric, .audit-chart { padding: var(--space-3); }
   .priority-mini dd { font-size: var(--type-card); }
   .audit-metric > div svg { display: none; }
@@ -154,7 +150,7 @@ nav.audit-tabs .button { padding-inline: var(--space-2); }
   .findings-card .input, .analysis-controls .input { font-size: 1rem; }
 }
 @media (max-width: 480px) {
-  .audit-metrics, .format-options { gap: var(--space-2); }
+  .audit-metrics { gap: var(--space-2); }
   .audit-metric strong { font-size: var(--type-section); }
   .audit-metric > div, .priority-mini { font-size: var(--type-small); }
   .issue-list .plan-row { padding: var(--space-2); }

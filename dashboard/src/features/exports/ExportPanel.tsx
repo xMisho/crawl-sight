@@ -37,7 +37,7 @@ function Download({ request, name }: { request: ExportRequest; name: string }) {
       task.postMessage(request);
     } catch { finish('Unable to start the export worker.'); }
   }
-  return <div>
+  return <div aria-live="polite">
     <Button variant="primary" onClick={start} disabled={busy}>{busy ? 'Generating…' : 'Download ' + request.format.toUpperCase()}</Button>
     {busy && <Button onClick={() => finish()}>Cancel export</Button>}
     {error && <p role="alert" className="field-error">{error}</p>}
@@ -69,11 +69,6 @@ export default function ExportPanel({ report, id, details, update }: Pick<AuditE
   const filter = format !== 'pdf' && (format !== 'csv' || datasets.slice(0,3).includes(dataset));
   return <Card className="report-section audit-export">
     <h2>Export audit</h2>
-    <div className="format-options">{(['pdf', 'xlsx', 'csv', 'json'] as const).map(key =>
-      <Button key={key} aria-pressed={format === key} onClick={() => setFormat(key)}>
-        <strong>{key.toUpperCase()}</strong>
-        <span>{{ pdf: 'Client report', xlsx: 'Workbook', csv: 'Single dataset', json: 'Enriched data' }[key]}</span>
-      </Button>)}</div>
     <div className="report-filters">
       <label className="field">Export format<select className="input" value={format} onChange={e => setFormat(e.target.value as typeof format)}>
         <option value="pdf">PDF · Professional report</option><option value="xlsx">Excel · Workbook</option>
