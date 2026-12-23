@@ -26,12 +26,13 @@ export function SchedulesPage() {
       ? <ErrorState message={requestMessage(query.error)} busy={query.isFetching} retry={() => void query.refetch()} />
       : <Card className="report-section">
         {query.data.items.length ? <Table label="Schedules">
-          <thead><tr><th>Website</th><th>State</th><th>Configuration</th><th>Next execution</th></tr></thead>
+          <thead><tr><th>Website</th><th>State</th><th>Configuration</th><th>Next execution</th><th>Last admission</th></tr></thead>
           <tbody>{query.data.items.map(schedule => <tr key={schedule.id}>
             <td><Link className="text-link data-value" to={`/schedules/${schedule.id}`}>{schedule.url}</Link></td>
-            <td>{schedule.enabled ? 'Enabled' : 'Paused'}</td>
-            <td>{cadence(schedule)} · {schedule.maxPages} pages · {schedule.delayMillis} ms</td>
-            <td><JobTime value={schedule.nextRunAt} /></td>
+            <td><ScheduleState enabled={schedule.enabled} /></td>
+            <td><strong>{cadence(schedule)}</strong><div className="muted">{schedule.maxPages} pages · {schedule.delayMillis} ms</div></td>
+            <td>{schedule.enabled ? <JobTime value={schedule.nextRunAt} /> : '—'}</td>
+            <td><JobTime value={schedule.lastRunAt} />{schedule.lastError && <p className="coverage-limit">{schedule.lastError}</p>}</td>
           </tr>)}</tbody>
         </Table> : <EmptyState title="No schedules on this page">Create a schedule to run recurring audits.</EmptyState>}
         {(page > 0 || query.data.hasMore) && <Pagination page={page} hasMore={query.data.hasMore} onChange={setPage} />}
@@ -77,8 +78,8 @@ function ScheduleDetail({ id }: { id: string }) {
   return <>
     <Card className="report-section">
       <h2 className="data-value">{schedule.url}</h2>
-      <p>{schedule.enabled ? 'Enabled' : 'Paused'} · {cadence(schedule)} · {schedule.maxPages} pages · {schedule.delayMillis} ms request delay</p>
-      <dl className="report-counts">
+      <p><ScheduleState enabled={schedule.enabled} /> {cadence(schedule)} · {schedule.maxPages} pages · {schedule.delayMillis} ms request delay</p>
+      <dl className="report-counts schedule-times">
         <div><dt>Next execution</dt><dd><JobTime value={schedule.nextRunAt} /></dd></div>
         <div><dt>Last admission</dt><dd><JobTime value={schedule.lastRunAt} /></dd></div>
         <div><dt>Last job</dt><dd>{schedule.lastJobId ? <><Link className="text-link" to={`/crawls/${schedule.lastJobId}`}>Open job</Link>{last && <> · <JobBadge state={last.state} /></>}</> : '—'}</dd></div>
@@ -98,7 +99,8 @@ function ScheduleDetail({ id }: { id: string }) {
       {!confirmation && action.isError && <p role="alert" className="field-error">{requestMessage(action.error)}</p>}
     </Card>
     <Card className="report-section">
-      <h2>Execution history</h2>
+      <div className="report-heading"><h2>Execution history</h2>
+        <Link className="text-link" to="/monitoring">All monitoring activity</Link></div>
       {history.isPending ? <Skeleton /> : history.isError
         ? <ErrorState message={requestMessage(history.error)} busy={history.isFetching} retry={() => void history.refetch()} />
         : <>
@@ -154,10 +156,13 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
     <form className="report-section" onSubmit={submit} noValidate>
       <fieldset disabled={save.isPending} className="report-section">
         <Input label="Website URL" type="url" value={fields.url} onChange={event => change('url', event.target.value)} />
+        <div className="schedule-fields">
         <Input label="Maximum pages" type="number" min="1" max="1000" value={fields.maxPages} onChange={event => change('maxPages', event.target.value)} />
         <Input label="Request delay (ms)" type="number" min="100" max="10000" value={fields.delayMillis} onChange={event => change('delayMillis', event.target.value)} />
+        </div>
         <AdvancedSettings pages={fields.maxPages} delay={fields.delayMillis} scope={scope} update={setScope}
           select={maxPages => setFields(previous => ({ ...previous, maxPages }))} />
+        <h3 className="insight-divider">Run timing</h3>
         <label className="field">Recurrence<select className="input" value={fields.recurrence} onChange={event => change('recurrence', event.target.value)}>
           <option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="CUSTOM">Custom</option>
         </select></label>
@@ -172,4 +177,8 @@ function ScheduleDialog({ schedule, close }: { schedule?: Schedule; close: () =>
       <Button variant="primary" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save schedule'}</Button>
     </form>
   </Modal>;
+}
+
+function ScheduleState({ enabled }: { enabled: boolean }) {
+  return <span className="state-chip" data-tone={enabled ? 'success' : 'muted'}>{enabled ? 'Enabled' : 'Paused'}</span>;
 }

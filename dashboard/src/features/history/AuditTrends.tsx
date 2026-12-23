@@ -33,14 +33,17 @@ function Chart({ name, points }: { name: ChartName; points: Points }) {
     <h3>{name}</h3>
     <ResponsiveContainer width="100%" height={240} minWidth={0}>
       <Plot data={points}>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis dataKey="label" tick={{ fill: 'var(--muted)' }} />
-        <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)' }} />
+        <CartesianGrid vertical={false} strokeDasharray="3 4" stroke="var(--border)" />
+        <XAxis tickLine={false} axisLine={false} dataKey="label" tick={{ fill: 'var(--muted)' }} />
+        <YAxis width={42} tickLine={false} axisLine={false} allowDecimals={false} tick={{ fill: 'var(--muted)' }} />
         <Tooltip contentStyle={{ background: 'var(--surface)', border: 'var(--line)', borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)' }}
-          cursor={bars ? { fill: 'var(--hover)' } : { stroke: 'var(--muted)' }} labelFormatter={label => 'Audit ' + label} />
-        <Legend />
+          cursor={bars ? { fill: 'var(--hover)' } : { stroke: 'var(--muted)' }} labelFormatter={label => {
+            const audit = points.find(point => String(point.label) === String(label));
+            return audit?.finishedAt ? 'Audit ' + label + ' · ' + new Date(audit.finishedAt).toLocaleDateString() : 'Audit ' + label;
+          }} />
+        <Legend iconType="circle" iconSize={8} />
         {Object.entries(series[name]).map(([key, label]) => bars
-          ? <Bar key={key} dataKey={key} name={label} stackId="issues" fill={`var(--${colors[key]})`} isAnimationActive={false} />
+          ? <Bar maxBarSize={48} key={key} dataKey={key} name={label} stackId="issues" fill={`var(--${colors[key]})`} isAnimationActive={false} />
           : <Line key={key} dataKey={key} name={label} stroke={`var(--${colors[key]})`} strokeWidth={2} isAnimationActive={false} />)}
       </Plot>
     </ResponsiveContainer>
@@ -64,11 +67,11 @@ function Progress({ site, audits, priority }: { site: string; audits: Trend[]; p
     {query.isPending ? <p role="status">Checking evidence…</p> : query.isError
       ? <ErrorState message="Comparison evidence unavailable." busy={query.isFetching} retry={() => void query.refetch()} />
       : <>
-        <dl className="report-counts">
-          <div><dt>Verified fixes</dt><dd>{counts.RESOLVED}</dd></div>
-          <div><dt>Persistent findings</dt><dd>{counts.STILL_PRESENT}</dd></div>
-          <div><dt>Newly observed</dt><dd>{counts.NEW}</dd></div>
-          <div><dt>Unverified</dt><dd>{counts.UNVERIFIED}</dd></div>
+        <dl className="report-counts progress-totals">
+          <div data-tone="success"><dt>Verified fixes</dt><dd>{counts.RESOLVED}</dd></div>
+          <div data-tone="warning"><dt>Persistent findings</dt><dd>{counts.STILL_PRESENT}</dd></div>
+          <div data-tone="danger"><dt>Newly observed</dt><dd>{counts.NEW}</dd></div>
+          <div data-tone="muted"><dt>Unverified</dt><dd>{counts.UNVERIFIED}</dd></div>
         </dl>
         <p>{counts.CONFIRMED_NEW} of {counts.NEW} newly observed findings have earlier evidence confirming a regression.</p>
         <p className="muted">Missing evidence cannot confirm a fix. Resolved findings use their earlier priority. Other findings use the latest available priority.</p>
@@ -93,8 +96,10 @@ export function AuditTrends({ site }: { site: string }) {
   const columns = charts.flatMap(name => Object.entries(series[name]));
   const warnings = new Map<string, number[]>();
   audits.forEach((a, i) => a.metrics.warnings.forEach(w => warnings.set(w, [...warnings.get(w) ?? [], i+1])));
-  return <Card className="report-section" aria-labelledby="trend-title">
-    <h2 id="trend-title">Audit trends</h2>
+  return <Card className="report-section trend-panel" aria-labelledby="trend-title">
+    <div className="report-heading"><h2 id="trend-title">Audit trends</h2>
+      <Button disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); }}>Clear dates</Button>
+    </div>
     <p className="muted">Latest eight completed audits in the selected UTC date range, oldest first.</p>
     <div className="report-filters">
       <Input label="From date" type="date" value={from} onChange={e => setFrom(e.target.value)} />
@@ -133,7 +138,7 @@ export function AuditTrends({ site }: { site: string }) {
             <p className="muted">Full audit counts across all priorities. Check coverage and settings before attributing changes to the site.</p>
             {changes.map(change => <p key={change}>{change}</p>)}
           </section>}
-          <h3>Recurring issues</h3>
+          <h3 className="insight-divider">Recurring issues</h3>
           <p className="muted">Rules observed in at least two audits. Repeated rules can involve different URLs. Increases compare the last two audits and can reflect coverage changes.</p>
           {!patterns.length ? <p>No recurring confirmed rules in this selection.</p> :
             <Table label="Recurring issues"><thead><tr><th>Issue</th><th>Audits</th><th>Affected URLs in order</th><th>Latest change</th></tr></thead>

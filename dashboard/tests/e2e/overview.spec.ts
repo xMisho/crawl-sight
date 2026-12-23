@@ -1,3 +1,4 @@
+import { checkInsightLayouts } from './insightLayouts';
 import { expect, test } from '@playwright/test';
 
 test('temporary overview presents real job state and storage mode', async ({ page }) => {
@@ -50,4 +51,16 @@ test('overview explains database downtime and retries when storage recovers', as
   databaseAvailable = true;
   await page.getByRole('button', { name: 'Retry connection' }).click();
   await expect(page.getByRole('heading', { name: 'Recent crawl activity' })).toBeVisible();
+});
+
+test('current listing distinguishes failures and cancellations with long destinations', async ({ page }) => {
+  const states = ['FAILED', 'TIMED_OUT', 'RUNNING', 'QUEUED', 'CANCELLED'];
+  await page.route('**/api/v1/jobs', route => route.fulfill({ json: states.map((state, id) => ({
+    id: String(id), state, destination: 'https://example.test/' + 'a'.repeat(260),
+    submittedAt: '2026-01-01T00:00:00Z', startedAt: null, finishedAt: null, reason: null,
+    progress: { attemptedPages: 0, discoveredUrls: 1, pendingUrls: 0, robotsSkipped: 0 },
+  })) }));
+  await page.goto('/dashboard/');
+  await expect(page.locator('.insight-stat dd')).toHaveText(['5', '2', '0', '2']);
+  await checkInsightLayouts(page);
 });

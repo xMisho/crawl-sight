@@ -1,6 +1,6 @@
 import { ComparisonDownload } from '../exports/ExportPanel';
 import { comparableUrl, coverageWarnings } from './coverage';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, requestMessage } from '../../api/client';
@@ -38,7 +38,7 @@ export function ComparePage() {
   }
   const mode = saved && params.get('mode') !== 'upload' ? 'saved' : 'upload';
   return <>
-    {saved && <nav className="history-actions" aria-label="Comparison source">
+    {saved && <nav className="history-actions source-switch" aria-label="Comparison source">
       {(['saved', 'upload'] as const).map(value => <Button key={value} aria-pressed={mode === value}
         onClick={() => setParams(current => {
           const next = new URLSearchParams(current);
@@ -61,7 +61,7 @@ function SavedComparison() {
   const error = [result.error, earlier.error, later.error].find(value => value !== null);
 
   return <>
-    <Card className="comparison-grid">
+    <Card className="comparison-grid audit-picker">
       <AuditPicker slot="before" />
       <AuditPicker slot="after" />
     </Card>
@@ -151,7 +151,8 @@ function UploadComparison() {
   return <>
     <Card className="report-section">
       <h2>Compare JSON reports</h2>
-      <div className="comparison-grid">
+      <p className="muted">Choose the earlier audit first. Use the same website and similar crawl settings for a reliable comparison.</p>
+      <div className="comparison-grid report-upload">
         <Input label="Before JSON report" type="file" accept=".json,application/json" disabled={compare.isPending}
           onChange={event => { setBefore(event.target.files?.[0]); compare.reset(); }} />
         <Input label="After JSON report" type="file" accept=".json,application/json" disabled={compare.isPending}
@@ -195,6 +196,14 @@ export function ComparisonResults({ result, before, after }: { result: Compariso
   const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
   const page = Math.min(lastPage, readPage(params.get('changePage')));
   const active = rows.find(row => row.id === selected)?.change;
+  const evidencePanel = useRef<HTMLElement>(null);
+  const focusRequested = useRef(false);
+  useEffect(() => {
+    if (active && focusRequested.current) {
+      evidencePanel.current?.focus();
+      focusRequested.current = false;
+    }
+  }, [active, selected]);
   const beforeFinding = active && matchingFinding(before, active);
   const afterFinding = active && matchingFinding(after, active);
   const affected = new Set(active ? [active.key.source, active.key.target] : []);
@@ -230,13 +239,15 @@ export function ComparisonResults({ result, before, after }: { result: Compariso
       <ul className="comparison-warning-list">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
       <p>Review the affected URLs before treating a change in finding counts as a site-wide improvement.</p>
     </Card>}
-    <div className="crawl-metrics">{(Object.keys(outcomes) as ComparisonChange['status'][]).map(key =>
+    <div className="insight-stats comparison-totals">{(Object.keys(outcomes) as ComparisonChange['status'][]).map(key =>
       <MetricCard key={key} label={outcomes[key]} value={<>
         <span className={`outcome-${key.toLowerCase()}`}>{counts[key]}</span>
         <span className="outcome-explanation">{outcomeDetails[key]}</span>
       </>} />)}</div>
-    <Card className="report-section">
-      <h2>Changes</h2>
+    <Card className="report-section change-list" id="change-list" tabIndex={-1}>
+      <div className="report-heading"><h2>Changes</h2>
+        <span className="muted" role="status">{rows.length} of {indexed.length} changes</span>
+      </div>
       <ComparisonDownload comparison={{ ...result, changes: rows.map(row => row.change) }}
         before={before.startUrl} after={after.startUrl} warnings={warnings} />
       <div className="report-filters">
@@ -256,8 +267,12 @@ export function ComparisonResults({ result, before, after }: { result: Compariso
       </div>
       {rows.length ? <Table label="Audit comparison changes">
         <thead><tr><th scope="col">Finding</th><th scope="col">Source / target</th><th scope="col">Outcome</th></tr></thead>
-        <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map(({ change, id }) => <tr key={id}>
-          <ButtonCell label={ruleLabel(change.key.rule)} selected={id === selected} onClick={() => update('change', id)} />
+        <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map(({ change, id }) => <tr key={id} data-selected={id === selected}>
+          <ButtonCell label={ruleLabel(change.key.rule)} selected={id === selected} onClick={() => {
+            if (id === selected) return evidencePanel.current?.focus();
+            focusRequested.current = true;
+            update('change', id);
+          }} />
           <td><code>{change.key.source}</code>{change.key.target && <div><code>{change.key.target}</code></div>}
             {change.key.qualifier && <div><code>{change.key.qualifier}</code></div>}</td>
           <td><Badge kind="outcome" value={change.status.toLowerCase() as Lowercase<ComparisonChange['status']>} /></td>
@@ -266,8 +281,8 @@ export function ComparisonResults({ result, before, after }: { result: Compariso
       {lastPage > 0 && <Pagination page={page} hasMore={page < lastPage}
         onChange={target => update('changePage', target ? String(target + 1) : '')} />}
     </Card>
-    {active && <Card className="report-section">
-      <h2>Before and after evidence</h2>
+    {active && <Card className="report-section change-evidence" id="comparison-evidence" ref={evidencePanel} tabIndex={-1}>
+      <div className="report-heading"><h2>Before and after evidence</h2><a className="text-link" href="#change-list">Back to changes</a></div>
       <div className="history-actions">
         <strong>{ruleLabel(active.key.rule)}</strong>
         <Badge kind="outcome" value={active.status.toLowerCase() as Lowercase<ComparisonChange['status']>} />
@@ -286,10 +301,14 @@ function ButtonCell({ label, selected, onClick }: { label: string; selected: boo
 }
 
 function ReportContext({ label, report }: { label: string; report: AuditReport }) {
-  return <Card className="report-section"><h2>{label}</h2><code>{report.startUrl}</code>
-    <p><JobTime value={report.finishedAt ?? null} /></p>
-    <p>{report.coverage.urls.filter(url => url.state === 'FETCHED').length} fetched of {report.coverage.discoveredUrls} discovered
-      {' · '}Page limit {report.configuration?.maxPages ?? 'unknown'}</p>
+  return <Card className="report-section report-side">
+    <div className="report-heading"><h2>{label}</h2><JobTime value={report.finishedAt ?? null} /></div><code>{report.startUrl}</code>
+    <dl className="report-counts summary-strip">
+      <div><dt>Findings</dt><dd>{report.findings.length}</dd></div>
+      <div><dt>Fetched</dt><dd>{report.coverage.urls.filter(url => url.state === 'FETCHED').length}</dd></div>
+      <div><dt>Discovered</dt><dd>{report.coverage.discoveredUrls}</dd></div>
+      <div><dt>Page limit</dt><dd>{report.configuration?.maxPages ?? 'unknown'}</dd></div>
+    </dl>
     {report.configuration && <details><summary>Recorded settings</summary><EvidenceValues values={report.configuration} /></details>}
   </Card>;
 }

@@ -1,3 +1,4 @@
+import { checkInsightLayouts } from './insightLayouts';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -21,6 +22,10 @@ test('temporary mode compares two uploaded reports through the real API', async 
     await page.getByLabel('Outcome', { exact: true }).selectOption(value);
     await expect(changes.getByText(label, { exact: true }).first()).toBeVisible();
   }
+  await expect(page.locator('.summary-strip')).toHaveCount(2);
+  await changes.getByRole('button').first().click();
+  await expect(page.locator('#comparison-evidence')).toBeFocused();
+  await checkInsightLayouts(page);
   await page.getByLabel("Comparison export").selectOption("json");
   const file = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download JSON", exact: true }).click();

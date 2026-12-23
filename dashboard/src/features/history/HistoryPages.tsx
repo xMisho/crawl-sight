@@ -1,3 +1,4 @@
+import { Breakdown } from '../../components/ui/Insights';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -77,9 +78,13 @@ function WebsiteDetails({ id }: { id: string }) {
     {latest.isPending ? <Card><Skeleton /></Card> : latest.isError
       ? <ErrorState message={requestMessage(latest.error)} busy={latest.isFetching} retry={() => void latest.refetch()} />
       : <LatestSummary summary={latest.data} />}
+    <nav className="history-actions insight-jumps" aria-label="Website shortcuts">
+      <a href="#trend-title">Trends</a><a href="#audit-history">Audit timeline</a>
+      <Link to="/monitoring">All monitoring activity</Link>
+    </nav>
     <Suspense fallback={<Card><Skeleton /></Card>}><AuditTrends site={id} /></Suspense>
-    <Card className="report-section">
-      <h2>Audit history</h2>
+    <Card className="report-section audit-log">
+      <h2 id="audit-history">Audit history</h2>
       {jobs.isPending ? <Skeleton /> : jobs.isError
         ? <ErrorState message={requestMessage(jobs.error)} busy={jobs.isFetching} retry={() => void jobs.refetch()} />
         : <>
@@ -125,16 +130,13 @@ function LatestSummary({ summary }: { summary: AuditSummary }) {
       <p className="muted">Latest audit · <JobTime value={summary.finishedAt} /></p>
     </div><Link className="button button-primary" to={`/reports/${encodeURIComponent(summary.jobId)}`}>Open latest report</Link></div>
     <p><strong>{summary.findings}</strong> findings</p>
-    <div className="report-distributions">
+    <div className="report-distributions insight-distributions">
       {([
         ['Severity', summary.bySeverity, (value: string) => value[0] + value.slice(1).toLowerCase()],
         ['Category', summary.byCategory, categoryLabel],
         ['Coverage', summary.byCoverageState, (value: string) => coverageLabels[value as keyof typeof coverageLabels] ?? value],
-      ] as const).map(([title, counts, label]) => <section key={title}>
-        <h3>{title}</h3>
-        <dl className="report-counts">{Object.entries(counts).map(([key, count]) =>
-          <div key={key}><dt className="muted">{label(key)}</dt><dd>{count}</dd></div>)}</dl>
-      </section>)}
+      ] as const).map(([title, counts, label]) => <Breakdown key={title} title={title}
+        entries={Object.entries(counts).map(([key, count]) => [label(key), count])} />)}
     </div>
   </Card>;
 }
