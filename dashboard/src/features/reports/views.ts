@@ -11,11 +11,11 @@ export function useReportView() {
   const current = state?.documentStart === performance.timeOrigin ? state : null;
   const view = views.find(name => name === current?.section) ?? 'Findings';
   const inspectUrl = typeof current?.inspectUrl === 'string' ? current.inspectUrl : undefined;
-  function switchView(section: View, url?: string) {
+  function switchView(section: View, url?: string, rule?: string) {
     if (section === view && !url) return;
     void navigate({ pathname, search, hash }, {
-      state: { documentStart: performance.timeOrigin, section, inspectUrl: url },
+      state: { documentStart: performance.timeOrigin, section, inspectUrl: url, rule },
     });
   }
-  return { view, inspectUrl, switchView };
+  return { view, inspectUrl, switchView, selectedRule: typeof current?.rule === 'string' ? current.rule : undefined };
 }

@@ -222,10 +222,6 @@ button.crawl-link { cursor: pointer; text-align: left; overflow-wrap: anywhere; 
 .report-size-error svg { color: var(--danger); flex-shrink: 0; margin-top: .15rem; }
 .report-size-error h3 { margin-bottom: var(--space-2); font-weight: 600; }
 
-.action-plan [data-priority=P1] { --priority: var(--priority-p1); }
-.action-plan [data-priority=P2] { --priority: var(--priority-p2); }
-.action-plan [data-priority=P3] { --priority: var(--priority-p3); }
-.action-plan [data-priority=P4] { --priority: var(--priority-p4); }
 .plan-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
 .plan-counts > div { padding: var(--space-4); background: var(--raised); border-radius: var(--radius); }
 .plan-counts strong { display: block; font-size: var(--type-metric); color: var(--priority); }

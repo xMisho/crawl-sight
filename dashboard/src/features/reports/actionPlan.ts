@@ -44,9 +44,9 @@ export function affectedUrls(findings: AuditFinding[], issue: Pick<Issue, 'rule'
   return [...urls];
 }
 
-export function useActionPlan(id: string) {
+export function useActionPlan(id: string, enabled = true) {
   return useQuery({
-    queryKey: ['audit-report', id, 'action-plan'], staleTime: 60000, gcTime: 90000, retry: false,
+    enabled, queryKey: ['audit-report', id, 'action-plan'], staleTime: 60000, gcTime: 90000, retry: false,
     queryFn: async ({ signal }) => planSchema.parse(await getJson(`/jobs/${encodeURIComponent(id)}/report/action-plan`, signal)),
   });
 }

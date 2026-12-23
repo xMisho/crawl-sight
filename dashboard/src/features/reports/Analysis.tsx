@@ -42,12 +42,14 @@ function Grid<T extends Row>({ name, rows, inspect, initial, primary = 5 }: {
       </select></label>
       <Button disabled={!sort} onClick={() => { reverse(!descending); setPage(0); }}>{descending ? 'Descending' : 'Ascending'}</Button>
     </div>
-    <p className="muted" role="status">{filtered.length} matching rows</p>
+    <p className="muted" role="status">{filtered.length} matching rows · {rows.length} recorded</p>
+    {!filtered.length && <Button onClick={() => { setSearch(''); setPage(0); }}>Clear search</Button>}
     {!!filtered.length && <Table label={name}><thead><tr>{columns.map(key => <th key={key}>{key}</th>)}</tr></thead>
       <tbody>{filtered.slice(current * size, current * size + size).map((row, i) => <tr key={i}>
         {columns.map((key, j) => <td key={key}>{!j && (inspect || row.evidence)
           ? <button className="crawl-link" onClick={() => select(row)}>{row.cells[key] || 'Inspect'}</button>
-          : <span className="analysis-cell">{row.cells[key]}</span>}</td>)}
+          : <span className="analysis-cell" data-state={key === 'Indexability' || key === 'Verification' ? row.cells[key] : undefined}
+              data-http={key === 'Status' && typeof row.cells[key] === 'number' ? String(row.cells[key])[0] : undefined}>{row.cells[key]}</span>}</td>)}
       </tr>)}</tbody></Table>}
     {filtered.length > size && <Pagination page={current} hasMore={(current + 1) * size < filtered.length} onChange={setPage} />}
     {selected && <Modal open title={name + ' inspection'} onClose={() => select(undefined)}>
@@ -61,14 +63,22 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
   const findings = report.findings.filter(({ key, evidence }) => key.source === url || key.target === url
     || (Array.isArray(evidence?.urls) && evidence.urls.includes(url)));
   return <>
-    <h3>{url}</h3>
+    <h3 className="data-value">{url}</h3>
+    <dl className="report-counts url-facts">{(['Status', 'Depth', 'Words', 'Incoming', 'Outgoing'] as const).map(key =>
+      <div key={key}><dt>{key}</dt><dd>{row.cells[key]}</dd></div>)}</dl>
     <p>{row.cells.Indexability} · {row.cells.Source}</p>
+    {coverage?.html && <>
+      <h3>Metadata &amp; indexing</h3>
+      <EvidenceValues values={{ title: coverage.html.title, metaDescription: coverage.html.metaDescription,
+        canonicalDeclarations: coverage.html.canonicalDeclarations ?? coverage.html.canonicalDestinations,
+        directives: row.cells.Directives || undefined, hreflang: coverage.html.hreflang, invalidHreflang: coverage.html.invalidHreflang }} />
+    </>}
     <h3>Associated findings ({findings.length})</h3>
     <Grid name="Findings" rows={findings.map(f => ({ cells: { Rule: ruleLabel(f.key.rule), Severity: f.severity ?? '—',
       Verification: isUnverified(f) ? 'Unverified' : 'Confirmed' }, evidence: { ...f, guidance: recommendation(f.key.rule, isUnverified(f)) } }))} />
-    <h3>Recorded evidence</h3>
+    <details className="observation" open><summary>Recorded evidence</summary>
     <EvidenceValues values={{ ...coverage, graph, exclusions, declarations,
-      redirects: report.coverage.redirectChains?.filter(chain => chain.source === url) }} />
+      redirects: report.coverage.redirectChains?.filter(chain => chain.source === url) }} /></details>
   </>;
 }
 
@@ -92,7 +102,10 @@ function Sitemaps({ report }: { report: AuditReport }) {
   const conflicts = report.findings.filter(f => f.key.rule.startsWith('SITEMAP_'));
   return <>
     <h2>Sitemaps</h2>
-    <p>{s.sitemapsProcessed} of {s.sitemapsDiscovered} documents processed · {s.totalUrls} declarations · {s.uniqueUrls} unique · {s.successfullyCrawledUrls} successful · {s.invalidUrls} invalid · {s.excludedUrls} excluded</p>
+    <dl className="report-counts">{Object.entries({
+      'Documents processed': s.sitemapsProcessed + ' / ' + s.sitemapsDiscovered, Declarations: s.totalUrls,
+      'Unique URLs': s.uniqueUrls, 'Successful crawls': s.successfullyCrawledUrls, Invalid: s.invalidUrls, Excluded: s.excludedUrls,
+    }).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
     <div className="history-actions">{['Documents', 'Declarations', 'Conflicts', ...Object.keys(lists)].map(key =>
       <Button key={key} aria-pressed={view === key} onClick={() => setView(key)}>{key}</Button>)}</div>
     <Grid<Row> key={view} name={view} rows={view === 'Documents' ? s.documents.map(d => ({
@@ -107,6 +120,6 @@ function Sitemaps({ report }: { report: AuditReport }) {
 }
 
 export default function Analysis({ report, id, view, inspectUrl }: { inspectUrl?: string; report: AuditReport; id: string; view: string }) {
-  return <Card className="report-section">{view === 'URL Explorer' ? <Explorer report={report} inspectUrl={inspectUrl} />
+  return <Card className="report-section audit-analysis">{view === 'URL Explorer' ? <Explorer report={report} inspectUrl={inspectUrl} />
     : view === 'Sitemaps' ? <Sitemaps report={report} /> : <Architecture report={report} id={id} />}</Card>;
 }

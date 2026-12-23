@@ -1,7 +1,9 @@
+import { useReportView } from './views';
+import { FileSearch } from 'lucide-react';
 import type { Ref } from 'react';
 import { RecommendationPanel } from './RecommendationPanel';
 import type { AuditFinding, AuditReport, CoverageEntry } from '../../api/reports';
-import { Card } from '../../components/ui';
+import { Button, Card } from '../../components/ui';
 import { ruleLabel } from './guidance';
 import { coverageLabels } from './ReportCoverage';
 
@@ -16,9 +18,10 @@ export function EvidenceValues({ values }: { values: Record<string, unknown> }) 
   </dl>;
 }
 
-export function EvidencePanel({ finding, coverage, report, panelRef }: {
-  finding?: AuditFinding; report: AuditReport; coverage: Map<string, CoverageEntry>; panelRef: Ref<HTMLElement>;
+export function EvidencePanel({ finding, coverage, report, panelRef, priority }: {
+  priority?: string; finding?: AuditFinding; report: AuditReport; coverage: Map<string, CoverageEntry>; panelRef: Ref<HTMLElement>;
 }) {
+  const { switchView } = useReportView();
   const affected = new Set<string>();
   if (finding) {
     affected.add(finding.key.source);
@@ -31,10 +34,16 @@ export function EvidencePanel({ finding, coverage, report, panelRef }: {
 
   return <Card ref={panelRef} className="report-section evidence-panel" aria-labelledby="evidence-heading" tabIndex={-1}>
     <h2 id="evidence-heading">Finding evidence</h2>
-    {!finding ? <p className="muted">Select a matching finding to inspect its evidence.</p> : <>
+    {!finding ? <div className="evidence-placeholder"><FileSearch size={28} /><p>Select a matching finding to inspect its evidence.</p></div> : <>
       <h3>{ruleLabel(finding.key.rule)}</h3>
       <p>{finding.message}</p>
+      <div className="history-actions">
+        {priority && <Button onClick={() => switchView('Action Plan', undefined, finding.key.rule)}>Review {priority} issue</Button>}
+        <Button onClick={() => switchView('URL Explorer', finding.key.source)}>Inspect source URL</Button>
+      </div>
       {finding.key.qualifier && <p className="muted">Qualifier <code>{finding.key.qualifier}</code></p>}
+      <RecommendationPanel finding={finding} report={report} />
+      <h3>URL observations</h3>
       {affected.size > 15 && <p>Showing the first 15 affected URLs. The complete list appears in the evidence below.</p>}
       {[...affected].slice(0, 15).map(url => {
         const observation = coverage.get(url);
@@ -50,7 +59,6 @@ export function EvidencePanel({ finding, coverage, report, panelRef }: {
         </details>;
       })}
       {finding.evidence && Object.keys(finding.evidence).length > 0 && <EvidenceValues values={finding.evidence} />}
-      <RecommendationPanel finding={finding} report={report} />
     </>}
   </Card>;
 }
