@@ -1,4 +1,6 @@
-import { categoryLabel } from './guidance';
+import type { Issue } from './actionPlan';
+import { ArrowUpDown, CircleCheck, CircleHelp } from 'lucide-react';
+import { categoryLabel, ruleLabel } from './guidance';
 import { useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
@@ -7,7 +9,6 @@ import { isUnverified } from '../../api/reports';
 import type { AuditFinding, AuditReport } from '../../api/reports';
 import { Badge, Button, Card, EmptyState, Input, Pagination, Table } from '../../components/ui';
 import { EvidencePanel } from './EvidencePanel';
-import { ruleLabel } from './guidance';
 import { readPage } from './ReportCoverage';
 
 const severityOrder = { HIGH: 4, MEDIUM: 3, LOW: 2, INFO: 1 };
@@ -71,12 +72,23 @@ const columns: ColumnDef<Row>[] = [
     cell: ({ row }) => row.original.finding.severity
       ? <Badge kind="severity" value={row.original.finding.severity.toLowerCase() as Lowercase<keyof typeof severityOrder>} />
       : <span className="muted">Unknown</span> },
-  { id: 'outcome', accessorFn: row => isUnverified(row.finding) ? 'Unverified' : 'Confirmed', header: 'Verification' },
+  { id: 'outcome', accessorFn: row => isUnverified(row.finding) ? 'Unverified' : 'Confirmed', header: 'Verification',
+    cell: ({ row }) => isUnverified(row.original.finding)
+      ? <span className="check-state pending"><CircleHelp size={14} />Unverified</span>
+      : <span className="check-state"><CircleCheck size={14} />Confirmed</span> },
 ];
 
-export function FindingsTable({ report }: { report: AuditReport }) {
+export function FindingsTable({ report, issues }: { report: AuditReport; issues?: Issue[] }) {
+  const priorities = useMemo(() => new Map(issues?.map(issue => [issue.rule, issue.priority])), [issues]);
   const [params, setParams] = useSearchParams();
   const requestedFocus = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (location.hash === '#findings-heading') {
+      heading.current?.focus();
+      heading.current?.scrollIntoView();
+    }
+  }, []);
   const panel = useRef<HTMLElement>(null);
   const selectedId = params.get('finding');
   const rows = useMemo(() => report.findings.map((finding, index) => ({ finding, id: String(index + 1) })), [report]);
@@ -135,10 +147,16 @@ export function FindingsTable({ report }: { report: AuditReport }) {
 
   return <div className="investigation">
     <Card className="report-section findings-card" aria-labelledby="findings-heading">
-      <h2 id="findings-heading">Findings</h2>
+      <div className="report-heading"><h2 ref={heading} tabIndex={-1} id="findings-heading">Findings</h2>
+        {filterNames.some(key => params.get(key)) && <Button onClick={() => {
+          const next = new URLSearchParams(params);
+          [...filterNames, 'finding', 'page'].forEach(key => next.delete(key));
+          setParams(next);
+        }}>Clear filters</Button>}
+      </div>
       <div className="report-filters">
-        <Input label="Search findings" type="search" value={params.get('q') ?? ''} onChange={event => update('q', event.target.value)} />
-        <Input label="Filter by URL" type="search" value={params.get('url') ?? ''} onChange={event => update('url', event.target.value)} />
+        <Input label="Search findings" placeholder="Rule, text or URL" type="search" value={params.get('q') ?? ''} onChange={event => update('q', event.target.value)} />
+        <Input label="Filter by URL" placeholder="Path or domain" type="search" value={params.get('url') ?? ''} onChange={event => update('url', event.target.value)} />
         {(['severity', 'rule', 'category', 'outcome'] as const).map(key => <div key={key} className="field">
           <label htmlFor={`findings-${key}`}>{key === 'outcome' ? 'Verification' : key[0].toUpperCase() + key.slice(1)}</label>
           <select id={`findings-${key}`} className="input" value={params.get(key) ?? ''} onChange={event => update(key, event.target.value)}>
@@ -147,7 +165,7 @@ export function FindingsTable({ report }: { report: AuditReport }) {
           </select>
         </div>)}
       </div>
-      <p className="muted" aria-live="polite">{filtered.length} of {rows.length} findings</p>
+      <p className="muted" aria-live="polite">{filtered.length} of {rows.length} findings · Page {pageIndex + 1} of {lastPage + 1}</p>
       {table.getRowModel().rows.length === 0 ? <EmptyState title="No matching findings">
         {rows.length ? 'Adjust your filters to see more findings.' : 'This audit recorded no findings.'}
       </EmptyState> : <Table label="Audit findings">
@@ -156,20 +174,23 @@ export function FindingsTable({ report }: { report: AuditReport }) {
           return <th key={header.id} scope="col" aria-sort={sorted ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
             <Button variant="icon" onClick={() => update('sort', `${header.id}:${sorted === 'asc' ? 'desc' : 'asc'}`)}>
               {flexRender(header.column.columnDef.header, header.getContext())}
-              {sorted && <span aria-hidden="true">{sorted === 'asc' ? '↑' : '↓'}</span>}
+              {!sorted && <ArrowUpDown size={12} aria-hidden="true" />}{sorted && <span aria-hidden="true">{sorted === 'asc' ? '↑' : '↓'}</span>}
             </Button>
           </th>;
         })}</tr>)}</thead>
         <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className={row.id === selectedId ? 'selected-finding' : undefined}>
           {row.getVisibleCells().map(cell => <td key={cell.id}>
-            {cell.column.id === 'rule' ? <Button className="finding-select" aria-pressed={row.id === selectedId}
+            {cell.column.id === 'rule' ? <div className="finding-name">
+              {priorities.has(row.original.finding.key.rule) && <span className="plan-badge" data-priority={priorities.get(row.original.finding.key.rule)}>
+                {priorities.get(row.original.finding.key.rule)}</span>}
+              <Button className="finding-select" aria-pressed={row.id === selectedId}
               onClick={() => {
                 if (window.matchMedia('(max-width: 1000px)').matches) {
                   if (selectedId === row.id) panel.current?.focus();
                   else requestedFocus.current = true;
                 }
                 update('finding', row.id);
-              }}>{ruleLabel(row.original.finding.key.rule)}</Button>
+              }}>{ruleLabel(row.original.finding.key.rule)}</Button></div>
               : flexRender(cell.column.columnDef.cell, cell.getContext())}
           </td>)}
         </tr>)}</tbody>
@@ -177,6 +198,6 @@ export function FindingsTable({ report }: { report: AuditReport }) {
       {lastPage > 0 && <Pagination page={pageIndex} hasMore={pageIndex < lastPage}
         onChange={page => update('page', page ? String(page + 1) : '')} />}
     </Card>
-    <EvidencePanel key={selectedId} report={report} finding={selected} coverage={observations} panelRef={panel} />
+    <EvidencePanel priority={selected && priorities.get(selected.key.rule)} key={selectedId} report={report} finding={selected} coverage={observations} panelRef={panel} />
   </div>;
 }

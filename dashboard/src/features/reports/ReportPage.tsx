@@ -3,13 +3,26 @@ import { EvidenceValues } from './EvidencePanel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, getJsonBlob, requestMessage } from '../../api/client';
-import { isUnverified, reportQuery } from '../../api/reports';
+import { reportQuery } from '../../api/reports';
 import type { AuditReport } from '../../api/reports';
-import { Button, Card, ErrorState, MetricCard, Skeleton } from '../../components/ui';
+import { Button, Card, ErrorState, Skeleton } from '../../components/ui';
 import { useReportView, views } from './views';
 import { FindingsTable } from './FindingsTable';
-import { categoryLabel } from './guidance';
+import { AuditSummary } from './AuditSummary';
+import { useActionPlan } from './actionPlan';
+import { ListFilter, ListChecks, Globe, Network, Workflow, FileText, Download } from 'lucide-react';
+import './audit.css';
 import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
+
+const icons = {
+  Findings: ListFilter, 'Action Plan': ListChecks, 'URL Explorer': Globe,
+  Sitemaps: Workflow, Architecture: Network, 'Professional Report': FileText, Exports: Download,
+};
+
+function timestamp(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 const ActionPlanPage = lazy(() => import('./ActionPlanPage'));
 const ProfessionalReport = lazy(() => import('./ProfessionalReport'));
@@ -26,6 +39,7 @@ function Report({ id }: { id: string }) {
   const [details, setDetails] = useState({ client: '', website: '' });
   const options = reportQuery(id);
   const query = useQuery(options);
+  const plan = useActionPlan(id, query.isSuccess);
   const cache = useQueryClient();
   const download = useMutation({
     mutationFn: () => getJsonBlob(`/jobs/${encodeURIComponent(id)}/report`),
@@ -56,7 +70,7 @@ function Report({ id }: { id: string }) {
   }
 
   const { report } = query.data;
-  const unverified = report.findings.filter(isUnverified).length;
+
   const { fetched, attempted, pageLimitReached } = coverageSnapshot(report.coverage, report.configuration?.maxPages);
   const limits = [
     pageLimitReached && 'Page limit reached',
@@ -70,9 +84,10 @@ function Report({ id }: { id: string }) {
         {download.isPending ? 'Preparing download…' : 'Download JSON report'}
       </Button>
     </div>
-    <Card className="report-section">
+    <Card className="report-section audit-identity">
       <div className="report-heading">
-        <div><h2 className="data-value">{report.startUrl}</h2><p className="muted">Audit schema v{report.schemaVersion}</p></div>
+        <div><h2 className="data-value">{report.startUrl}</h2><p className="muted">Audit schema v{report.schemaVersion}
+          {report.finishedAt && <> · Finished <time dateTime={report.finishedAt}>{timestamp(report.finishedAt)}</time></>}</p></div>
       </div>
       {download.isError && <p className="field-error" role="alert">Download failed. {requestMessage(download.error, 'report')}</p>}
       <div className="coverage-preview">
@@ -81,14 +96,19 @@ function Report({ id }: { id: string }) {
         </p>
         {limits.length > 0 && <p className="coverage-limit">{limits.join(' · ')}</p>}
       </div>
-      {report.sitemap?.incomplete && <p className="coverage-limit">Sitemap {report.sitemap.discoveryIncomplete ? 'discovery was truncated or failed' : 'coverage is incomplete'}. Check document details.</p>}
+      <CrawlConfiguration report={report} />
+      {(report.sitemap?.incomplete || report.sitemap?.discoveryIncomplete) && <p className="coverage-limit">Sitemap {report.sitemap.discoveryIncomplete ? 'discovery was truncated or failed' : 'coverage is incomplete'}. Check document details.</p>}
       {(report.architecture?.truncated || report.architecture?.incomplete) && <p className="coverage-limit">
         Graph {report.architecture.truncated ? 'truncated by observation limits' : 'coverage incomplete'}. Missing links and orphan assessments may be inconclusive.</p>}
-      <CrawlConfiguration report={report} />
+      {fetched < report.coverage.discoveredUrls && <p className="coverage-limit">Some discovered URLs were not fetched. Findings reflect observed evidence only.</p>}
     </Card>
-    <nav className="history-actions" aria-label="Audit views">
-      {views.map(name =>
-        <Button key={name} aria-pressed={view === name} onClick={() => switchView(name)}>{name}</Button>)}
+    <nav className="history-actions audit-tabs" aria-label="Audit views">
+      {views.map(name => {
+        const Icon = icons[name];
+        return <Button key={name} aria-pressed={view === name} onClick={() => switchView(name)}>
+          <Icon aria-hidden="true" />{name}
+        </Button>;
+      })}
     </nav>
     {view !== 'Findings' ? <Suspense fallback={<Skeleton />}>
       {view === 'Exports' ? <ExportPanel id={id} report={report} details={details} update={setDetails} />
@@ -97,31 +117,11 @@ function Report({ id }: { id: string }) {
         explore={url => switchView('URL Explorer', url)} />
         : <Analysis report={report} id={id} view={view} inspectUrl={inspectUrl} />}
     </Suspense> : <>
-    <div className="crawl-metrics">
-      <MetricCard label="Total findings" value={report.findings.length} />
-      <MetricCard label="Confirmed findings" value={report.findings.length - unverified} />
-      <MetricCard label="Unverified checks" value={unverified} />
-    </div>
-    <Card className="report-distributions report-section">
-      <Distribution title="Findings by severity" entries={['HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
-        .map<[string, number]>(value => [value, report.findings.filter(finding => (finding.severity ?? 'UNKNOWN') === value).length])
-        .filter(([value, count]) => value !== 'UNKNOWN' || count !== 0)} />
-      <Distribution title="Findings by category" entries={Object.entries(report.findings.reduce<Record<string, number>>((counts, finding) => {
-        const category = categoryLabel(finding.category ?? 'UNKNOWN');
-        counts[category] = (counts[category] ?? 0) + 1;
-        return counts;
-      }, {})).sort(([a], [b]) => a.localeCompare(b))} />
-    </Card>
-    <FindingsTable report={report} />
+    <AuditSummary report={report} fetched={fetched} issues={plan.data?.issues} pending={plan.isPending} retry={() => void plan.refetch()} />
+    <FindingsTable report={report} issues={plan.data?.issues} />
     <ReportCoverage coverage={report.coverage} maxPages={report.configuration?.maxPages} />
     </>}
   </>;
-}
-
-function Distribution({ title, entries }: { title: string; entries: [string, number][] }) {
-  return <div><h2>{title}</h2><dl className="report-counts">
-    {entries.map(([label, value]) => <div key={label}><dt className="muted">{label}</dt><dd>{value}</dd></div>)}
-  </dl>{entries.length === 0 && <p className="muted">No categories recorded.</p>}</div>;
 }
 
 function CrawlConfiguration({ report }: { report: AuditReport }) {

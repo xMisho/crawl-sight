@@ -28,7 +28,8 @@ export default function ProfessionalReport({ id, report, details, update }: {
   const data = { ...model, client: details.client.trim(), website: details.website.trim() };
   const first = data.actions[0];
   return <>
-    <Card className="report-section">
+    <Card className="report-section report-options">
+      <h2>Report details</h2>
       <div className="report-filters">
         <Input label="Client name" maxLength={120} value={details.client} onChange={e => update({ ...details, client: e.target.value })} />
         <Input label="Website name" maxLength={120} value={details.website} onChange={e => update({ ...details, website: e.target.value })} />
@@ -47,7 +48,7 @@ export default function ProfessionalReport({ id, report, details, update }: {
       <section>
         <h3>01 / Executive summary</h3>
         <p><strong>{data.fetched} of {data.discovered} discovered URLs fetched</strong> · {countText(data.findings, 'finding')}
-          including {countText(data.unverified, 'unverified check')}.</p>
+          {' including '}{countText(data.unverified, 'unverified check')}.</p>
         {data.boundaries.map(line => <p className="muted" key={line}>{line}</p>)}
         <h4>Priority distribution · {countText(data.actions.length, 'distinct issue')}</h4>
         <div className="pro-grid">{data.priorities.map(({ level, count }) =>

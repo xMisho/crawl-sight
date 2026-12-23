@@ -318,6 +318,7 @@ test('professional report preserves historical evidence, shares the plan and pri
   await expect(report).toContainText('Link architecture was not recorded.');
   await expect(report).toContainText('Character count · 4');
   await expect(report).toContainText('1 of 1 discovered URLs fetched');
+  await expect(report).toContainText('1 finding including 0 unverified checks');
   expect(await report.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
   await expect(page.locator('.plan-row')).toHaveCount(1);
@@ -403,4 +404,44 @@ test('audit section history preserves deep-linked finding filters', async ({ pag
   await expect(crumbs.locator('[aria-current]')).toHaveText('URL Explorer');
   await crumbs.getByRole('link', { name: 'Audit report' }).click();
   await expect(page.getByLabel('Verification', { exact: true })).toHaveValue('unverified');
+});
+
+test('review an issue, investigate matching findings and inspect the source URL', async ({ page, request }) => {
+  const origin = 'http://127.0.0.1:8770';
+  const jobs = origin + '/api/v1/jobs';
+  const source = 'http://127.0.0.1:8769/';
+  const { id } = await (await request.post(jobs, { data: { url: source, maxPages: 3, delayMillis: 100 } })).json();
+  await expect.poll(async () => (await (await request.get(jobs + '/' + id)).json()).state, { timeout: 15000 }).toBe('COMPLETED');
+  await page.goto(origin + '/dashboard/reports/' + id);
+  await page.getByRole('button', { name: 'Review issue', exact: true }).click();
+  await expect(page.locator('.plan-detail')).toBeFocused();
+  await page.getByRole('button', { name: 'View matching findings' }).click();
+  await expect(page.getByRole('heading', { name: 'Findings', exact: true })).toBeFocused();
+  await page.locator('.finding-select').first().click();
+  await page.getByRole('button', { name: 'Inspect source URL' }).click();
+  await expect(page.getByRole('dialog')).toContainText(source);
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Inspect source URL' })).toBeVisible();
+});
+
+test('all seven views fit desktop, tablet and phone widths in both themes', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const long = 'https://example.test/' + 'x'.repeat(500);
+  await page.route(endpoint, route => route.fulfill({ json: { ...sample, startUrl: long } }));
+  await page.route(endpoint + '/action-plan', route => route.fulfill({ json: { issues: [], limitations: [] } }));
+  await page.goto(path);
+  const tabs = page.getByRole('navigation', { name: 'Audit views' });
+  for (const theme of ['dark', 'light']) {
+    if (theme === 'light') await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    for (const name of ['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture', 'Professional Report', 'Exports']) {
+      await tabs.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator('main .skeleton')).toHaveCount(0);
+      for (const width of [1440, 768, 320]) {
+        await page.setViewportSize({ width, height: 820 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), theme + ' ' + name).toBe(width);
+      }
+    }
+  }
 });

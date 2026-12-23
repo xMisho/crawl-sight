@@ -1,29 +1,43 @@
+import { useReportView } from './views';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RecommendationPanel } from './RecommendationPanel';
-import { useMemo, useState } from 'react';
-import { useActionPlan } from './actionPlan';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { requestMessage } from '../../api/client';
 import { isUnverified, type AuditReport } from '../../api/reports';
 import { Button, Card, EmptyState, ErrorState, Input, Pagination, Skeleton } from '../../components/ui';
 import { EvidenceValues } from './EvidencePanel';
 import { categoryLabel, ruleDescription, ruleLabel } from './guidance';
-import { affectedUrls, defaults, labels, levels, visibleIssues, type Issue } from './actionPlan';
+import { useActionPlan, affectedUrls, defaults, labels, levels, visibleIssues, type Issue } from './actionPlan';
 
 type Context = { report: AuditReport; explore: (url: string) => void };
 const pageSize = 10;
 
 function Details({ issue, report, explore }: Context & { issue: Issue }) {
   const [page, setPage] = useState(0);
+  const detail = useRef<HTMLDivElement>(null);
+  const { selectedRule } = useReportView();
+  useEffect(() => {
+    if (selectedRule === issue.rule) detail.current?.focus();
+  }, [selectedRule, issue.rule]);
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const urls = useMemo(() => affectedUrls(report.findings, issue), [report, issue]);
   const sample = report.findings[issue.sampleIndex];
-  return <div className="plan-detail report-section">
+  return <div ref={detail} tabIndex={-1} className="plan-detail report-section">
     <h3>Why {issue.priority}?</h3>
     <p>{issue.rationale}</p>
     <p className="muted">{issue.rule} · {categoryLabel(issue.category ?? 'UNKNOWN')} · Severity {issue.severities.join(', ') || 'unknown'}
       {' · '}{issue.findingCount} {issue.findingCount === 1 ? 'finding' : 'findings'} · {issue.unverifiedCount} unverified</p>
     {issue.eligibleCount != null && <p>{issue.affectedCount} of {issue.eligibleCount} {issue.population} ({issue.affectedPercent}%)</p>}
     {issue.limitations.map(note => <p className="coverage-limit" key={note}>{note}</p>)}
-    <h3>Representative evidence</h3>
+    <div className="report-heading"><h3>Representative evidence</h3>
+      <Button onClick={() => {
+        const next = new URLSearchParams(params);
+        ['q', 'url', 'category', 'severity', 'outcome', 'page', 'finding'].forEach(key => next.delete(key));
+        next.set('rule', issue.rule);
+        void navigate({ search: next.toString(), hash: '#findings-heading' });
+      }}>View matching findings</Button></div>
     {sample && sample.key.rule === issue.rule ? <>
       <p>{isUnverified(sample) ? 'Unverified' : 'Observed'} · {issue.sampleMessage}</p>
       <EvidenceValues values={{ source: sample.key.source, ...(sample.key.target ? { target: sample.key.target } : {}),
@@ -41,9 +55,10 @@ function Details({ issue, report, explore }: Context & { issue: Issue }) {
 
 export default function ActionPlanPage({ id, report, explore }: Context & { id: string }) {
   const query = useActionPlan(id);
-  const [filters, setFilters] = useState(defaults);
+  const { selectedRule } = useReportView();
+  const [filters, setFilters] = useState({ ...defaults, search: selectedRule ?? '' });
   const [page, setPage] = useState(0);
-  const [open, expand] = useState('');
+  const [open, expand] = useState(selectedRule ?? '');
   function change(key: keyof typeof defaults, value: string) {
     setFilters(previous => ({ ...previous, [key]: value }));
     setPage(0);
@@ -60,7 +75,7 @@ export default function ActionPlanPage({ id, report, explore }: Context & { id: 
     <h2>SEO Action Plan</h2>
     <p className="muted">Counts show issues by priority. Expand an issue to see its evidence and affected URLs.</p>
     <div className="plan-counts">{levels.map(level =>
-      <div key={level} data-priority={level}><span className="muted">{labels[level]}</span>
+      <div key={level} data-priority={level}><span className="plan-badge">{level}</span> <span>{labels[level]}</span>
         <strong>{issues.filter(i => i.priority === level).length}</strong></div>)}</div>
     {limitations.length > 0 && <p className="coverage-limit">{limitations.join(' ')}</p>}
     {issues.length === 0 ? <EmptyState title="No issues recorded">Only observed findings can be prioritized. Missing evidence leaves checks unresolved.</EmptyState> : <>
@@ -81,9 +96,11 @@ export default function ActionPlanPage({ id, report, explore }: Context & { id: 
           <option value="priority">Priority first</option><option value="affected">Most affected URLs</option>
         </select></label>
       </div>
-      <p className="muted" role="status">{rows.length} of {issues.length} issues</p>
+      <div className="report-heading"><p className="muted" role="status">{rows.length} of {issues.length} issues</p>
+        {!!rows.length && filters.search && <Button onClick={() => { setFilters(defaults); setPage(0); expand(''); }}>Clear filters</Button>}
+      </div>
       {!rows.length && <EmptyState title="No matching issues"><Button onClick={() => setFilters(defaults)}>Clear filters</Button></EmptyState>}
-      <div>{rows.slice(page * pageSize, (page + 1) * pageSize).map(issue =>
+      <div className="issue-list">{rows.slice(page * pageSize, (page + 1) * pageSize).map(issue =>
         <div className="plan-item" key={issue.rule} data-priority={issue.priority}>
           <button className="plan-row" aria-expanded={open === issue.rule} onClick={() => expand(open === issue.rule ? '' : issue.rule)}>
             <strong className="plan-badge">{issue.priority}</strong>
