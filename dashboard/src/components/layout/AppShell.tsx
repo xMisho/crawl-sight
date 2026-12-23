@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Database } from 'lucide-react';
-import { Link, Outlet, useLocation, useMatches } from 'react-router-dom';
+import { PageHeader } from './PageHeader';
+import { Outlet, useLocation } from 'react-router-dom';
 import { statusQuery } from '../../api/status';
 import { useHistoryFreshness } from '../../hooks/useHistoryFreshness';
 import { useTheme } from '../../hooks/useTheme';
@@ -10,46 +10,60 @@ import { Header } from './Header';
 import { MobileNav } from './MobileNav';
 import { Sidebar } from './Sidebar';
 
+const sidebarKey = 'crawlsight.sidebar.collapsed';
+
+function readCollapsed() {
+  try { return localStorage.getItem(sidebarKey) === 'true'; }
+  catch { return false; }
+}
+
 export function AppShell() {
   const theme = useTheme();
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobilePath, setMobilePath] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [crawlOpen, setCrawlOpen] = useState(false);
   const location = useLocation();
-  const matches = useMatches();
-  const current = matches.at(-1)?.handle as { title: string; parent?: { path: string; title: string } } | undefined;
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(location.pathname);
+  useEffect(() => {
+    if (previous.current !== location.pathname) {
+      previous.current = location.pathname;
+      setMobileOpen(false);
+      main.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname]);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 801px)');
+    const close = () => {
+      // A queued resize event must not close a drawer just opened on mobile.
+      if (desktop.matches) setMobileOpen(false);
+    };
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(sidebarKey, String(collapsed)); }
+    catch { /* Storage can be unavailable in private browsing. */ }
+  }, [collapsed]);
   const query = useQuery(statusQuery);
   useHistoryFreshness(query.data?.capabilities?.historicalAudits === true);
   const status = query.isPending ? 'Connecting' : query.isError || query.data?.status !== 'ok' ? 'Unavailable' : 'Connected';
-  const storage = query.data?.capabilities?.storageMode === 'postgresql' ? 'PostgreSQL'
-    : query.data?.capabilities?.storageMode === 'memory' ? 'Temporary (in memory)' : 'Storage unknown';
-
-  return <div className="app-shell">
+  return <div className="app-shell" data-collapsed={collapsed}>
     <a className="skip-link" href="#workspace-content">Skip to content</a>
-    <Header {...theme} postgres={query.data?.capabilities?.storageMode === 'postgresql'} collapsed={collapsed} toggleSidebar={() => setCollapsed(value => !value)}
-      openNavigation={() => setMobilePath(location.key)} openCrawl={() => setCrawlOpen(true)} />
-    <div className={`workspace ${collapsed ? 'workspace-collapsed' : ''}`}>
+    <Header {...theme} mode={query.data?.capabilities?.storageMode} status={status} collapsed={collapsed} toggleSidebar={() => setCollapsed(value => !value)}
+      openNavigation={() => setMobileOpen(true)} openCrawl={() => setCrawlOpen(true)} />
+    <div className="workspace">
       <aside id="desktop-sidebar" className="desktop-sidebar">
         <Sidebar collapsed={collapsed} />
+        {!collapsed && <span className="app-version">CrawlSight v0.9.0</span>}
       </aside>
-      <main id="workspace-content" className="workspace-main" tabIndex={-1}>
-        <nav className="breadcrumbs" aria-label="Breadcrumb">
-          <Link to="/">Workspace</Link>
-          {current?.parent && <><span aria-hidden="true">/</span><Link to={current.parent.path}>{current.parent.title}</Link></>}
-          <span aria-hidden="true">/</span><span aria-current="page">{current?.title}</span>
-        </nav>
-        <h1>{current?.title}</h1>
+      <main ref={main} id="workspace-content" className="workspace-main" tabIndex={-1}>
+        <PageHeader />
         <Outlet context={theme} />
       </main>
     </div>
-    <footer className="app-footer">
-      <Link to="/status" className={status === 'Connected' ? 'connection connected' : 'connection'}>
-        <span className="connection-dot" aria-hidden="true" />{status}
-      </Link>
-      <span className="storage"><Database size={15} aria-hidden="true" />{storage}</span>
-      <span className="app-version">v0.9.0</span>
-    </footer>
-    <MobileNav open={mobilePath === location.key} onClose={() => setMobilePath(null)} />
+    <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} />
     <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />
   </div>;
 }

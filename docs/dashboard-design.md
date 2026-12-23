@@ -25,3 +25,13 @@ Space elements in 4 px increments with the space tokens. Body text is 14 px at d
 ## Reviewing changes
 
 Run the packaged browser tests after building the JAR. The design tests exercise both themes, keyboard dismissal, font loading, accessible names, contrast and horizontal overflow. Check compact widths with real data and long URLs. Tables may scroll inside their labelled region. Keep print styles independent of the active screen theme.
+
+## Application layout and navigation
+
+Define destinations in [navigation.ts](../dashboard/src/components/layout/navigation.ts) and set a title, optional parent and description on the route handle in [App.tsx](../dashboard/src/App.tsx). The header and page title use that handle. The desktop sidebar and mobile drawer share the same navigation groups. The desktop preference uses `crawlsight.sidebar.collapsed` and stays independent of the drawer.
+
+Use a top-level `page-actions` container for contextual controls. It aligns beside the page heading on desktop and stacks below it on small screens. Keep wide tables in the shared Table component so scrolling stays within the table.
+
+Back and Forward restore the active report section within the current document. Reloading a report or opening its URL starts on Findings with any deep-linked filters and finding selection preserved. The URL opened from the Action Plan travels in browser history state and is omitted from the shared link.
+
+Temporary mode keeps the Websites and Audit history links available to explain the storage requirement. Schedules, Monitoring and Notifications appear as unavailable controls. Compare still accepts uploaded reports.

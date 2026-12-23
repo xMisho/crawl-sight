@@ -386,3 +386,21 @@ test('cancel a running catalog crawl without exposing a partial report', async (
   await page.reload();
   await expect(page.getByRole('link', { name: 'Open audit report' })).toHaveCount(0);
 });
+
+test('audit section history preserves deep-linked finding filters', async ({ page }) => {
+  await page.route(endpoint, route => route.fulfill({ json: sample }));
+  await page.goto(path + '?outcome=unverified');
+  const views = page.getByRole('navigation', { name: 'Audit views' });
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await views.getByRole('button', { name: 'Action Plan' }).click();
+  await expect(crumbs.locator('[aria-current]')).toHaveText('Action Plan');
+  await views.getByRole('button', { name: 'URL Explorer' }).click();
+  await expect(views.getByRole('button', { name: 'URL Explorer' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(crumbs.locator('[aria-current]')).toHaveText('URL Explorer');
+  await page.goBack();
+  await expect(crumbs.locator('[aria-current]')).toHaveText('Action Plan');
+  await page.goForward();
+  await expect(crumbs.locator('[aria-current]')).toHaveText('URL Explorer');
+  await crumbs.getByRole('link', { name: 'Audit report' }).click();
+  await expect(page.getByLabel('Verification', { exact: true })).toHaveValue('unverified');
+});

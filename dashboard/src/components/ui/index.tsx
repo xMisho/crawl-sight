@@ -85,12 +85,12 @@ export function Pagination({ page, hasMore, onChange }: { page: number; hasMore:
   </nav>;
 }
 
-export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
+export function Tooltip({ label, children, enabled = true }: { label: string; children: ReactNode; enabled?: boolean }) {
   const [dismissed, dismiss] = useState(false);
   return <span className="tooltip" data-dismissed={dismissed || undefined}
     onPointerEnter={() => dismiss(false)} onFocus={() => dismiss(false)}
     onKeyDown={event => { if (event.key === 'Escape') dismiss(true); }}>
-    {children}<span role="tooltip">{label}</span>
+    {children}{enabled && <span role="tooltip">{label}</span>}
   </span>;
 }
 

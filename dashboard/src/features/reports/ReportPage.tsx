@@ -6,6 +6,7 @@ import { ApiError, getJsonBlob, requestMessage } from '../../api/client';
 import { isUnverified, reportQuery } from '../../api/reports';
 import type { AuditReport } from '../../api/reports';
 import { Button, Card, ErrorState, MetricCard, Skeleton } from '../../components/ui';
+import { useReportView, views } from './views';
 import { FindingsTable } from './FindingsTable';
 import { categoryLabel } from './guidance';
 import { coverageSnapshot, ReportCoverage } from './ReportCoverage';
@@ -21,9 +22,8 @@ export function ReportPage() {
 }
 
 function Report({ id }: { id: string }) {
-  const [view, setView] = useState('Findings');
+  const { view, inspectUrl, switchView } = useReportView();
   const [details, setDetails] = useState({ client: '', website: '' });
-  const [inspectUrl, setInspectUrl] = useState<string>();
   const options = reportQuery(id);
   const query = useQuery(options);
   const cache = useQueryClient();
@@ -65,12 +65,14 @@ function Report({ id }: { id: string }) {
     report.coverage.robotsError && 'Robots.txt check failed',
   ].filter(Boolean);
   return <>
+    <div className="page-actions">
+      <Button variant="primary" disabled={download.isPending} onClick={() => download.mutate()}>
+        {download.isPending ? 'Preparing download…' : 'Download JSON report'}
+      </Button>
+    </div>
     <Card className="report-section">
       <div className="report-heading">
         <div><h2 className="data-value">{report.startUrl}</h2><p className="muted">Audit schema v{report.schemaVersion}</p></div>
-        <Button variant="primary" disabled={download.isPending} onClick={() => download.mutate()}>
-          {download.isPending ? 'Preparing download…' : 'Download JSON report'}
-        </Button>
       </div>
       {download.isError && <p className="field-error" role="alert">Download failed. {requestMessage(download.error, 'report')}</p>}
       <div className="coverage-preview">
@@ -85,14 +87,14 @@ function Report({ id }: { id: string }) {
       <CrawlConfiguration report={report} />
     </Card>
     <nav className="history-actions" aria-label="Audit views">
-      {['Findings', 'Action Plan', 'URL Explorer', 'Sitemaps', 'Architecture', 'Professional Report', 'Exports'].map(name =>
-        <Button key={name} aria-pressed={view === name} onClick={() => { setInspectUrl(undefined); setView(name); }}>{name}</Button>)}
+      {views.map(name =>
+        <Button key={name} aria-pressed={view === name} onClick={() => switchView(name)}>{name}</Button>)}
     </nav>
     {view !== 'Findings' ? <Suspense fallback={<Skeleton />}>
       {view === 'Exports' ? <ExportPanel id={id} report={report} details={details} update={setDetails} />
         : view === 'Professional Report' ? <ProfessionalReport id={id} report={report} details={details} update={setDetails} />
         : view === 'Action Plan' ? <ActionPlanPage id={id} report={report}
-        explore={url => { setInspectUrl(url); setView('URL Explorer'); }} />
+        explore={url => switchView('URL Explorer', url)} />
         : <Analysis report={report} id={id} view={view} inspectUrl={inspectUrl} />}
     </Suspense> : <>
     <div className="crawl-metrics">
