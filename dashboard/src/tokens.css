@@ -1,0 +1,96 @@
+/* Theme values. Keep semantic aliases on the same element as the theme. */
+:root {
+  color-scheme: dark;
+  --background: #0d0f12;
+  --surface: #15181d;
+  --raised: #1c2026;
+  --border: #2a2f38;
+  --control-border: #697281;
+  --text: #f3f4f6;
+  --muted: #a1a8b3;
+  --accent: #2dd4bf;
+  --primary: var(--accent);
+  --on-primary: #042824;
+  --primary-hover: #5eead4;
+  --hover: #232830;
+  --active: #123632;
+  --danger: #ff8389;
+  --orange: #ffab65;
+  --warning: #facc60;
+  --info: #79b5ff;
+  --success: #55dca5;
+  --overlay: #030608b8;
+  --shadow-card: 0 2px 4px #0002;
+  --shadow: 0 16px 48px #0007, 0 4px 12px #0003;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f7f8fa;
+  --surface: #fff;
+  --raised: #f1f3f5;
+  --border: #e2e5ea;
+  --control-border: #808894;
+  --text: #15171a;
+  --muted: #525e70;
+  --accent: #0f736b;
+  --on-primary: #fff;
+  --primary-hover: #0c5e58;
+  --hover: #e9edf1;
+  --active: #d9f5ef;
+  --danger: #b42330;
+  --orange: #a34108;
+  --warning: #805000;
+  --info: #1956aa;
+  --success: #096746;
+  --overlay: #11182766;
+  --shadow-card: 0 1px 3px #15203109;
+  --shadow: 0 16px 48px #12203320, 0 4px 12px #1220330d;
+}
+
+:root {
+  --priority-p1: var(--danger);
+  --priority-p2: var(--orange);
+  --priority-p3: var(--info);
+  --priority-p4: var(--muted);
+  --severity-high: var(--danger);
+  --severity-medium: var(--warning);
+  --severity-low: var(--muted);
+  --severity-info: var(--info);
+  --job-queued: var(--muted);
+  --job-running: var(--info);
+  --job-completed: var(--success);
+  --job-failed: var(--danger);
+  --job-cancelled: var(--muted);
+  --job-timed-out: var(--warning);
+  --outcome-new: var(--danger);
+  --outcome-still-present: var(--warning);
+  --outcome-resolved: var(--success);
+  --outcome-unverified: var(--muted);
+  --font-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-data: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --type-small: .75rem;
+  --type-data: .8125rem;
+  --type-body: .875rem;
+  --type-card: .9375rem;
+  --type-section: 1.125rem;
+  --type-title: clamp(1.375rem, 4vw, 1.625rem);
+  --type-metric: 1.875rem;
+  --header-height: 3.75rem;
+  --control-height: 2.25rem;
+  --icon: 1rem;
+  --icon-nav: 1.125rem;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --line: 1px solid var(--border);
+  --radius-sm: .375rem;
+  --radius: .5rem;
+  --radius-panel: .75rem;
+  --pill: 999px;
+  --motion: 150ms ease;
+}

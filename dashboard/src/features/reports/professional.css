@@ -8,24 +8,24 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.professional header, .professional section { padding-block: 1.5rem; }
+.professional header, .professional section { padding-block: var(--space-6); }
 .professional section { border-top: var(--line); }
 .professional h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); margin-block: .5rem; }
-.professional h3 { font-size: 1.35rem; margin-bottom: 1rem; }
-.professional h4 { font-size: 1.05rem; font-weight: 650; margin: 1.4rem 0 .5rem; }
+.professional h3 { font-size: var(--type-section); margin-bottom: 1rem; }
+.professional h4 { font-size: var(--type-card); font-weight: 650; margin: 1.4rem 0 .5rem; }
 .professional p, .professional li { margin-block: .35rem; }
 .professional ol, .professional ul { padding-left: 1.3rem; list-style: decimal; }
 .professional ul { list-style: disc; }
-.pro-label { color: var(--accent); font-weight: 650; text-transform: uppercase; letter-spacing: .1em; font-size: .8rem; }
+.pro-label { color: var(--accent); font-weight: 650; text-transform: uppercase; letter-spacing: .1em; font-size: var(--type-small); }
 .pro-item { padding-block: .85rem; border-top: var(--line); }
 .pro-item h4, .professional aside h4 { margin-top: 0; }
 .pro-url { font-size: .88em; color: var(--muted); }
 .pro-grid, .pro-status { display: grid; gap: .65rem; grid-template-columns: repeat(4,minmax(0,1fr)); }
-.pro-grid div { border: var(--line); border-top: 3px solid var(--muted); padding: .7rem; font-size: .85rem; }
-.pro-grid [data-level=P1] { border-top-color: var(--danger); }
-.pro-grid [data-level=P2] { border-top-color: var(--warning); }
-.pro-grid [data-level=P3] { border-top-color: var(--info); }
-.pro-grid strong { display: block; font-size: 1.6rem; }
+.pro-grid div { border: var(--line); border-top: 3px solid var(--muted); padding: .7rem; font-size: var(--type-data); }
+.pro-grid [data-level=P1] { border-top-color: var(--priority-p1); }
+.pro-grid [data-level=P2] { border-top-color: var(--priority-p2); }
+.pro-grid [data-level=P3] { border-top-color: var(--priority-p3); }
+.pro-grid strong { display: block; font-size: var(--type-title); }
 .pro-status { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem 1.4rem; margin-bottom: 1rem; }
 .pro-status div { display: flex; justify-content: space-between; gap: .5rem; border-bottom: var(--line); }
 .pro-status dd { font-weight: 650; }

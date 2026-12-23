@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { unreadQuery } from '../../api/monitoring';
 import { Bell, Menu, Moon, PanelLeft, Plus, ScanSearch, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 interface HeaderProps {
   postgres: boolean;
@@ -28,9 +28,9 @@ export function Header({ postgres, theme, toggleTheme, collapsed, toggleSidebar,
       </Link>}
       <Button variant="icon" className="desktop-toggle" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         aria-expanded={!collapsed} aria-controls="desktop-sidebar" onClick={toggleSidebar}><PanelLeft size={20} /></Button>
-      <Button variant="icon" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+      <Tooltip label={themeLabel}><Button variant="icon" aria-label={themeLabel} onClick={toggleTheme}>
         {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-      </Button>
+      </Button></Tooltip>
       <Button variant="primary" onClick={openCrawl}><Plus size={18} aria-hidden="true" /> New crawl</Button>
     </div>
   </header>;

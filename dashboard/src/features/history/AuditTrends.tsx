@@ -17,7 +17,12 @@ const series = {
   'Findings by severity': { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info', UNKNOWN: 'Unknown' },
   'Coverage by audit': { fetched: 'Fetched', unvisited: 'Unvisited', failed: 'Failed', blocked: 'Robots blocked' },
 };
-const colors = ['var(--danger)', 'var(--warning)', 'var(--info)', 'var(--muted)', 'var(--text)'];
+const colors: Record<string, string> = {
+  P1: 'priority-p1', P2: 'priority-p2', P3: 'priority-p3', P4: 'priority-p4',
+  HIGH: 'severity-high', MEDIUM: 'severity-medium', LOW: 'severity-low', INFO: 'severity-info', UNKNOWN: 'text',
+  findings: 'accent', affected: 'info', eligible: 'success', noindex: 'warning', unknown: 'muted',
+  clientErrors: 'orange', serverErrors: 'danger', fetched: 'success', unvisited: 'info', failed: 'danger', blocked: 'warning',
+};
 type ChartName = keyof typeof series;
 type Points = ReturnType<typeof trendPoints>;
 
@@ -31,12 +36,12 @@ function Chart({ name, points }: { name: ChartName; points: Points }) {
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" tick={{ fill: 'var(--muted)' }} />
         <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)' }} />
-        <Tooltip contentStyle={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          labelFormatter={label => 'Audit ' + label} />
+        <Tooltip contentStyle={{ background: 'var(--surface)', border: 'var(--line)', borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)' }}
+          cursor={bars ? { fill: 'var(--hover)' } : { stroke: 'var(--muted)' }} labelFormatter={label => 'Audit ' + label} />
         <Legend />
-        {Object.entries(series[name]).map(([key, label], i) => bars
-          ? <Bar key={key} dataKey={key} name={label} stackId="issues" fill={colors[i]} isAnimationActive={false} />
-          : <Line key={key} dataKey={key} name={label} stroke={['var(--success)', 'var(--info)', 'var(--warning)', 'var(--danger)'][i]} isAnimationActive={false} />)}
+        {Object.entries(series[name]).map(([key, label]) => bars
+          ? <Bar key={key} dataKey={key} name={label} stackId="issues" fill={`var(--${colors[key]})`} isAnimationActive={false} />
+          : <Line key={key} dataKey={key} name={label} stroke={`var(--${colors[key]})`} strokeWidth={2} isAnimationActive={false} />)}
       </Plot>
     </ResponsiveContainer>
   </section>;
