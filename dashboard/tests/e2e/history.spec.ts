@@ -1,3 +1,4 @@
+import { checkInsightLayouts } from './insightLayouts';
 import { verifyAuditWorkflow } from './auditWorkflow';
 import { checkLimits, checkReportFailure } from './reportLimits';
 import { execFile, spawn } from 'node:child_process';
@@ -132,10 +133,12 @@ test('PostgreSQL history survives restart, shows trends, compares evidence, and 
     await expect(page.getByText('No completed audits in this date range.')).toBeVisible();
     await page.getByLabel('Through date').fill('2000-01-01');
     await expect(page.getByText('Choose an end date on or after the start date.')).toBeVisible();
-    await page.getByLabel('Through date').fill('');
-    await page.getByLabel('From date').fill('');
+    await page.getByRole('button', { name: 'Clear dates' }).click();
+    await expect(page.getByLabel('From date')).toHaveValue('');
+    await expect(page.getByLabel('Through date')).toHaveValue('');
     await page.getByLabel('Chart view').selectOption('Severity and coverage');
     await expect(trendTable.locator('tbody tr')).toHaveCount(2);
+    await checkInsightLayouts(page);
     const desktop = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 780 });
     await expect(page.locator('.trend-charts .recharts-cartesian-grid')).toHaveCount(2);
@@ -224,6 +227,7 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     await expect(editor.getByLabel('Maximum depth')).toHaveValue('4');
     await page.getByRole('button', { name: 'Save schedule' }).click();
     await expect(page.getByRole('dialog', { name: 'Edit schedule' })).toBeHidden();
+    await checkInsightLayouts(page);
     await page.getByRole('button', { name: 'Resume schedule' }).click();
     await expect(page.getByRole('button', { name: 'Pause schedule' })).toBeVisible();
     await page.getByRole('button', { name: 'Run now' }).click();
@@ -233,6 +237,8 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     expect(auditId).toBeTruthy();
     await page.getByRole('link', { name: 'Notifications, 1 unread', exact: true }).click({ timeout: 20000 });
     await expect(page.getByRole('heading', { name: 'Confirmed regression', exact: true })).toBeVisible();
+    await expect(page.locator('.inbox-item[data-unread="true"]')).toHaveCount(1);
+    await checkInsightLayouts(page);
     await page.getByLabel('Read state').selectOption('true');
     await page.getByText('Related records').click();
     await page.getByRole('link', { name: 'View regression evidence' }).click();
@@ -240,6 +246,14 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
     const changes = page.getByRole('table', { name: 'Audit comparison changes' });
     await changes.getByRole('button', { name: 'Missing page title', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Before evidence' }).getByText('Fixture', { exact: true })).toBeVisible();
+
+    await page.goto(origin + '/dashboard/monitoring');
+    const event = page.locator('.event-entry').filter({ has: page.locator('a[href="/dashboard/monitoring/' + auditId + '"]') });
+    await expect(event).toContainText(/[1-9]\d* confirmed regressions?/);
+    await expect(event.getByRole('link', { name: 'View schedule' })).toHaveAttribute('href', new URL(scheduleUrl).pathname);
+    await checkInsightLayouts(page);
+    await event.getByRole('link', { name: 'Analysis details' }).click();
+    await expect(page.getByRole('heading', { name: 'Confirmed regressions' })).toBeVisible();
 
     const evidenceMessage = 'Full evidence exceeded the configured retention limit.';
     await docker('docker', ['exec', container, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',

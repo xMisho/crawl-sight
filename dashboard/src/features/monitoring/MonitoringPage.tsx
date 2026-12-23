@@ -1,10 +1,12 @@
+import { CircleCheck, CircleHelp, TriangleAlert } from 'lucide-react';
+import { Stat } from '../../components/ui/Insights';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, requestMessage } from '../../api/client';
 import { regressionQuery, regressionsQuery } from '../../api/monitoring';
 import type { Regression } from '../../api/monitoring';
-import { Card, EmptyState, ErrorState, MetricCard, Pagination, Skeleton } from '../../components/ui';
+import { Card, EmptyState, ErrorState, Pagination, Skeleton } from '../../components/ui';
 import { ComparisonResults } from '../comparison/ComparePage';
 import { JobTime } from '../crawls/CrawlJobsPage';
 import { ruleLabel } from '../reports/guidance';
@@ -25,22 +27,26 @@ export function MonitoringPage() {
     {rows.length ? <>
       <section aria-label="Monitoring totals for this page" className="report-section">
         <p className="muted">Totals for the audits on this page</p>
-        <div className="crawl-metrics">
-          <MetricCard label="Completed comparisons" value={rows.filter(row => row.state === 'COMPLETED').length} />
-          <MetricCard label="Confirmed regressions" value={rows.reduce((sum, row) => sum + (row.confirmedRegressionCount ?? 0), 0)} />
-          <MetricCard label="Inconclusive findings" value={rows.reduce((sum, row) => sum + inconclusive(row), 0)} />
+        <div className="insight-stats">
+          <Stat icon={CircleCheck} tone="success" label="Completed comparisons" value={rows.filter(row => row.state === 'COMPLETED').length} />
+          <Stat icon={TriangleAlert} tone="danger" label="Confirmed regressions" value={rows.reduce((sum, row) => sum + (row.confirmedRegressionCount ?? 0), 0)} />
+          <Stat icon={CircleHelp} tone="warning" label="Inconclusive findings" value={rows.reduce((sum, row) => sum + inconclusive(row), 0)} />
         </div>
       </section>
-      <section className="report-section" aria-label="Monitoring activity">
+      <section className="report-section event-stream" aria-label="Monitoring activity">
         <h2>Monitoring activity</h2>
-        {rows.map(row => <Card key={row.auditId} className="report-section">
+        {rows.map(row => <Card key={row.auditId} className="report-section event-entry"
+          data-tone={row.state === 'FAILED' || row.confirmedRegressionCount ? 'danger'
+            : row.state === 'COMPLETED' ? inconclusive(row) ? 'warning' : 'success' : 'muted'}>
           <div className="report-heading"><h3 className="data-value">{row.destination ?? row.auditId}</h3><JobTime value={row.finishedAt ?? row.queuedAt} /></div>
-          <p>{states[row.state]}</p>
-          {row.state === 'COMPLETED' && <p>{row.confirmedRegressionCount ?? 0} confirmed regressions · {inconclusive(row)} inconclusive findings</p>}
+          <span className="state-chip">{states[row.state]}</span>
+          {row.state === 'COMPLETED' && <p><strong>{row.confirmedRegressionCount ?? 0}</strong> confirmed {row.confirmedRegressionCount === 1 ? 'regression' : 'regressions'}
+            {' · '}<strong>{inconclusive(row)}</strong> inconclusive {inconclusive(row) === 1 ? 'finding' : 'findings'}</p>}
           {row.failureReason && <p className="coverage-limit">{row.failureReason}</p>}
           <div className="history-actions">
             <Link className="text-link" to={`/monitoring/${row.auditId}`}>Analysis details</Link>
             <Link className="text-link" to={`/reports/${row.auditId}`}>Audit report</Link>
+            <Link className="text-link" to={'/schedules/' + row.scheduleId}>View schedule</Link>
           </div>
         </Card>)}
       </section>
@@ -68,7 +74,8 @@ function RegressionDetail({ id }: { id: string }) {
   const { summary, evidence, evidenceUnavailable } = query.data;
   return <>
     <Card className="report-section">
-      <h2>{states[summary.state]}</h2>
+      <div className="report-heading"><h2>{states[summary.state]}</h2>
+        <Link className="text-link" to="/monitoring">All analyses</Link></div>
       {summary.destination && <code>{summary.destination}</code>}
       {summary.state === 'NO_BASELINE' && <p>No earlier retained audit matches this schedule’s destination and configuration.</p>}
       {evidenceUnavailable && <p className="coverage-limit">{evidenceUnavailable}</p>}

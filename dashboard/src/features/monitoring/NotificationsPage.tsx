@@ -37,9 +37,9 @@ export function NotificationsPage() {
     onSuccess: () => cache.invalidateQueries({ queryKey: ['notifications'] }),
   });
   return <>
-    <Card className="report-section">
+    <Card className="report-section inbox-controls">
       <div className="report-heading">
-        <p>{count.isSuccess ? `${count.data.unreadCount} unread` : 'Notifications'}</p>
+        <p className="inbox-count">{count.isSuccess ? `${count.data.unreadCount} unread` : 'Notifications'}</p>
         <Button disabled={read.isPending || count.data?.unreadCount === 0} onClick={() => read.mutate(null)}>Mark all as read</Button>
       </div>
       <div className="report-filters">
@@ -68,7 +68,7 @@ export function NotificationsPage() {
 
 function NotificationCard({ item, mark, reading }: { item: Notification; mark: () => void; reading: boolean }) {
   const [open, setOpen] = useState(false);
-  return <Card className="report-section">
+  return <Card className="report-section inbox-item" data-unread={!item.readAt}>
     <div className="report-heading">
       <div><h2>{labels[item.type]}</h2><JobTime value={item.createdAt} /></div>
       <div className="history-actions"><Badge kind="severity" value={item.severity.toLowerCase() as Lowercase<Notification['severity']>} />

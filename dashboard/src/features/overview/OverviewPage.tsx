@@ -1,3 +1,5 @@
+import { Activity, CircleCheck, CircleX, Layers } from 'lucide-react';
+import { Breakdown, Stat } from '../../components/ui/Insights';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -18,10 +20,12 @@ export function OverviewPage() {
   const status = useQuery(statusQuery);
   const persistent = status.data?.capabilities?.historicalAudits === true;
   const sites = useQuery({ ...websitesQuery(0, 3), enabled: persistent });
-  const { recent, active, latest } = useMemo(() => {
+  const { recent, active, completed, failed, latest } = useMemo(() => {
     const ordered = [...(jobs.data ?? [])].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
     return {
       recent: ordered.slice(0, 5),
+      completed: ordered.filter(job => job.state === 'COMPLETED').length,
+      failed: ordered.filter(job => job.state === 'FAILED' || job.state === 'TIMED_OUT').length,
       active: ordered.filter(isActive).length,
       latest: ordered.filter(job => job.state === 'COMPLETED')
         .sort((a, b) => (b.finishedAt ?? b.submittedAt).localeCompare(a.finishedAt ?? a.submittedAt))[0],
@@ -32,10 +36,16 @@ export function OverviewPage() {
     {jobs.isPending ? <Card><Skeleton /></Card> : jobs.isError
       ? <ErrorState message={requestMessage(jobs.error)} busy={jobs.isFetching} retry={() => void jobs.refetch()} />
       : <>
-        <div className="crawl-metrics">
-          <MetricCard label="Queued or running" value={active} />
-          <MetricCard label={persistent ? 'Jobs in current listing' : 'Jobs retained in memory'} value={jobs.data.length} />
-        </div>
+        <section aria-label="Current crawl listing" className="report-section">
+          <div className="report-heading"><h2>Crawl activity</h2>
+            <span className="muted">{persistent ? 'Current listing · PostgreSQL' : 'Current session · Temporary storage'}</span></div>
+          <div className="insight-stats">
+            <Stat icon={Layers} tone="accent" label={persistent ? 'Jobs in current listing' : 'Jobs retained in memory'} value={jobs.data.length} />
+            <Stat icon={Activity} tone="info" label="Queued or running" value={active} />
+            <Stat icon={CircleCheck} tone="success" label="Completed" value={completed} />
+            <Stat icon={CircleX} tone="danger" label="Failed or timed out" value={failed} />
+          </div>
+        </section>
         <Card className="report-section">
           <div className="report-heading"><h2>Recent crawl activity</h2><Link className="text-link" to="/crawls">View crawl jobs</Link></div>
           {recent.length ? <Table label="Recent crawl activity">
@@ -56,7 +66,7 @@ export function OverviewPage() {
         : sites.data.items.length ? <div className="website-grid">{sites.data.items.map(site => <WebsiteCard key={site.id} site={site} />)}</div>
           : <Card><EmptyState title="No saved websites yet">Completed audits will appear here.</EmptyState></Card>}
     </section>}
-    {status.data?.capabilities?.storageMode === 'memory' && <p className="muted">Temporary mode keeps recent jobs and reports in memory. Saved website history requires PostgreSQL.</p>}
+    {status.data?.capabilities?.storageMode === 'memory' && <p className="storage-note">Temporary mode keeps recent jobs and reports in memory. Saved website history requires PostgreSQL.</p>}
   </>;
 }
 
@@ -101,18 +111,10 @@ function AuditSnapshot({ id, report }: { id: string; report: AuditReport }) {
       <MetricCard label="Confirmed findings" value={report.findings.length - counts.unverified} />
       <MetricCard label="Unverified checks" value={counts.unverified} />
     </div>
-    <div className="report-distributions">
-      <Distribution title="Finding severity" counts={counts.severity} />
-      <Distribution title="Finding categories" counts={counts.category} />
-      <Distribution title="Crawl coverage" counts={counts.coverage} />
+    <div className="report-distributions insight-distributions">
+      <Breakdown title="Finding severity" entries={[...counts.severity]} />
+      <Breakdown title="Finding categories" entries={[...counts.category]} />
+      <Breakdown title="Crawl coverage" entries={[...counts.coverage]} />
     </div>
   </Card>;
-}
-
-function Distribution({ title, counts }: { title: string; counts: Map<string, number> }) {
-  return <section><h3>{title}</h3>
-    {counts.size ? <dl className="report-counts">{[...counts].map(([label, count]) =>
-      <div key={label}><dt className="muted">{label}</dt><dd>{count}</dd></div>)}</dl>
-      : <p className="muted">No entries recorded.</p>}
-  </section>;
 }

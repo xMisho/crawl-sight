@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import './fonts';
 import './index.css';
+import './components/ui/insights.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
