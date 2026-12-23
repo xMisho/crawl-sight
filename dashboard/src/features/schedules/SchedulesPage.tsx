@@ -21,7 +21,7 @@ export function SchedulesPage() {
   const [creating, setCreating] = useState(false);
   const query = useQuery(schedulesQuery(page));
   return <>
-    <div className="history-actions"><Button variant="primary" onClick={() => setCreating(true)}>New schedule</Button></div>
+    <div className="page-actions"><Button variant="primary" onClick={() => setCreating(true)}>New schedule</Button></div>
     {query.isPending ? <Card><Skeleton /></Card> : query.isError
       ? <ErrorState message={requestMessage(query.error)} busy={query.isFetching} retry={() => void query.refetch()} />
       : <Card className="report-section">

@@ -188,6 +188,16 @@ test('PostgreSQL dashboard schedules crawls, shows regressions, and keeps notifi
 
     server = await startServer(port, password, true);
     await page.goto(origin + '/dashboard/schedules');
+    const workspaceNav = page.getByRole('navigation', { name: 'Workspace', exact: true });
+    await expect(workspaceNav.getByRole('link', { name: 'Schedules' })).toHaveAttribute('aria-current', 'page');
+    await expect(workspaceNav.getByRole('link', { name: 'Notifications' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Connected · PostgreSQL' })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(workspaceNav.getByRole('link', { name: 'Monitoring' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'New schedule' }).click();
     const dialog = page.getByRole('dialog', { name: 'New schedule' });
     await dialog.getByLabel('Website URL').fill(fixtureSite);

@@ -59,3 +59,47 @@ test('temporary mode gates monitoring routes and hides the notification bell', a
     await expect(page.getByRole('link', { name: 'Notifications' })).toHaveCount(0);
   }
 });
+
+test('collapsed navigation survives reload and the mobile drawer stays independent', async ({ page }) => {
+  await page.goto('/dashboard/');
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false');
+  const workspace = page.getByRole('navigation', { name: 'Workspace', exact: true });
+  const jobs = workspace.getByRole('link', { name: 'Crawl jobs' });
+  await jobs.focus();
+  await expect(workspace.getByRole('tooltip')).toHaveText('Crawl jobs');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(jobs).toHaveAttribute('aria-current', 'page');
+  await expect(workspace.getByRole('button', { name: 'Schedules requires PostgreSQL' })).toBeDisabled();
+  await page.setViewportSize({ width: 768, height: 900 });
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  await menu.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme} shell preserves keyboard access at desktop, tablet and phone widths`, async ({ page }) => {
+    await page.goto('/dashboard/crawls');
+    if (theme === 'light') await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    for (const width of [1280, 820, 768, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      if (width < 801) {
+        await page.getByRole('button', { name: 'Open navigation' }).press('Enter');
+        await expect(page.getByRole('button', { name: 'Close workspace navigation' })).toBeFocused();
+      }
+      const nav = page.getByRole('navigation', { name: 'Workspace', exact: true });
+      await expect(nav.getByRole('group')).toHaveCount(4);
+      await expect(nav.getByRole('link', { name: 'Crawl jobs' })).toHaveAttribute('aria-current', 'page');
+      if (width < 801) await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'New crawl' })).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  });
+}
