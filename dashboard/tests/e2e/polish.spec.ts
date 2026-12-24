@@ -144,3 +144,18 @@ test('failed limits lookup leaves server validation available and recovers witho
   await expect(retry).toHaveCount(0);
   expect(attempts).toBe(3);
 });
+
+test('Settings reports the effective page cap and recovers from missing limits', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/v1/jobs/limits', route => ++attempts === 1
+    ? route.fulfill({ status: 503, json: { message: 'Unavailable' } })
+    : route.fulfill({ json: { maxPages: 137, maxPending: 250, maxDiscovered: 1000, timeoutSeconds: 900 } }));
+  await page.goto('/dashboard/settings');
+  const limit = page.getByText('Page budget per crawl').locator('..').locator('dd');
+  await expect(limit).toContainText('Unavailable');
+  await limit.getByRole('button', { name: 'Retry' }).click();
+  await expect(limit).toHaveText('1–137 pages');
+  await page.getByRole('button', { name: 'New crawl' }).click();
+  await expect(page.getByLabel('Maximum pages')).toHaveAttribute('max', '137');
+  expect(attempts).toBe(2);
+});

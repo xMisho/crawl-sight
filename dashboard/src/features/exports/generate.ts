@@ -10,7 +10,7 @@ function json(value: unknown) {
 export async function generate(input: ExportRequest): Promise<Blob> {
   if ('comparison' in input) return input.format === 'csv' ? csv(comparisonTable(input)) : json(input);
   const model = buildProfessionalReport(input.report, input.plan);
-  if (input.format === 'pdf') return (await import('./pdf')).pdf(model, input.details);
+  if (input.format === 'pdf') return (await import('./pdf')).pdf(model, input);
   const tables = auditTables(input, model);
   if (input.format === 'xlsx') return (await import('./workbook')).workbook(tables);
   if (input.format === 'csv') return csv(tables[input.dataset]);

@@ -5,6 +5,10 @@ export const crawlLimits = {
   delayMillis: { min: 100, max: 10000, initial: 1000 },
 };
 
+export function pageLimit(serverMax: number) {
+  return Math.min(serverMax, crawlLimits.maxPages.max);
+}
+
 type Fields = Record<Exclude<keyof CrawlRequest, 'scope'>, string>;
 type Errors = Partial<Fields>;
 

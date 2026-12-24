@@ -1,3 +1,4 @@
+import { focusOverflow } from './focusOverflow';
 import type { Issue } from './actionPlan';
 import { ArrowUpDown, CircleCheck, CircleHelp } from 'lucide-react';
 import { categoryLabel, ruleLabel } from './guidance';
@@ -53,7 +54,7 @@ function targetContext(finding: AuditFinding) {
 
 const columns: ColumnDef<Row>[] = [
   { id: 'rule', accessorFn: row => ruleLabel(row.finding.key.rule), header: 'Finding' },
-  { id: 'url', accessorFn: row => row.finding.key.source, header: 'Source URL', cell: info => <code>{String(info.getValue())}</code> },
+  { id: 'url', accessorFn: row => row.finding.key.source, header: 'Source URL', cell: info => <code ref={focusOverflow}>{String(info.getValue())}</code> },
   { id: 'target', header: 'Target / qualifier',
     accessorFn: ({ finding }) => {
       const context = targetContext(finding);
@@ -64,8 +65,8 @@ const columns: ColumnDef<Row>[] = [
       const { destination, qualifier, language } = targetContext(finding);
       if (!destination && !qualifier) return <span className="muted">—</span>;
       return <div className="finding-target">
-        {destination && <code title={finding.key.target ?? undefined}>{destination}</code>}
-        {qualifier && <span className="muted">{language && <>{language} · </>}<code>{qualifier}</code></span>}
+        {destination && <code ref={focusOverflow} title={finding.key.target ?? undefined}>{destination}</code>}
+        {qualifier && <span className="muted">{language && <>{language} · </>}<code ref={focusOverflow}>{qualifier}</code></span>}
       </div>;
     } },
   { id: 'severity', accessorFn: row => row.finding.severity ? severityOrder[row.finding.severity] : 0, header: 'Severity',
