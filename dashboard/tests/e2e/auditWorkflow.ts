@@ -10,13 +10,15 @@ export async function download(page: Page, format: string) {
     .then(message => { throw Error(message); })]);
 }
 
-export async function pdfPages(bytes: Uint8Array) {
+export async function pdfPages(bytes: Uint8Array, links: string[] = []) {
   const task = getDocument({ data: Uint8Array.from(bytes) });
   try {
     const document = await task.promise;
     const pages = [];
     for (let page = 1; page <= document.numPages; page++) {
-      const content = await (await document.getPage(page)).getTextContent();
+      const pdfPage = await document.getPage(page);
+      const content = await pdfPage.getTextContent();
+      for (const annotation of await pdfPage.getAnnotations()) if (annotation.unsafeUrl) links.push(annotation.unsafeUrl);
       pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' ').replace(/\s+/g, ' '));
     }
     return pages;
@@ -49,10 +51,14 @@ export async function verifyAuditWorkflow(page: Page, source: string) {
     const bytes = readFileSync(await file.path());
     if (format === 'pdf') {
       expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
-      const pages = await pdfPages(bytes);
-      for (const phrase of ['Workflow validation', source, 'Executive summary', 'Detailed SEO analysis',
-        'Remediation roadmap', 'P2 Missing page title', verification]) expect(pages.join(' ')).toContain(phrase);
-      expect(pages.at(-1)?.match(/Verification ·/g)?.length).toBeGreaterThanOrEqual(2);
+      const links: string[] = [];
+      const pages = await pdfPages(bytes, links);
+      expect(pages[0]).toContain('TECHNICAL SEO');
+      expect(pages.slice(1).join(' ')).not.toContain('TECHNICAL SEO');
+      expect(links).toContain(source);
+      for (const phrase of ['Workflow validation', 'Executive assessment', 'Detailed findings',
+        'Prioritized action plan', 'P2 Missing page title', 'How to verify', verification]) expect(pages.join(' ')).toContain(phrase);
+      expect(pages.at(-1)).toContain('Verification checklist');
       await file.saveAs(test.info().outputPath('workflow.pdf'));
     } else if (format === 'xlsx') {
       const sheets = unzipSync(bytes);

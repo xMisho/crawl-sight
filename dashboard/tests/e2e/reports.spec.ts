@@ -1,3 +1,4 @@
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { download, pdfPages, verifyAuditWorkflow } from './auditWorkflow';
 import { unzipSync, strFromU8 } from 'fflate';
 import { checkLimits } from './reportLimits';
@@ -351,14 +352,24 @@ test('catalog audit exports every prioritized issue and multilingual client deta
   await page.getByLabel('Client name').fill('التدقيق الفني · 网站审计');
   await page.getByLabel('Website name').fill('İstanbul Şişli Çığ Özgür');
   const file = await download(page, 'PDF');
+  expect(file.suggestedFilename()).toBe('İstanbul_Şişli_Çığ_Özgür_audit.pdf');
   await file.saveAs(info.outputPath('catalog.pdf'));
   const bytes = readFileSync(await file.path());
   const pages = await pdfPages(bytes);
   const text = pages.join(' ');
   expect(text).toContain('İstanbul Şişli Çığ Özgür');
   expect(bytes.toString('latin1')).toContain('/Subtype /Image');
-  expect(text.match(/Verification ·/g)).toHaveLength(plan.issues.length);
-  for (const issue of plan.issues) expect(text).toContain(issue.priority + ' ' + registry[issue.rule].label);
+  let confirmed = 0, investigations = 0;
+  for (const issue of plan.issues) {
+    const title = issue.priority + ' ' + registry[issue.rule].label;
+    if (issue.findingCount > issue.unverifiedCount) {
+      confirmed++;
+      expect(text).toContain(title);
+    } else expect(text).not.toContain(title);
+    if (issue.unverifiedCount) investigations++;
+  }
+  expect(text.match(/How to verify/g) ?? []).toHaveLength(confirmed);
+  expect(text.match(/Further investigation required/g) ?? []).toHaveLength(investigations);
   await page.getByLabel('Export format').selectOption('xlsx');
   const book = await download(page, 'XLSX');
   await book.saveAs(info.outputPath('catalog.xlsx'));
@@ -476,4 +487,91 @@ test('server page boundary blocks one over before submission and admits the exac
   await submit.click();
   await expect(page.getByRole('link', { name: 'Open audit report' })).toBeVisible({ timeout: 15000 });
   expect(submissions).toEqual([maxPages]);
+});
+
+for (const count of [30, 52]) test('PDF pagination and two-way navigation for ' + count + ' issue groups', async ({ page }) => {
+  const rules = Object.keys(registry).slice(0, count);
+  expect(rules).toHaveLength(count);
+  const source = 'https://example.test/ar/' + encodeURIComponent('زراعة-الشعر') + '?ref=a%2Fb#test';
+  const findings = rules.map(rule => ({
+    key: { rule, source }, message: 'Observation', severity: 'MEDIUM', category: 'ON_PAGE',
+    evidence: { length: 71, threshold: 60 },
+  }));
+  const issues = rules.map((rule, sampleIndex) => ({
+    rule, sampleIndex, sampleMessage: 'Observation', baseline: 'P3', priority: 'P3', severities: ['MEDIUM'],
+    groupedUrls: false, population: 'pages', affectedCount: 1, findingCount: 1, unverifiedCount: 0,
+    rationale: 'Review the observed condition on this page.', limitations: ['Only one URL was inspected.'],
+  }));
+  await page.route(endpoint, r => r.fulfill({ json: { ...sample, findings } }));
+  await page.route(endpoint + '/action-plan', r => r.fulfill({ json: { issues, limitations: [] } }));
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Exports', exact: true }).click();
+  const file = await download(page, 'PDF');
+  const task = getDocument({ data: new Uint8Array(readFileSync(await file.path())) });
+  try {
+    const doc = await task.promise;
+    const outline = await doc.getOutline();
+    expect(outline.map(item => item.title)).toEqual(['Technical SEO audit', 'Executive assessment',
+      'Scope and coverage', 'Prioritized action plan', 'Detailed findings', 'Technical appendix', 'Verification checklist']);
+    const plan = (await doc.getDestination('plan'))!;
+    const start = await doc.getPageIndex(plan[0]) + 1;
+    const destinations = new Set<string>();
+    let tables = 0, details = 0;
+    for (let index = start; index <= doc.numPages; index++) {
+      const pdfPage = await doc.getPage(index);
+      const text = (await pdfPage.getTextContent()).items.map(item => 'str' in item ? item.str : '').join(' ').replace(/\s+/g, ' ');
+      const links = await pdfPage.getAnnotations();
+      if (links.some(link => link.dest?.startsWith('issue'))) {
+        tables++;
+        expect(text).toContain('Priority Decision Recommended action URLs');
+        for (const link of links) if (link.dest) destinations.add(link.dest);
+      }
+      if (text.includes('Return to action plan')) {
+        const dest = (await doc.getDestination('issue' + details++))!;
+        expect(await doc.getPageIndex(dest[0]) + 1).toBe(index);
+        expect(links.some(link => link.dest === 'plan')).toBe(true);
+        expect(links.some(link => link.unsafeUrl === source)).toBe(true);
+        for (const phrase of ['زراعة', 'الشعر', 'How to verify', issues[0].rationale, issues[0].limitations[0],
+          'Character count', 'Configured threshold']) expect(text).toContain(phrase);
+      }
+    }
+    expect(tables).toBeGreaterThan(1);
+    expect(destinations.size).toBe(count);
+    expect(details).toBe(count);
+  } finally {
+    await task.destroy();
+  }
+});
+
+test('overflowing evidence and depth bars support keyboard scrolling and graph labels include visible text', async ({ page }) => {
+  const source = sample.startUrl + 'source/'.repeat(50);
+  const target = sample.startUrl + 'destination/'.repeat(35);
+  const finding = { ...sample.findings[0], key: { ...sample.findings[0].key, source, target } };
+  await page.route(endpoint, route => route.fulfill({ json: { ...sample, findings: [finding], architecture: {
+    incomplete: false, truncated: false, seeds: [sample.startUrl], pages: [], summary: {},
+    depthDistribution: { 0: 1, 1: 3, 2: 8, 3: 4, 4: 2 },
+  } } }));
+  await page.route(endpoint + '/architecture?*', route => route.fulfill({ json: {
+    total: 1, hasMore: false, items: [{ source: sample.startUrl, target, occurrences: 1, emptyOccurrences: 0, anchors: [] }],
+  } }));
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(path);
+  for (const column of [2, 3]) {
+    const url = page.locator('.findings-card tbody td:nth-child(' + column + ') code').first();
+    await expect(url).toHaveAttribute('tabindex', '0');
+    await url.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => url.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  }
+  await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+  const chart = page.getByRole('region', { name: 'Crawl depth distribution' });
+  await expect(chart).toHaveAttribute('tabindex', '0');
+  await chart.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => chart.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  const node = page.locator('.neighborhood g[role=button]').first();
+  await expect(node).toHaveAccessibleName('Center ' + await node.locator('text').textContent());
+  await expect(node).toHaveAccessibleDescription(target);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(chart).not.toHaveAttribute('tabindex', '0');
 });

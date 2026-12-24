@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { requestMessage } from '../../api/client';
 import { jobQuery, jobsQuery, submitCrawl } from '../../api/jobs';
 import { Button, Input, Modal } from '../../components/ui';
-import { crawlLimits, validateCrawl } from './crawlForm';
+import { crawlLimits, pageLimit, validateCrawl } from './crawlForm';
 
 const initial = {
   url: '',
@@ -19,7 +19,7 @@ export function NewCrawlDialog({ open, onClose }: { open: boolean; onClose: () =
   const [fields, setFields] = useState(initial);
   const [errors, setErrors] = useState<Partial<typeof initial>>({});
   const limits = useCrawlLimits(open);
-  const pageCap = Math.min(limits.data?.maxPages ?? crawlLimits.maxPages.max, crawlLimits.maxPages.max);
+  const pageCap = pageLimit(limits.data?.maxPages ?? crawlLimits.maxPages.max);
   const overLimit = Number(fields.maxPages) > pageCap;
   const hints = {
     url: 'Include https:// or http:// and use an address without sign-in credentials.',

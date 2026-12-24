@@ -1,3 +1,4 @@
+import { auditStamp, pdfBasename } from './pdfFilename';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, ErrorState, Input, Skeleton } from '../../components/ui';
@@ -61,11 +62,15 @@ export default function ExportPanel({ report, id, details, update }: Pick<AuditE
 }) {
   const query = useActionPlan(id);
   const [format, setFormat] = useState<AuditExport['format']>('pdf');
+  const [includeStamp, setIncludeStamp] = useState(false);
   const [dataset, setDataset] = useState<Dataset>('Prioritized issues');
   const [priority, setPriority] = useState('');
   if (query.isPending) return <Card><Skeleton /></Card>;
   if (query.isError) return <Card><ErrorState message={requestMessage(query.error, 'report')}
     busy={query.isFetching} retry={() => void query.refetch()} /></Card>;
+  const stamp = auditStamp(report.finishedAt, report.startedAt);
+  const name = format === 'pdf' ? pdfBasename(details.website, report.startUrl, includeStamp ? stamp : '')
+    : 'audit-' + id + '-advanced';
   const filter = format !== 'pdf' && (format !== 'csv' || datasets.slice(0,3).includes(dataset));
   return <Card className="report-section audit-export">
     <h2>Export audit</h2>
@@ -83,11 +88,21 @@ export default function ExportPanel({ report, id, details, update }: Pick<AuditE
       <Input label="Client name" maxLength={120} value={details.client} onChange={e => update({ ...details, client: e.target.value })} />
       <Input label="Website name" maxLength={120} value={details.website} onChange={e => update({ ...details, website: e.target.value })} />
     </div>}
+    {format === 'pdf' && <div className="pdf-filename">
+      <label><input type="checkbox" checked={includeStamp && !!stamp} disabled={!stamp}
+        aria-describedby="audit-time-help" onChange={e => setIncludeStamp(e.target.checked)} />
+        Include audit timestamp in filename</label>
+      <span id="audit-time-help" className="muted">{stamp
+        ? 'Use the recorded audit time (UTC) to distinguish recurring audits.'
+        : 'No timestamp was recorded for this audit.'}</span>
+      <span className="muted">Filename preview</span>
+      <output aria-label="Filename preview">{name}.pdf</output>
+    </div>}
     <p>{format === 'pdf' ? 'Full report with up to three example URLs per issue. Names stay in this open audit.'
       : filter ? 'Priority filters apply to issues, affected URLs and findings. Other datasets and summary counts cover the whole audit.'
       : 'Includes all recorded rows in the selected dataset.'}</p>
     {query.data.limitations.map(note => <p key={note} className="coverage-limit">{note}</p>)}
-    <Download name={'audit-' + id + '-advanced'} request={{ format, report, details, plan: query.data, dataset, priority: filter ? priority : '' }} />
+    <Download name={name} request={{ format, report, details, plan: query.data, dataset, priority: filter ? priority : '' }} />
     <p className="muted">Files may contain sensitive URLs and audit evidence. Review before sharing.</p>
     <Link className="text-link" to="/compare">Compare audits and export matching changes</Link>
   </Card>;
