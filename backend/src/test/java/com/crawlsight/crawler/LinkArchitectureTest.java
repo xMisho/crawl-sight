@@ -1,13 +1,14 @@
 package com.crawlsight.crawler;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.crawlsight.inspection.HtmlPageParser;
+
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class LinkArchitectureTest {
     private static final URI ROOT = URI.create("https://example.test/");
@@ -19,15 +20,26 @@ class LinkArchitectureTest {
         var b = ROOT.resolve("b");
         var c = ROOT.resolve("c");
         var disconnected = ROOT.resolve("sitemap-only");
-        var entries = List.of(entry(ROOT, """
-                <a href="/a">First</a><a href="/a"><img alt="Second"></a>
-                <a href="/a"><img alt=""></a><a href="/b">B</a>
-                """), entry(a, "<a href='/a'>Self</a><a href='/b'>B</a>"),
-                entry(b, "<a href='/c' aria-label='Read C'></a>"),
-                entry(disconnected, "<a href='/c'>C</a>"));
-        var graph = LinkArchitecture.build(entries, List.of(ROOT), CrawlScope.DEFAULT.rules(ROOT), null, false, 1);
+        var entries =
+                List.of(
+                        entry(
+                                ROOT,
+                                """
+                                <a href="/a">First</a><a href="/a"><img alt="Second"></a>
+                                <a href="/a"><img alt=""></a><a href="/b">B</a>
+                                """),
+                        entry(a, "<a href='/a'>Self</a><a href='/b'>B</a>"),
+                        entry(b, "<a href='/c' aria-label='Read C'></a>"),
+                        entry(disconnected, "<a href='/c'>C</a>"));
+        var graph =
+                LinkArchitecture.build(
+                        entries, List.of(ROOT), CrawlScope.DEFAULT.rules(ROOT), null, false, 1);
 
-        var link = graph.edges().stream().filter(e -> e.source().equals(ROOT) && e.target().equals(a)).findFirst().orElseThrow();
+        var link =
+                graph.edges().stream()
+                        .filter(e -> e.source().equals(ROOT) && e.target().equals(a))
+                        .findFirst()
+                        .orElseThrow();
         assertEquals(3, link.occurrences());
         assertEquals(1, link.emptyOccurrences());
         assertEquals("Second", link.anchors().get(1).accessibleName());
@@ -46,16 +58,24 @@ class LinkArchitectureTest {
         for (int i = 0; i < 200; i++) {
             html.append("<a href='/").append(i).append("'>Page</a>");
         }
-        var graph = LinkArchitecture.build(List.of(entry(ROOT, html.toString())), List.of(ROOT),
-                CrawlScope.DEFAULT.rules(ROOT), null, false, 3);
+        var graph =
+                LinkArchitecture.build(
+                        List.of(entry(ROOT, html.toString())),
+                        List.of(ROOT),
+                        CrawlScope.DEFAULT.rules(ROOT),
+                        null,
+                        false,
+                        3);
         assertEquals(128, graph.edges().size());
         assertTrue(graph.truncated());
         assertTrue(graph.incomplete());
     }
 
     private SiteCrawler.CrawlEntry entry(URI url, String html) throws Exception {
-        return new SiteCrawler.CrawlEntry(url,
-                parser.parse(url, 200, "text/html", html.getBytes(StandardCharsets.UTF_8)), null);
+        return new SiteCrawler.CrawlEntry(
+                url,
+                parser.parse(url, 200, "text/html", html.getBytes(StandardCharsets.UTF_8)),
+                null);
     }
 
     private LinkArchitecture.Page page(LinkArchitecture graph, URI url) {

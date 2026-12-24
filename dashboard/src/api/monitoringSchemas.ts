@@ -9,6 +9,7 @@ export const pageSchema = <T extends z.ZodType>(schema: T) =>
 
 export function decode<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
-  if (!result.success) throw new ApiError(200, 'INVALID_MONITORING_RESPONSE', 'The server returned unexpected monitoring data.');
+  if (!result.success)
+    throw new ApiError(200, 'INVALID_MONITORING_RESPONSE', 'The server returned unexpected monitoring data.');
   return result.data;
 }

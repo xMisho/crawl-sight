@@ -16,15 +16,21 @@ export async function getJson(path: `/${string}`, signal?: AbortSignal): Promise
 export function postJson(path: `/${string}`, payload?: unknown): Promise<unknown> {
   return requestJson(path, {
     method: 'POST',
-    ...(payload === undefined ? {} : {
-      body: JSON.stringify(payload),
-      headers: { 'Content-Type': 'application/json' },
-    }),
+    ...(payload === undefined
+      ? {}
+      : {
+          body: JSON.stringify(payload),
+          headers: { 'Content-Type': 'application/json' },
+        }),
   });
 }
 
 export function putJson(path: `/${string}`, payload: unknown): Promise<unknown> {
-  return requestJson(path, { method: 'PUT', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } });
+  return requestJson(path, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 export async function deleteRequest(path: `/${string}`): Promise<void> {
@@ -42,7 +48,8 @@ async function requestJson(path: `/${string}`, options: RequestInit, asBlob = fa
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   try {
     const response = await fetch(`/api/v1${path}`, {
-      ...options, signal,
+      ...options,
+      signal,
       headers: { Accept: 'application/json', ...options.headers },
     });
     if (asBlob && response.ok && response.status !== 204) return await response.blob();
@@ -56,14 +63,22 @@ async function requestJson(path: `/${string}`, options: RequestInit, asBlob = fa
     return decodeResponse(response, body);
   } catch (error) {
     if (deadline.aborted && !options.signal?.aborted) {
-      throw new ApiError(0, 'REQUEST_TIMEOUT', options.method === 'POST' && path === '/jobs'
-        ? 'The request timed out. Check Crawl jobs before trying again, since the server may have accepted it.'
-        : 'The request timed out. Try again.');
+      throw new ApiError(
+        0,
+        'REQUEST_TIMEOUT',
+        options.method === 'POST' && path === '/jobs'
+          ? 'The request timed out. Check Crawl jobs before trying again, since the server may have accepted it.'
+          : 'The request timed out. Try again.',
+      );
     }
     if (error instanceof TypeError && !signal.aborted) {
-      throw new ApiError(0, 'CONNECTION_FAILED', options.method === 'POST' && path === '/jobs'
-        ? 'Connection lost. Check Crawl jobs before resubmitting in case the crawl already started.'
-        : 'Could not reach CrawlSight. Check that the server is running and try again.');
+      throw new ApiError(
+        0,
+        'CONNECTION_FAILED',
+        options.method === 'POST' && path === '/jobs'
+          ? 'Connection lost. Check Crawl jobs before resubmitting in case the crawl already started.'
+          : 'Could not reach CrawlSight. Check that the server is running and try again.',
+      );
     }
     throw error;
   }
@@ -86,7 +101,7 @@ function decodeResponse(response: Response, body: unknown): unknown {
 
 export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : undefined;
 }
 

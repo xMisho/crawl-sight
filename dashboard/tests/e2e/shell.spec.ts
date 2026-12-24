@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test('desktop shell preserves theme, navigation history, and keyboard dialog focus', async ({ page }) => {
   const violations: string[] = [];
-  page.on('console', message => {
-    if (message.type() === 'error' && /content security policy/i.test(message.text())) violations.push(message.text());
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /content security policy/i.test(message.text()))
+      violations.push(message.text());
   });
   await page.goto('/dashboard/');
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
@@ -64,7 +65,10 @@ test('collapsed navigation survives reload and the mobile drawer stays independe
   await page.goto('/dashboard/');
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   const workspace = page.getByRole('navigation', { name: 'Workspace', exact: true });
   const jobs = workspace.getByRole('link', { name: 'Crawl jobs' });
   await jobs.focus();

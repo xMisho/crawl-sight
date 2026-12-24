@@ -2,10 +2,24 @@ import { expect, type APIRequestContext } from '@playwright/test';
 
 const limitReason = 'Audit report exceeds the size limit.';
 
-export async function checkReportFailure(api: APIRequestContext, origin: string, id: string, postgres: boolean) {
+export async function checkReportFailure(
+  api: APIRequestContext,
+  origin: string,
+  id: string,
+  postgres: boolean,
+) {
   const job = origin + '/api/v1/jobs/' + id;
-  expect(await (await api.get(job)).json()).toMatchObject({ state: 'FAILED', reason: limitReason, errorCode: 'REPORT_SIZE_LIMIT_EXCEEDED' });
-  for (const suffix of ['/report', '/report/action-plan', '/report/architecture', '/report/architecture/export']) {
+  expect(await (await api.get(job)).json()).toMatchObject({
+    state: 'FAILED',
+    reason: limitReason,
+    errorCode: 'REPORT_SIZE_LIMIT_EXCEEDED',
+  });
+  for (const suffix of [
+    '/report',
+    '/report/action-plan',
+    '/report/architecture',
+    '/report/architecture/export',
+  ]) {
     const missing = await api.get(job + suffix);
     expect(missing.status()).toBe(409);
     expect((await missing.json()).code).toBe('REPORT_SIZE_LIMIT_EXCEEDED');
@@ -23,8 +37,9 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
     const accepted = await api.post(jobs, { data: { url: site + 'dense/0', maxPages, delayMillis: 100 } });
     expect(accepted.status()).toBe(202);
     const { id } = await accepted.json();
-    await expect.poll(async () => (await (await api.get(jobs + '/' + id)).json()).state,
-      { timeout: 20000 }).toBe(state);
+    await expect
+      .poll(async () => (await (await api.get(jobs + '/' + id)).json()).state, { timeout: 20000 })
+      .toBe(state);
     return id;
   }
 
@@ -39,9 +54,14 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
   expect(summary.status()).toBe(200);
   expect((await summary.body()).length).toBeLessThan(128 * 1024);
   const plan = await summary.json();
-  expect(plan.issues).toContainEqual(expect.objectContaining({
-    rule: 'MISSING_PAGE_TITLE', findingCount: 17, affectedCount: 17, eligibleCount: 17,
-  }));
+  expect(plan.issues).toContainEqual(
+    expect.objectContaining({
+      rule: 'MISSING_PAGE_TITLE',
+      findingCount: 17,
+      affectedCount: 17,
+      eligibleCount: 17,
+    }),
+  );
   if (postgres) {
     const historical = await api.get(origin + '/api/v1/history/reports/' + good + '/action-plan');
     expect(await historical.json()).toEqual(plan);
@@ -56,8 +76,11 @@ export async function checkLimits(api: APIRequestContext, origin: string, site: 
     const route = routes[Math.floor(index / 2) % routes.length];
     const page = index % 16;
     const analysis = index % 2 === 1;
-    const response = await api.get(analysis ? route.replace(/architecture$/, 'action-plan')
-      : route + '?collection=edges&size=1&page=' + page);
+    const response = await api.get(
+      analysis
+        ? route.replace(/architecture$/, 'action-plan')
+        : route + '?collection=edges&size=1&page=' + page,
+    );
     const body = await response.json();
     if (response.status() === 429) {
       expect(body.code).toBe('ARCHITECTURE_BUSY');

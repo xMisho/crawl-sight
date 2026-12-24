@@ -21,7 +21,7 @@ test('dashboard deep links refresh and missing assets return 404', async ({ page
 });
 
 test('failed status requests show an error and allow retry', async ({ page }) => {
-  await page.route('**/api/v1/status', async route => {
+  await page.route('**/api/v1/status', async (route) => {
     await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: 'Try again in a moment.' } });
   });
   await page.goto('/dashboard/status');

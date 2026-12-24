@@ -10,7 +10,8 @@ final class CsvFiles {
     private CsvFiles() {}
 
     static BufferedWriter create(Path destination) throws IOException {
-        return Files.newBufferedWriter(destination, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW);
+        return Files.newBufferedWriter(
+                destination, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW);
     }
 
     static void writeRow(BufferedWriter writer, String... fields) throws IOException {
@@ -27,7 +28,9 @@ final class CsvFiles {
 
     static String spreadsheetText(String value) {
         String trimmed = value.stripLeading();
-        if (value.startsWith("\t") || value.startsWith("\r") || value.startsWith("\n")
+        if (value.startsWith("\t")
+                || value.startsWith("\r")
+                || value.startsWith("\n")
                 || (!trimmed.isEmpty() && "=+-@＝＋－＠".indexOf(trimmed.charAt(0)) >= 0)) {
             return "'" + value;
         }

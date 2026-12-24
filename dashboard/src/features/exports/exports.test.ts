@@ -10,29 +10,67 @@ import { buildProfessionalReport } from '../reports/professional';
 const source = 'https://example.org/';
 const urls = Array.from({ length: 1000 }, (_, i) => source + i);
 const input: AuditExport = {
-  format: 'json', priority: '', details: { client: 'Test', website: '' }, dataset: 'Affected URLs',
-  report: { schemaVersion: 1, startUrl: source,
-    coverage: { discoveryTruncated: true, queueTruncated: false, discoveredUrls: urls.length,
-      urls: urls.map(url => ({ url, state: 'FETCHED', statusCode: 200,
-        html: { title: '=1+1', metaRobots: ['noindex'], hreflang: [{ language: 'en', target: source }], internalLinks: [source] } })) },
-    findings: [{ key: { rule: 'DUPLICATE_PAGE_TITLE', source }, evidence: { urls }, message: 'Duplicate title' }] },
-  plan: { limitations: [], issues: [{
-    rule: 'DUPLICATE_PAGE_TITLE', priority: 'P3', baseline: 'P3', groupedUrls: true, affectedCount: urls.length,
-    sampleIndex: 0, findingCount: 1, unverifiedCount: 0, sampleMessage: 'Duplicate title', severities: ['LOW'],
-    limitations: [], population: 'pages', rationale: 'Test',
-  }] },
+  format: 'json',
+  priority: '',
+  details: { client: 'Test', website: '' },
+  dataset: 'Affected URLs',
+  report: {
+    schemaVersion: 1,
+    startUrl: source,
+    coverage: {
+      discoveryTruncated: true,
+      queueTruncated: false,
+      discoveredUrls: urls.length,
+      urls: urls.map((url) => ({
+        url,
+        state: 'FETCHED',
+        statusCode: 200,
+        html: {
+          title: '=1+1',
+          metaRobots: ['noindex'],
+          hreflang: [{ language: 'en', target: source }],
+          internalLinks: [source],
+        },
+      })),
+    },
+    findings: [
+      { key: { rule: 'DUPLICATE_PAGE_TITLE', source }, evidence: { urls }, message: 'Duplicate title' },
+    ],
+  },
+  plan: {
+    limitations: [],
+    issues: [
+      {
+        rule: 'DUPLICATE_PAGE_TITLE',
+        priority: 'P3',
+        baseline: 'P3',
+        groupedUrls: true,
+        affectedCount: urls.length,
+        sampleIndex: 0,
+        findingCount: 1,
+        unverifiedCount: 0,
+        sampleMessage: 'Duplicate title',
+        severities: ['LOW'],
+        limitations: [],
+        population: 'pages',
+        rationale: 'Test',
+      },
+    ],
+  },
 };
 
 it('guards formula prefixes, control characters and CSV delimiters', async () => {
   const values = ['=1', '+1', '-1', '@SUM()', '  ＝1', '\u200B@x', '\tcmd', '\ncmd', ' ＋2', '－2', '＠x'];
-  const result = await csv({ headers: ['Value'], rows: [...values, 'a,"b"\nc'].map(v => [v]) }).text();
+  const result = await csv({ headers: ['Value'], rows: [...values, 'a,"b"\nc'].map((v) => [v]) }).text();
   for (const text of values) expect(result).toContain(`"'${text}"\r\n`);
   expect(result).toContain('"a,""b""\nc"\r\n');
 });
 
 it('uses inert strings, escapes XML and preserves long values split at Unicode boundaries', async () => {
   const large = 'x'.repeat(31999) + '😀' + 'a'.repeat(900);
-  const bytes = await workbook({ Test: { headers: ['Text'], rows: [['=1+1'], ['<f>&'], [large]] } }).arrayBuffer();
+  const bytes = await workbook({
+    Test: { headers: ['Text'], rows: [['=1+1'], ['<f>&'], [large]] },
+  }).arrayBuffer();
   const files = unzipSync(new Uint8Array(bytes));
   const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
   expect(sheet).not.toContain('<f>');
@@ -59,25 +97,53 @@ it('keeps every affected URL, current guidance, limitations and historical link 
 
 it('rejects oversized fan-out and keeps origin warnings in comparison CSV', () => {
   const model = buildProfessionalReport(input.report, input.plan);
-  const report = { ...input.report, coverage: { ...input.report.coverage, urls: [
-    { url: source, state: 'FETCHED' as const, html: { internalLinks: Array(100001).fill(source) } },
-  ] } };
-  expect(() => auditTables({ ...input, report, format: 'csv', dataset: 'Internal links' }, model)).toThrow('budget');
-  const table = comparisonTable({ format: 'csv', before: source, after: 'https://other.test', warnings: [],
-    comparison: { originMismatch: { before: source, after: 'https://other.test' },
-      changes: [{ status: 'RESOLVED', message: 'Resolved', key: { rule: 'NOINDEX', source, target: '', qualifier: '' } }] } });
+  const report = {
+    ...input.report,
+    coverage: {
+      ...input.report.coverage,
+      urls: [{ url: source, state: 'FETCHED' as const, html: { internalLinks: Array(100001).fill(source) } }],
+    },
+  };
+  expect(() => auditTables({ ...input, report, format: 'csv', dataset: 'Internal links' }, model)).toThrow(
+    'budget',
+  );
+  const table = comparisonTable({
+    format: 'csv',
+    before: source,
+    after: 'https://other.test',
+    warnings: [],
+    comparison: {
+      originMismatch: { before: source, after: 'https://other.test' },
+      changes: [
+        {
+          status: 'RESOLVED',
+          message: 'Resolved',
+          key: { rule: 'NOINDEX', source, target: '', qualifier: '' },
+        },
+      ],
+    },
+  });
   expect(table.rows[0].at(-1)).toContain('different origins');
 });
 
 it('separates mixed evidence within a rule without leaking examples between groups', () => {
-  const report = { ...input.report, findings: [0, 1, 1].map((i) => ({
-    key: { rule: 'DUPLICATE_PAGE_TITLE', source: urls[i] }, message: 'Duplicate title',
-    evidence: { urls: [urls[i]], outcome: i ? 'CONFIRMED' : 'UNVERIFIED' },
-  })) };
+  const report = {
+    ...input.report,
+    findings: [0, 1, 1].map((i) => ({
+      key: { rule: 'DUPLICATE_PAGE_TITLE', source: urls[i] },
+      message: 'Duplicate title',
+      evidence: { urls: [urls[i]], outcome: i ? 'CONFIRMED' : 'UNVERIFIED' },
+    })),
+  };
   const plan = { ...input.plan, issues: [{ ...input.plan.issues[0], findingCount: 3, unverifiedCount: 1 }] };
   const result = pdfPlan(buildProfessionalReport(report, plan), report);
   expect(result.confirmed[0]).toMatchObject({ count: 2, affected: 1, urls: [urls[1]] });
-  expect(result.investigations[0]).toMatchObject({ count: 1, confirmed: 2, urls: [urls[0]], kind: 'Investigate' });
+  expect(result.investigations[0]).toMatchObject({
+    count: 1,
+    confirmed: 2,
+    urls: [urls[0]],
+    kind: 'Investigate',
+  });
   expect([...result.categories.values()]).toEqual([2]);
 });
 
@@ -94,28 +160,53 @@ it('decodes only the visible path and preserves exact multilingual destinations'
 // Reproduce the Clinicana acceptance counts without committing client URLs or report data.
 it('keeps 884 unverified checks out of the 153 confirmed observations and priority chart', () => {
   const groups: [string, number, number][] = [
-    ['IMAGE_MISSING_ALT', 28, 28], ['MISSING_CANONICAL', 4, 4], ['NOINDEX', 4, 4],
-    ['EMPTY_INTERNAL_LINK_ANCHOR', 7, 3], ['MISSING_META_DESCRIPTION', 3, 3],
-    ['HREFLANG_RECIPROCITY', 884, 222], ['LONG_TITLE', 52, 52], ['LONG_META_DESCRIPTION', 37, 37],
-    ['SHORT_META_DESCRIPTION', 9, 9], ['SHORT_TITLE', 9, 9],
+    ['IMAGE_MISSING_ALT', 28, 28],
+    ['MISSING_CANONICAL', 4, 4],
+    ['NOINDEX', 4, 4],
+    ['EMPTY_INTERNAL_LINK_ANCHOR', 7, 3],
+    ['MISSING_META_DESCRIPTION', 3, 3],
+    ['HREFLANG_RECIPROCITY', 884, 222],
+    ['LONG_TITLE', 52, 52],
+    ['LONG_META_DESCRIPTION', 37, 37],
+    ['SHORT_META_DESCRIPTION', 9, 9],
+    ['SHORT_TITLE', 9, 9],
   ];
   const findings: AuditExport['report']['findings'] = [];
   const issues = groups.map(([rule, findingCount, affectedCount], index) => {
     const sampleIndex = findings.length;
     const verify = rule === 'HREFLANG_RECIPROCITY';
-    for (let i = 0; i < findingCount; i++) findings.push({
-      key: { rule, source: urls[i % affectedCount], target: urls[i] },
-      message: verify ? 'target not verified' : rule,
-    });
-    return { ...input.plan.issues[0], rule, findingCount, affectedCount, groupedUrls: false,
-      sampleIndex, priority: index < 5 ? 'P3' as const : 'P4' as const, unverifiedCount: verify ? findingCount : 0 };
+    for (let i = 0; i < findingCount; i++)
+      findings.push({
+        key: { rule, source: urls[i % affectedCount], target: urls[i] },
+        message: verify ? 'target not verified' : rule,
+      });
+    return {
+      ...input.plan.issues[0],
+      rule,
+      findingCount,
+      affectedCount,
+      groupedUrls: false,
+      sampleIndex,
+      priority: index < 5 ? ('P3' as const) : ('P4' as const),
+      unverifiedCount: verify ? findingCount : 0,
+    };
   });
   const report = { ...input.report, findings };
   const model = buildProfessionalReport(report, { issues, limitations: [] });
   const result = pdfPlan(model, report);
   expect(model.unverified).toBe(884);
   expect(result.confirmed.reduce((n, e) => n + e.count, 0)).toBe(153);
-  expect(result.confirmed.map(e => e.priority)).toEqual(['P3', 'P3', 'P3', 'P3', 'P3', 'P4', 'P4', 'P4', 'P4']);
+  expect(result.confirmed.map((e) => e.priority)).toEqual([
+    'P3',
+    'P3',
+    'P3',
+    'P3',
+    'P3',
+    'P4',
+    'P4',
+    'P4',
+    'P4',
+  ]);
   expect(result.investigations).toHaveLength(1);
   expect(result.investigations[0]).toMatchObject({ affected: 222, count: 884, confirmed: 0 });
 });
@@ -134,5 +225,7 @@ it('uses the recorded UTC audit time and reserves filename space for the optiona
   expect(pdfBasename('Clinicana', source, stamp)).toBe('Clinicana_audit_2026-12-23_22-03-25Z');
   expect(auditStamp(null, '2026-12-23T22:03:25Z')).toBe(stamp);
   expect(auditStamp('invalid', undefined)).toBe('');
-  expect(new TextEncoder().encode(pdfBasename('站'.repeat(120), source, stamp) + '.pdf').length).toBeLessThan(256);
+  expect(new TextEncoder().encode(pdfBasename('站'.repeat(120), source, stamp) + '.pdf').length).toBeLessThan(
+    256,
+  );
 });

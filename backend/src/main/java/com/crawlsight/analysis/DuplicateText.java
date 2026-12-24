@@ -13,7 +13,8 @@ import java.util.function.Function;
 final class DuplicateText {
     private DuplicateText() {}
 
-    static <T> List<T> groups(List<AuditPage> pages, Function<AuditPage, String> valueOf, GroupFactory<T> factory) {
+    static <T> List<T> groups(
+            List<AuditPage> pages, Function<AuditPage, String> valueOf, GroupFactory<T> factory) {
         var groups = new TreeMap<URI, Map<String, TreeSet<URI>>>();
         for (AuditPage page : pages) {
             Cancellation.check();
@@ -26,10 +27,17 @@ final class DuplicateText {
             }
         }
         return groups.entrySet().stream()
-                .flatMap(group -> group.getValue().entrySet().stream()
-                        .peek(entry -> Cancellation.check())
-                        .filter(entry -> entry.getValue().size() > 1)
-                        .map(entry -> factory.create(group.getKey(), entry.getKey(), List.copyOf(entry.getValue()))))
+                .flatMap(
+                        group ->
+                                group.getValue().entrySet().stream()
+                                        .peek(entry -> Cancellation.check())
+                                        .filter(entry -> entry.getValue().size() > 1)
+                                        .map(
+                                                entry ->
+                                                        factory.create(
+                                                                group.getKey(),
+                                                                entry.getKey(),
+                                                                List.copyOf(entry.getValue()))))
                 .toList();
     }
 

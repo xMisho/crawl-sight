@@ -21,5 +21,5 @@ export function useTheme() {
       // The active theme still works with browser storage disabled.
     }
   }, [theme]);
-  return { theme, toggleTheme: () => setTheme(current => current === 'dark' ? 'light' : 'dark') };
+  return { theme, toggleTheme: () => setTheme((current) => (current === 'dark' ? 'light' : 'dark')) };
 }

@@ -26,8 +26,12 @@ final class RequestPacer {
     synchronized Session open(URI origin, Duration delay) {
         long delayNanos = delay.toNanos();
         long now = nanoTime.getAsLong();
-        origins.values().removeIf(state -> state.delays.isEmpty()
-                && (state.previousDelay == 0 || now - state.completedAt >= state.previousDelay));
+        origins.values()
+                .removeIf(
+                        state ->
+                                state.delays.isEmpty()
+                                        && (state.previousDelay == 0
+                                                || now - state.completedAt >= state.previousDelay));
         OriginState state = origins.computeIfAbsent(origin, ignored -> new OriginState());
         state.delays.merge(delayNanos, 1, Integer::sum);
         state.activeDelay = state.delays.lastKey();
@@ -80,7 +84,8 @@ final class RequestPacer {
         @Override
         public void close() {
             synchronized (RequestPacer.this) {
-                state.delays.computeIfPresent(delay, (ignored, count) -> count == 1 ? null : count - 1);
+                state.delays.computeIfPresent(
+                        delay, (ignored, count) -> count == 1 ? null : count - 1);
                 state.activeDelay = state.delays.isEmpty() ? 0 : state.delays.lastKey();
             }
         }

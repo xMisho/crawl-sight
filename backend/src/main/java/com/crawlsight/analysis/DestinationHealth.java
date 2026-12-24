@@ -4,6 +4,7 @@ import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -59,7 +60,13 @@ public final class DestinationHealth implements SeoRule {
                 URI target = CrawlUrls.normalize(alternate.target());
                 var response = responses.get(target);
                 if (response != null && isError(response.statusCode())) {
-                    add(findings, HREFLANG_ERROR, source, target, alternate.language().toLowerCase(Locale.ROOT), response);
+                    add(
+                            findings,
+                            HREFLANG_ERROR,
+                            source,
+                            target,
+                            alternate.language().toLowerCase(Locale.ROOT),
+                            response);
                 }
             }
             for (String value : page.inspection().internalLinks()) {
@@ -74,9 +81,21 @@ public final class DestinationHealth implements SeoRule {
         return new ArrayList<>(findings.values());
     }
 
-    private static void add(Map<SeoFinding.Key, Finding> findings, String rule, URI source, URI target,
-                            String language, PageInspection response) {
-        var finding = new Finding(rule, source, target, language, response.statusCode(), response.redirectLocation());
+    private static void add(
+            Map<SeoFinding.Key, Finding> findings,
+            String rule,
+            URI source,
+            URI target,
+            String language,
+            PageInspection response) {
+        var finding =
+                new Finding(
+                        rule,
+                        source,
+                        target,
+                        language,
+                        response.statusCode(),
+                        response.redirectLocation());
         findings.putIfAbsent(finding.key(), finding);
     }
 
@@ -84,8 +103,14 @@ public final class DestinationHealth implements SeoRule {
         return status >= 400 && status < 600;
     }
 
-    public record Finding(String rule, URI source, URI target, String language, int statusCode,
-                          PageInspection.UrlDeclaration redirectLocation) implements SeoFinding {
+    public record Finding(
+            String rule,
+            URI source,
+            URI target,
+            String language,
+            int statusCode,
+            PageInspection.UrlDeclaration redirectLocation)
+            implements SeoFinding {
         @Override
         public Key key() {
             return new Key(rule, source, target.toASCIIString(), language);
@@ -94,7 +119,8 @@ public final class DestinationHealth implements SeoRule {
         @Override
         public Classification classification() {
             return switch (rule) {
-                case HREFLANG_ERROR -> new Classification(Severity.MEDIUM, Category.INTERNATIONAL_SEO);
+                case HREFLANG_ERROR ->
+                        new Classification(Severity.MEDIUM, Category.INTERNATIONAL_SEO);
                 case LINK_REDIRECT -> new Classification(Severity.LOW, Category.INTERNAL_LINKS);
                 default -> new Classification(Severity.MEDIUM, Category.ON_PAGE);
             };
@@ -113,7 +139,8 @@ public final class DestinationHealth implements SeoRule {
 
         @Override
         public Map<String, ?> evidence() {
-            return redirectLocation == null ? Map.of("statusCode", statusCode)
+            return redirectLocation == null
+                    ? Map.of("statusCode", statusCode)
                     : Map.of("statusCode", statusCode, "redirectLocation", redirectLocation);
         }
     }

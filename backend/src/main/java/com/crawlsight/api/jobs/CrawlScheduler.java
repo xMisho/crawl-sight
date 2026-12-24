@@ -1,6 +1,7 @@
 package com.crawlsight.api.jobs;
 
 import com.crawlsight.persistence.CrawlHistory;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +17,8 @@ final class CrawlScheduler implements AutoCloseable {
     private final CrawlJobService jobs;
     private final Clock clock;
     private final java.util.concurrent.ScheduledExecutorService executor =
-            Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("crawlsight-scheduler").factory());
+            Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().name("crawlsight-scheduler").factory());
 
     CrawlScheduler(CrawlHistory history, CrawlJobService jobs, Clock clock) {
         this.history = history;
@@ -32,7 +34,8 @@ final class CrawlScheduler implements AutoCloseable {
         try {
             tick();
         } catch (RuntimeException exception) {
-            LOG.warn("Crawl scheduling sweep could not finish; the next sweep will retry. ({})",
+            LOG.warn(
+                    "Crawl scheduling sweep could not finish; the next sweep will retry. ({})",
                     exception.getClass().getSimpleName());
         }
     }
@@ -46,9 +49,15 @@ final class CrawlScheduler implements AutoCloseable {
                 } catch (DestinationAdmission.Unavailable exception) {
                     if (queued.attempts() >= 4) {
                         var job = queued.job();
-                        history.update(job.snapshot(CrawlJob.State.FAILED, null, now,
-                                "Destination validation remained unavailable after five recovery attempts.",
-                                job.progress()), CrawlJob.State.QUEUED);
+                        history.update(
+                                job.snapshot(
+                                        CrawlJob.State.FAILED,
+                                        null,
+                                        now,
+                                        "Destination validation remained unavailable after five"
+                                                + " recovery attempts.",
+                                        job.progress()),
+                                CrawlJob.State.QUEUED);
                     } else {
                         history.deferRecovery(queued, now, true);
                     }
@@ -60,19 +69,39 @@ final class CrawlScheduler implements AutoCloseable {
                 try {
                     jobs.submitSchedule(schedule, now);
                 } catch (CrawlJobService.BudgetExceeded exception) {
-                    history.recordAdmissionFailure(schedule, now, "CRAWL_BUDGET_EXCEEDED", exception.getMessage(), false);
+                    history.recordAdmissionFailure(
+                            schedule, now, "CRAWL_BUDGET_EXCEEDED", exception.getMessage(), false);
                 } catch (DestinationPolicy.ProhibitedDestinationException exception) {
-                    history.recordAdmissionFailure(schedule, now, "DESTINATION_PROHIBITED",
-                            "Scheduled destination is not permitted.", true);
+                    history.recordAdmissionFailure(
+                            schedule,
+                            now,
+                            "DESTINATION_PROHIBITED",
+                            "Scheduled destination is not permitted.",
+                            true);
                 } catch (DestinationAdmission.Unavailable exception) {
-                    history.recordAdmissionFailure(schedule, now, "DESTINATION_VALIDATION_UNAVAILABLE",
-                            "Destination validation is temporarily unavailable.", false);
+                    history.recordAdmissionFailure(
+                            schedule,
+                            now,
+                            "DESTINATION_VALIDATION_UNAVAILABLE",
+                            "Destination validation is temporarily unavailable.",
+                            false);
                 } catch (CrawlHistory.OriginBusy exception) {
-                    history.recordAdmissionFailure(schedule, now, "ORIGIN_BUSY", "The origin already has an active crawl.", false);
+                    history.recordAdmissionFailure(
+                            schedule,
+                            now,
+                            "ORIGIN_BUSY",
+                            "The origin already has an active crawl.",
+                            false);
                 } catch (CrawlJobService.QueueFullException exception) {
-                    history.recordAdmissionFailure(schedule, now, "QUEUE_FULL", "The crawl queue is full.", false);
+                    history.recordAdmissionFailure(
+                            schedule, now, "QUEUE_FULL", "The crawl queue is full.", false);
                 } catch (CrawlHistory.StorageQuotaExceeded exception) {
-                    history.recordAdmissionFailure(schedule, now, "JOB_STORAGE_FULL", "The crawl job quota is full.", false);
+                    history.recordAdmissionFailure(
+                            schedule,
+                            now,
+                            "JOB_STORAGE_FULL",
+                            "The crawl job quota is full.",
+                            false);
                 }
             }
         } catch (CrawlJobService.QueueFullException | CrawlHistory.StorageQuotaExceeded exception) {

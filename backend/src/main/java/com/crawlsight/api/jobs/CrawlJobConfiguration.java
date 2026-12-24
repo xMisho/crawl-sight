@@ -3,15 +3,15 @@ package com.crawlsight.api.jobs;
 import com.crawlsight.analysis.SeoAuditEngine;
 import com.crawlsight.crawler.SiteCrawler;
 import com.crawlsight.export.AuditJson;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
 import com.crawlsight.persistence.CrawlHistory;
 import com.crawlsight.persistence.MonitoringLimits;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,30 +27,43 @@ import java.time.Instant;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CrawlJobConfiguration {
     @Bean
-    CrawlJobService crawlJobs(SiteCrawler crawler, SeoAuditEngine audits, ObjectProvider<CrawlHistory> history,
-                              ObjectProvider<ExecutionLease> lease, ObjectProvider<DestinationPolicy> destinationPolicy,
-                              @Value("${crawlsight.crawl.max-pages:50}") int maxPages,
-                              @Value("${crawlsight.crawl.max-discovered:1000}") int maxDiscovered,
-                              @Value("${crawlsight.crawl.max-pending:250}") int maxPending,
-                              @Value("${crawlsight.crawl.timeout-seconds:120}") int timeoutSeconds) {
-        return createJobs(destinationPolicy.getIfAvailable(DestinationPolicy::new), crawler, audits,
-                history.getIfAvailable(), lease.getIfAvailable(),
+    CrawlJobService crawlJobs(
+            SiteCrawler crawler,
+            SeoAuditEngine audits,
+            ObjectProvider<CrawlHistory> history,
+            ObjectProvider<ExecutionLease> lease,
+            ObjectProvider<DestinationPolicy> destinationPolicy,
+            @Value("${crawlsight.crawl.max-pages:50}") int maxPages,
+            @Value("${crawlsight.crawl.max-discovered:1000}") int maxDiscovered,
+            @Value("${crawlsight.crawl.max-pending:250}") int maxPending,
+            @Value("${crawlsight.crawl.timeout-seconds:120}") int timeoutSeconds) {
+        return createJobs(
+                destinationPolicy.getIfAvailable(DestinationPolicy::new),
+                crawler,
+                audits,
+                history.getIfAvailable(),
+                lease.getIfAvailable(),
                 new CrawlJobService.Budget(maxPages, maxDiscovered, maxPending, timeoutSeconds));
     }
 
     @Bean
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
-    CrawlHistory crawlHistory(JdbcTemplate jdbc, PlatformTransactionManager transactions,
-                              @Value("${crawlsight.storage.retention-days:30}") int retentionDays,
-                              @Value("${crawlsight.storage.max-jobs:10000}") int maxJobs,
-                              @Value("${crawlsight.storage.max-reports:1000}") int maxReports,
-                              @Value("${crawlsight.storage.max-report-bytes:536870912}") long maxReportBytes) {
+    CrawlHistory crawlHistory(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager transactions,
+            @Value("${crawlsight.storage.retention-days:30}") int retentionDays,
+            @Value("${crawlsight.storage.max-jobs:10000}") int maxJobs,
+            @Value("${crawlsight.storage.max-reports:1000}") int maxReports,
+            @Value("${crawlsight.storage.max-report-bytes:536870912}") long maxReportBytes) {
         var completion = new TransactionTemplate(transactions);
         completion.setTimeout(15);
         var boundedJdbc = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
         boundedJdbc.setQueryTimeout(15);
-        return new CrawlHistory(boundedJdbc, completion,
-                new CrawlHistory.StorageLimits(Duration.ofDays(retentionDays), maxJobs, maxReports, maxReportBytes));
+        return new CrawlHistory(
+                boundedJdbc,
+                completion,
+                new CrawlHistory.StorageLimits(
+                        Duration.ofDays(retentionDays), maxJobs, maxReports, maxReportBytes));
     }
 
     @Bean
@@ -61,31 +74,43 @@ class CrawlJobConfiguration {
 
     @Bean(initMethod = "start")
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
-    CrawlScheduler crawlScheduler(CrawlHistory history, CrawlJobService jobs,
-                                  ObjectProvider<java.time.Clock> clock) {
+    CrawlScheduler crawlScheduler(
+            CrawlHistory history, CrawlJobService jobs, ObjectProvider<java.time.Clock> clock) {
         return new CrawlScheduler(history, jobs, clock.getIfAvailable(java.time.Clock::systemUTC));
     }
 
     @Bean(initMethod = "start")
     @ConditionalOnProperty(name = "crawlsight.postgres", havingValue = "true")
-    AuditRegressionWorker auditRegressionWorker(JdbcTemplate jdbc, PlatformTransactionManager transactions,
-                                                CrawlHistory history, ExecutionLease lease,
-                                                ObjectProvider<java.time.Clock> clock,
-                                                @Value("${crawlsight.monitoring.notification-days:30}") int notificationDays,
-                                                @Value("${crawlsight.monitoring.notification-count:10000}") int notificationCount,
-                                                @Value("${crawlsight.monitoring.notification-bytes:33554432}") long notificationBytes,
-                                                @Value("${crawlsight.monitoring.evidence-bytes:268435456}") long evidenceBytes,
-                                                @Value("${crawlsight.monitoring.compressed-bytes:16777216}") int compressedBytes,
-                                                @Value("${crawlsight.monitoring.decompressed-bytes:33554432}") int decompressedBytes,
-                                                @Value("${crawlsight.monitoring.analysis-attempts:5}") int analysisAttempts) {
+    AuditRegressionWorker auditRegressionWorker(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager transactions,
+            CrawlHistory history,
+            ExecutionLease lease,
+            ObjectProvider<java.time.Clock> clock,
+            @Value("${crawlsight.monitoring.notification-days:30}") int notificationDays,
+            @Value("${crawlsight.monitoring.notification-count:10000}") int notificationCount,
+            @Value("${crawlsight.monitoring.notification-bytes:33554432}") long notificationBytes,
+            @Value("${crawlsight.monitoring.evidence-bytes:268435456}") long evidenceBytes,
+            @Value("${crawlsight.monitoring.compressed-bytes:16777216}") int compressedBytes,
+            @Value("${crawlsight.monitoring.decompressed-bytes:33554432}") int decompressedBytes,
+            @Value("${crawlsight.monitoring.analysis-attempts:5}") int analysisAttempts) {
         var bounded = new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource()));
         bounded.setQueryTimeout(15);
         var transaction = new TransactionTemplate(transactions);
         transaction.setTimeout(15);
-        var store = new com.crawlsight.persistence.AuditRegressionStore(bounded, transaction, history);
+        var store =
+                new com.crawlsight.persistence.AuditRegressionStore(bounded, transaction, history);
         var executionClock = clock.getIfAvailable(java.time.Clock::systemUTC);
-        history.configureMonitoring(new MonitoringLimits(notificationDays, notificationCount, notificationBytes,
-                evidenceBytes, compressedBytes, decompressedBytes, analysisAttempts), executionClock.instant());
+        history.configureMonitoring(
+                new MonitoringLimits(
+                        notificationDays,
+                        notificationCount,
+                        notificationBytes,
+                        evidenceBytes,
+                        compressedBytes,
+                        decompressedBytes,
+                        analysisAttempts),
+                executionClock.instant());
         return new AuditRegressionWorker(store, history, executionClock);
     }
 
@@ -111,18 +136,22 @@ class CrawlJobConfiguration {
         }
 
         void watch(Runnable onLoss) {
-            monitor.scheduleWithFixedDelay(() -> {
-                synchronized (this) {
-                    try {
-                        if (CrawlHistory.ownsExecutionLease(connection)) return;
-                    } catch (java.sql.SQLException exception) {
-                        // A failed probe cannot establish ownership.
-                    }
-                    lost = true;
-                    monitor.shutdown();
-                }
-                onLoss.run();
-            }, 0, 1, java.util.concurrent.TimeUnit.SECONDS);
+            monitor.scheduleWithFixedDelay(
+                    () -> {
+                        synchronized (this) {
+                            try {
+                                if (CrawlHistory.ownsExecutionLease(connection)) return;
+                            } catch (java.sql.SQLException exception) {
+                                // A failed probe cannot establish ownership.
+                            }
+                            lost = true;
+                            monitor.shutdown();
+                        }
+                        onLoss.run();
+                    },
+                    0,
+                    1,
+                    java.util.concurrent.TimeUnit.SECONDS);
         }
 
         boolean lost() {
@@ -138,36 +167,83 @@ class CrawlJobConfiguration {
         }
     }
 
-    static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits) {
+    static CrawlJobService createJobs(
+            DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits) {
         return createJobs(destinations, crawler, audits, null, null);
     }
 
-    static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
-                                      CrawlHistory history, ExecutionLease lease) {
-        return createJobs(destinations, crawler, audits, history, lease, CrawlJobService.Budget.DEFAULT);
+    static CrawlJobService createJobs(
+            DestinationPolicy destinations,
+            SiteCrawler crawler,
+            SeoAuditEngine audits,
+            CrawlHistory history,
+            ExecutionLease lease) {
+        return createJobs(
+                destinations, crawler, audits, history, lease, CrawlJobService.Budget.DEFAULT);
     }
 
-    static CrawlJobService createJobs(DestinationPolicy destinations, SiteCrawler crawler, SeoAuditEngine audits,
-                                              CrawlHistory history, ExecutionLease lease, CrawlJobService.Budget budget) {
-        var limits = new CrawlJobService.Limits(2, 8, Duration.ofSeconds(budget.timeoutSeconds()), 20, Duration.ofMinutes(15));
-        var jobs = new CrawlJobService(destinations, (destination, options, progress) -> {
-            var started = Instant.now();
-            var crawl = crawler.crawlApproved(destination, options.maxPages(), Duration.ofMillis(options.delayMillis()),
-                    options.maxDiscovered(), options.maxPending(), progress, options.scope());
-            var finished = Instant.now();
-            if (Thread.interrupted()) throw new InterruptedException();
-            var findings = audits.audit(crawl, options.scope());
-            var config = new AuditJson.Configuration(options.maxPages(), options.maxDiscovered(), options.maxPending(), options.delayMillis(), options.scope());
-            var output = new ReportOutput();
-            try {
-                AuditJson.write(output, destination.url(), crawl, findings, new AuditJson.CrawlMetadata(started, finished, config));
-            } catch (tools.jackson.core.JacksonException failure) {
-                // Jackson wraps output stream failures. Preserve only our known public size error.
-                if (failure.getCause() instanceof CrawlJobService.ReportTooLarge limit) throw limit;
-                throw failure;
-            }
-            return output.bytes.toByteArray();
-        }, limits, CrawlJobService.RETAINED_REPORT_BYTES, history, lease, true, budget);
+    static CrawlJobService createJobs(
+            DestinationPolicy destinations,
+            SiteCrawler crawler,
+            SeoAuditEngine audits,
+            CrawlHistory history,
+            ExecutionLease lease,
+            CrawlJobService.Budget budget) {
+        var limits =
+                new CrawlJobService.Limits(
+                        2,
+                        8,
+                        Duration.ofSeconds(budget.timeoutSeconds()),
+                        20,
+                        Duration.ofMinutes(15));
+        var jobs =
+                new CrawlJobService(
+                        destinations,
+                        (destination, options, progress) -> {
+                            var started = Instant.now();
+                            var crawl =
+                                    crawler.crawlApproved(
+                                            destination,
+                                            options.maxPages(),
+                                            Duration.ofMillis(options.delayMillis()),
+                                            options.maxDiscovered(),
+                                            options.maxPending(),
+                                            progress,
+                                            options.scope());
+                            var finished = Instant.now();
+                            if (Thread.interrupted()) throw new InterruptedException();
+                            var findings = audits.audit(crawl, options.scope());
+                            var config =
+                                    new AuditJson.Configuration(
+                                            options.maxPages(),
+                                            options.maxDiscovered(),
+                                            options.maxPending(),
+                                            options.delayMillis(),
+                                            options.scope());
+                            var output = new ReportOutput();
+                            try {
+                                AuditJson.write(
+                                        output,
+                                        destination.url(),
+                                        crawl,
+                                        findings,
+                                        new AuditJson.CrawlMetadata(started, finished, config));
+                            } catch (tools.jackson.core.JacksonException failure) {
+                                // Jackson wraps output stream failures. Preserve only our known
+                                // public size error.
+                                if (failure.getCause()
+                                        instanceof CrawlJobService.ReportTooLarge limit)
+                                    throw limit;
+                                throw failure;
+                            }
+                            return output.bytes.toByteArray();
+                        },
+                        limits,
+                        CrawlJobService.RETAINED_REPORT_BYTES,
+                        history,
+                        lease,
+                        true,
+                        budget);
         if (lease != null) lease.watch(jobs::leaseLost);
         return jobs;
     }
@@ -188,7 +264,8 @@ class CrawlJobConfiguration {
         }
 
         private void reserve(int length) throws IOException {
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Job interrupted.");
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedIOException("Job interrupted.");
             if (length > CrawlJobService.MAX_REPORT_BYTES - bytes.size()) {
                 throw new CrawlJobService.ReportTooLarge();
             }

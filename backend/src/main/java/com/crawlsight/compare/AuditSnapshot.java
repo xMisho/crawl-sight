@@ -1,6 +1,7 @@
 package com.crawlsight.compare;
 
 import com.crawlsight.model.SeoFinding.Key;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -14,19 +15,26 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI startOrigin,
-                     JsonNode sitemapScope, Map<URI, Integer> sitemapResponses,
-                     java.util.Set<String> processedSitemaps, boolean completeSitemapInventory,
-                     com.crawlsight.model.MetadataThresholds metadataThresholds, ArchitectureEvidence architecture) {
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
+record AuditSnapshot(
+        Map<Key, Finding> findings,
+        CrawlEvidence coverage,
+        URI startOrigin,
+        JsonNode sitemapScope,
+        Map<URI, Integer> sitemapResponses,
+        java.util.Set<String> processedSitemaps,
+        boolean completeSitemapInventory,
+        com.crawlsight.model.MetadataThresholds metadataThresholds,
+        ArchitectureEvidence architecture) {
+    private static final JsonMapper JSON =
+            JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
     static AuditSnapshot read(Path path) throws IOException {
         try (var input = Files.newInputStream(path)) {
             return fromJson(JSON.readTree(input));
         } catch (IOException | JacksonException | IllegalArgumentException exception) {
-            throw new IOException("Could not read audit report " + path + ": " + exception.getMessage(), exception);
+            throw new IOException(
+                    "Could not read audit report " + path + ": " + exception.getMessage(),
+                    exception);
         }
     }
 
@@ -42,11 +50,19 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
         Map<Key, Finding> findings = new LinkedHashMap<>();
         for (JsonNode row : array(report.path("findings"), "findings")) {
             JsonNode key = row.path("key");
-            var finding = new Finding(new Key(text(key, "rule"), CrawlEvidence.url(text(key, "source")),
-                    text(key, "target"), text(key, "qualifier")), text(row, "message"),
-                    row.path("severity").asString(null), row.path("category").asString(null),
-                    row.path("evidence"));
-            findings.merge(finding.key(), finding, (first, second) -> first.unverified() ? second : first);
+            var finding =
+                    new Finding(
+                            new Key(
+                                    text(key, "rule"),
+                                    CrawlEvidence.url(text(key, "source")),
+                                    text(key, "target"),
+                                    text(key, "qualifier")),
+                            text(row, "message"),
+                            row.path("severity").asString(null),
+                            row.path("category").asString(null),
+                            row.path("evidence"));
+            findings.merge(
+                    finding.key(), finding, (first, second) -> first.unverified() ? second : first);
         }
 
         Map<URI, JsonNode> coverage = new HashMap<>();
@@ -70,19 +86,31 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
         var documents = sitemap.path("documents");
         var processed = new java.util.HashSet<String>();
         for (var document : documents) {
-            if ("PROCESSED".equals(document.path("state").asString("")) && document.path("url").isString()) {
+            if ("PROCESSED".equals(document.path("state").asString(""))
+                    && document.path("url").isString()) {
                 processed.add(document.path("url").asString());
             }
         }
-        var completeInventory = documents.isArray() && !processed.isEmpty() && documents.values().stream().allMatch(document -> {
-            String state = document.path("state").asString("");
-            return "ABSENT".equals(state) || ("PROCESSED".equals(state) && document.path("detail").isNull());
-        }) && !sitemap.path("discoveryIncomplete").asBoolean(true);
+        var completeInventory =
+                documents.isArray()
+                        && !processed.isEmpty()
+                        && documents.values().stream()
+                                .allMatch(
+                                        document -> {
+                                            String state = document.path("state").asString("");
+                                            return "ABSENT".equals(state)
+                                                    || ("PROCESSED".equals(state)
+                                                            && document.path("detail").isNull());
+                                        })
+                        && !sitemap.path("discoveryIncomplete").asBoolean(true);
         var metadata = scope.path("metadataThresholds");
         com.crawlsight.model.MetadataThresholds thresholds;
         try {
-            thresholds = metadata.isMissingNode() || metadata.isNull() ? com.crawlsight.model.MetadataThresholds.DEFAULT
-                    : JSON.treeToValue(metadata, com.crawlsight.model.MetadataThresholds.class);
+            thresholds =
+                    metadata.isMissingNode() || metadata.isNull()
+                            ? com.crawlsight.model.MetadataThresholds.DEFAULT
+                            : JSON.treeToValue(
+                                    metadata, com.crawlsight.model.MetadataThresholds.class);
         } catch (JacksonException | IllegalArgumentException exception) {
             thresholds = null;
         }
@@ -92,13 +120,24 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
             sitemapScope.remove("metadataThresholds");
             sitemapScope.remove("architectureDepthThreshold");
         }
-        return new AuditSnapshot(findings, new CrawlEvidence(coverage), startOrigin(report.path("startUrl")),
-                sitemapScope, sitemapResponses, processed, completeInventory, thresholds, new ArchitectureEvidence(report.path("architecture"), scope));
+        return new AuditSnapshot(
+                findings,
+                new CrawlEvidence(coverage),
+                startOrigin(report.path("startUrl")),
+                sitemapScope,
+                sitemapResponses,
+                processed,
+                completeInventory,
+                thresholds,
+                new ArchitectureEvidence(report.path("architecture"), scope));
     }
 
     boolean compatibleSitemap(AuditSnapshot other) {
-        return sitemapScope != null && sitemapScope.isObject() && sitemapScope.equals(other.sitemapScope)
-                && startOrigin != null && startOrigin.equals(other.startOrigin);
+        return sitemapScope != null
+                && sitemapScope.isObject()
+                && sitemapScope.equals(other.sitemapScope)
+                && startOrigin != null
+                && startOrigin.equals(other.startOrigin);
     }
 
     boolean verifiedSitemapEvidence(Finding finding) {
@@ -107,14 +146,17 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
             return completeSitemapInventory && processedSitemaps.contains(key.source().toString());
         }
         if (key.rule().equals("SITEMAP_DUPLICATE_URL")) {
-            return completeSitemapInventory && processedSitemaps.contains(finding.evidence().path("sitemap").asString(""))
-                    && processedSitemaps.contains(finding.evidence().path("firstSitemap").asString(""));
+            return completeSitemapInventory
+                    && processedSitemaps.contains(finding.evidence().path("sitemap").asString(""))
+                    && processedSitemaps.contains(
+                            finding.evidence().path("firstSitemap").asString(""));
         }
         Integer status = sitemapResponses.get(key.source());
         if (status == null) return false;
         return switch (key.rule()) {
             case "SITEMAP_URL_4XX", "SITEMAP_URL_5XX", "SITEMAP_URL_REDIRECT" -> true;
-            case "SITEMAP_URL_NOINDEX", "SITEMAP_URL_CANONICAL_ELSEWHERE" -> status >= 200 && status < 300;
+            case "SITEMAP_URL_NOINDEX", "SITEMAP_URL_CANONICAL_ELSEWHERE" ->
+                    status >= 200 && status < 300;
             default -> false;
         };
     }
@@ -148,7 +190,8 @@ record AuditSnapshot(Map<Key, Finding> findings, CrawlEvidence coverage, URI sta
     record Finding(Key key, String message, String severity, String category, JsonNode evidence) {
         boolean unverified() {
             return evidence.path("outcome").asString("").equals("UNVERIFIED")
-                    || key.rule().equals("HREFLANG_RECIPROCITY") && message.equals("target not verified");
+                    || key.rule().equals("HREFLANG_RECIPROCITY")
+                            && message.equals("target not verified");
         }
     }
 }

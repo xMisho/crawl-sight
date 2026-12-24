@@ -9,8 +9,8 @@ export function useHistoryFreshness(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled || !data) return;
-    const completed = new Set(data.filter(job => job.state === 'COMPLETED').map(job => job.id));
-    const hasNewAudit = [...completed].some(id => !previous.current.has(id));
+    const completed = new Set(data.filter((job) => job.state === 'COMPLETED').map((job) => job.id));
+    const hasNewAudit = [...completed].some((id) => !previous.current.has(id));
     previous.current = completed;
     if (!hasNewAudit) return;
     void cache.invalidateQueries({ queryKey: ['history', 'websites'] });

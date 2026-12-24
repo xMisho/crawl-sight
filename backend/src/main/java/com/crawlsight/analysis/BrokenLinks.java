@@ -3,6 +3,7 @@ package com.crawlsight.analysis;
 import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;

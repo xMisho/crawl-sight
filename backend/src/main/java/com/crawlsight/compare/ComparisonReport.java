@@ -1,6 +1,7 @@
 package com.crawlsight.compare;
 
 import com.crawlsight.model.SeoFinding.Key;
+
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
@@ -10,7 +11,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 public record ComparisonReport(CrawlComparison.Result result, List<ChangeEvidence> evidence) {
-    static ComparisonReport from(CrawlComparison.Result result, AuditSnapshot before, AuditSnapshot after) {
+    static ComparisonReport from(
+            CrawlComparison.Result result, AuditSnapshot before, AuditSnapshot after) {
         List<ChangeEvidence> evidence = new ArrayList<>();
         for (var change : result.changes()) {
             Key key = change.key();
@@ -19,10 +21,13 @@ public record ComparisonReport(CrawlComparison.Result result, List<ChangeEvidenc
             Set<URI> urls = new TreeSet<>();
             urls.add(key.source());
             // Some rule keys contain a raw declaration rather than a URL.
-            if (!key.target().isEmpty() && !key.rule().equals("INVALID_HREFLANG")) addUrl(urls, key.target());
+            if (!key.target().isEmpty() && !key.rule().equals("INVALID_HREFLANG"))
+                addUrl(urls, key.target());
             addAffectedUrls(urls, earlier);
             addAffectedUrls(urls, later);
-            evidence.add(new ChangeEvidence(change, side(before, earlier, urls), side(after, later, urls)));
+            evidence.add(
+                    new ChangeEvidence(
+                            change, side(before, earlier, urls), side(after, later, urls)));
         }
         return new ComparisonReport(result, List.copyOf(evidence));
     }
@@ -30,12 +35,17 @@ public record ComparisonReport(CrawlComparison.Result result, List<ChangeEvidenc
     private static JsonNode findingEvidence(AuditSnapshot snapshot, Key key) {
         var finding = snapshot.findings().get(key);
         return finding == null || finding.evidence().isMissingNode()
-                ? snapshot.architecture().observation(key) : finding.evidence();
+                ? snapshot.architecture().observation(key)
+                : finding.evidence();
     }
 
     private static Side side(AuditSnapshot snapshot, JsonNode evidence, Set<URI> urls) {
-        return new Side(snapshot.startOrigin(), evidence, urls.stream()
-                .map(url -> new Observation(url, snapshot.coverage().observation(url))).toList());
+        return new Side(
+                snapshot.startOrigin(),
+                evidence,
+                urls.stream()
+                        .map(url -> new Observation(url, snapshot.coverage().observation(url)))
+                        .toList());
     }
 
     private static void addAffectedUrls(Set<URI> urls, JsonNode evidence) {

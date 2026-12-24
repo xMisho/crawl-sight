@@ -1,9 +1,12 @@
 package com.crawlsight.inspection;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import com.crawlsight.http.HttpFetcher;
 import com.crawlsight.model.PageInspection;
-
 import com.sun.net.httpserver.HttpServer;
+
 import org.junit.jupiter.api.Test;
 
 import java.net.InetSocketAddress;
@@ -11,15 +14,13 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 class PageInspectorTest {
     private final HttpFetcher fetcher = new HttpFetcher();
 
     @Test
     void readsHtmlMetadataAndKeepsUniqueSameOriginLinks() throws Exception {
-        String html = """
+        String html =
+                """
                 <!doctype html>
                 <html><head>
                   <title>Café CrawlSight</title>
@@ -35,32 +36,69 @@ class PageInspectorTest {
                 """;
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try {
-            server.createContext("/nested/page", exchange -> {
-                try (exchange) {
-                    byte[] body = html.getBytes(StandardCharsets.ISO_8859_1);
-                    exchange.getResponseHeaders().set("Content-Type", "text/html; charset=ISO-8859-1");
-                    exchange.sendResponseHeaders(200, body.length);
-                    exchange.getResponseBody().write(body);
-                }
-            });
+            server.createContext(
+                    "/nested/page",
+                    exchange -> {
+                        try (exchange) {
+                            byte[] body = html.getBytes(StandardCharsets.ISO_8859_1);
+                            exchange.getResponseHeaders()
+                                    .set("Content-Type", "text/html; charset=ISO-8859-1");
+                            exchange.sendResponseHeaders(200, body.length);
+                            exchange.getResponseBody().write(body);
+                        }
+                    });
             server.start();
             String origin = "http://127.0.0.1:" + server.getAddress().getPort();
 
-            PageInspection page = new PageInspector(fetcher, new HtmlPageParser()).inspect(URI.create(origin + "/nested/page"));
+            PageInspection page =
+                    new PageInspector(fetcher, new HtmlPageParser())
+                            .inspect(URI.create(origin + "/nested/page"));
 
-            assertEquals(new PageInspection(200, "Café CrawlSight", "Sample page", List.of(
-                    new PageInspection.Heading("h1", "Welcome"),
-                    new PageInspection.Heading("h2", "Details")
-            ), origin + "/canonical", List.of(origin + "/guide"), true, List.of(),
-                    List.of(new PageInspection.UrlDeclaration("/canonical", URI.create(origin + "/canonical"))),
-                    List.of(), List.of(), List.of(), null,
-                    new com.crawlsight.model.ContentMetrics(1, 1, 15, 11, 9,
-                            "5dfb836ed9e32f241333ccf39fd1b9befe0d970f81e243fcf6a17e2ca5ad3846",
-                            0, List.of(), null, null, false),
-                    new PageInspection.LinkObservations(List.of(
-                            new PageInspection.InternalLink(URI.create(origin + "/guide"), 2, 0, List.of(
-                                    new PageInspection.Anchor("Guide", "Guide"),
-                                    new PageInspection.Anchor("Guide again", "Guide again")))), false)), page);
+            assertEquals(
+                    new PageInspection(
+                            200,
+                            "Café CrawlSight",
+                            "Sample page",
+                            List.of(
+                                    new PageInspection.Heading("h1", "Welcome"),
+                                    new PageInspection.Heading("h2", "Details")),
+                            origin + "/canonical",
+                            List.of(origin + "/guide"),
+                            true,
+                            List.of(),
+                            List.of(
+                                    new PageInspection.UrlDeclaration(
+                                            "/canonical", URI.create(origin + "/canonical"))),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            null,
+                            new com.crawlsight.model.ContentMetrics(
+                                    1,
+                                    1,
+                                    15,
+                                    11,
+                                    9,
+                                    "5dfb836ed9e32f241333ccf39fd1b9befe0d970f81e243fcf6a17e2ca5ad3846",
+                                    0,
+                                    List.of(),
+                                    null,
+                                    null,
+                                    false),
+                            new PageInspection.LinkObservations(
+                                    List.of(
+                                            new PageInspection.InternalLink(
+                                                    URI.create(origin + "/guide"),
+                                                    2,
+                                                    0,
+                                                    List.of(
+                                                            new PageInspection.Anchor(
+                                                                    "Guide", "Guide"),
+                                                            new PageInspection.Anchor(
+                                                                    "Guide again",
+                                                                    "Guide again")))),
+                                    false)),
+                    page);
         } finally {
             server.stop(0);
         }
@@ -70,20 +108,36 @@ class PageInspectorTest {
     void reportsRedirectWithoutFetchingItsDestination() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try {
-            server.createContext("/redirect", exchange -> {
-                try (exchange) {
-                    exchange.getResponseHeaders().set("Location", "/destination");
-                    exchange.getResponseHeaders().add("X-Robots-Tag", "noindex");
-                    exchange.getResponseHeaders().add("X-Robots-Tag", "googlebot: nofollow");
-                    exchange.sendResponseHeaders(302, -1);
-                }
-            });
+            server.createContext(
+                    "/redirect",
+                    exchange -> {
+                        try (exchange) {
+                            exchange.getResponseHeaders().set("Location", "/destination");
+                            exchange.getResponseHeaders().add("X-Robots-Tag", "noindex");
+                            exchange.getResponseHeaders()
+                                    .add("X-Robots-Tag", "googlebot: nofollow");
+                            exchange.sendResponseHeaders(302, -1);
+                        }
+                    });
             server.start();
             URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/redirect");
 
-            assertEquals(new PageInspection(302, "", "", List.of(), "", List.of(), false, List.of(),
-                            List.of(), List.of(), List.of(), List.of("noindex", "googlebot: nofollow"),
-                            new PageInspection.UrlDeclaration("/destination", url.resolve("/destination"))),
+            assertEquals(
+                    new PageInspection(
+                            302,
+                            "",
+                            "",
+                            List.of(),
+                            "",
+                            List.of(),
+                            false,
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of(),
+                            List.of("noindex", "googlebot: nofollow"),
+                            new PageInspection.UrlDeclaration(
+                                    "/destination", url.resolve("/destination"))),
                     new PageInspector(fetcher, new HtmlPageParser()).inspect(url));
         } finally {
             server.stop(0);
@@ -92,7 +146,10 @@ class PageInspectorTest {
 
     @Test
     void rejectsNonHttpUrls() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new PageInspector(fetcher, new HtmlPageParser()).inspect(URI.create("file:///tmp/page.html")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new PageInspector(fetcher, new HtmlPageParser())
+                                .inspect(URI.create("file:///tmp/page.html")));
     }
 }

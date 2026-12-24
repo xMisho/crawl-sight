@@ -4,6 +4,7 @@ import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.PageInspection;
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -63,9 +64,15 @@ public class HreflangReciprocity implements SeoRule {
                 URI target = CrawlUrls.normalize(alternate.target());
                 Set<URI> returnTargets = targetsByPage.get(target);
                 if (returnTargets == null) {
-                    findings.add(new Finding(Outcome.UNVERIFIED, source, target, alternate.language()));
+                    findings.add(
+                            new Finding(Outcome.UNVERIFIED, source, target, alternate.language()));
                 } else if (!returnTargets.contains(source)) {
-                    findings.add(new Finding(Outcome.MISSING_RETURN_LINK, source, target, alternate.language()));
+                    findings.add(
+                            new Finding(
+                                    Outcome.MISSING_RETURN_LINK,
+                                    source,
+                                    target,
+                                    alternate.language()));
                 }
             }
         }
@@ -87,7 +94,8 @@ public class HreflangReciprocity implements SeoRule {
         return List.copyOf(findings);
     }
 
-    public record InvalidDeclaration(URI source, PageInspection.InvalidHreflang declaration) implements SeoFinding {
+    public record InvalidDeclaration(URI source, PageInspection.InvalidHreflang declaration)
+            implements SeoFinding {
         @Override
         public Key key() {
             return new Key(INVALID_DECLARATION, source, declaration.href(), declaration.language());
@@ -105,20 +113,28 @@ public class HreflangReciprocity implements SeoRule {
 
         @Override
         public Map<String, ?> evidence() {
-            return Map.of("language", declaration.language(), "href", declaration.href(), "reason", declaration.reason());
+            return Map.of(
+                    "language",
+                    declaration.language(),
+                    "href",
+                    declaration.href(),
+                    "reason",
+                    declaration.reason());
         }
     }
 
-    public record Finding(Outcome outcome, URI source, URI target, String language) implements SeoFinding {
+    public record Finding(Outcome outcome, URI source, URI target, String language)
+            implements SeoFinding {
         @Override
         public Key key() {
-            return new Key(RECIPROCITY, source, target.toASCIIString(),
-                    language.toLowerCase(Locale.ROOT));
+            return new Key(
+                    RECIPROCITY, source, target.toASCIIString(), language.toLowerCase(Locale.ROOT));
         }
 
         @Override
         public Classification classification() {
-            return new Classification(outcome == Outcome.UNVERIFIED ? Severity.INFO : Severity.MEDIUM,
+            return new Classification(
+                    outcome == Outcome.UNVERIFIED ? Severity.INFO : Severity.MEDIUM,
                     Category.INTERNATIONAL_SEO);
         }
 

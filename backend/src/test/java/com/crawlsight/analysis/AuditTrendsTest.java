@@ -1,15 +1,18 @@
 package com.crawlsight.analysis;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.charset.StandardCharsets;
-import static org.junit.jupiter.api.Assertions.*;
 
 class AuditTrendsTest {
     @Test
     void distinctUrlsAndEvidenceAcrossEqualSizedCrawls() {
-        var data = """
+        var data =
+                """
                 {"configuration":{"maxPages":7},"coverage":{"urls":[
                   {"url":"a","state":"FETCHED","statusCode":200,"html":{"metaRobots":[],"xRobotsTags":[]}},
                   {"url":"b","state":"FETCHED","statusCode":200,"html":{"metaRobots":["noindex"]}},
@@ -34,7 +37,11 @@ class AuditTrendsTest {
         assertEquals(1, point.clientErrors());
         assertEquals(1, point.serverErrors());
         assertTrue(point.warnings().stream().anyMatch(s -> s.contains("incomplete")));
-        var changed = trends.add(data.replace("\"f\"", "\"g\"").replace("maxPages\":7", "maxPages\":8").getBytes(StandardCharsets.UTF_8));
+        var changed =
+                trends.add(
+                        data.replace("\"f\"", "\"g\"")
+                                .replace("maxPages\":7", "maxPages\":8")
+                                .getBytes(StandardCharsets.UTF_8));
         assertTrue(changed.warnings().stream().anyMatch(s -> s.contains("settings")));
         assertTrue(changed.warnings().stream().anyMatch(s -> s.contains("Observed URLs")));
     }
@@ -46,8 +53,15 @@ class AuditTrendsTest {
         assertEquals(1, point.noindex());
         assertEquals(1, point.affected());
         for (var issue : ActionPlan.derive(bytes).issues()) {
-            assertTrue(point.issues().contains(new AuditTrends.IssueCount(issue.rule(), issue.priority(),
-                    issue.findingCount(), issue.affectedCount(), issue.unverifiedCount())));
+            assertTrue(
+                    point.issues()
+                            .contains(
+                                    new AuditTrends.IssueCount(
+                                            issue.rule(),
+                                            issue.priority(),
+                                            issue.findingCount(),
+                                            issue.affectedCount(),
+                                            issue.unverifiedCount())));
         }
     }
 }

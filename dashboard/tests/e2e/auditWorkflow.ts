@@ -6,8 +6,16 @@ import { strFromU8, unzipSync } from 'fflate';
 export async function download(page: Page, format: string) {
   const pending = page.waitForEvent('download', { timeout: 15000 });
   await page.getByRole('button', { name: 'Download ' + format, exact: true }).click();
-  return Promise.race([pending, page.locator('.field-error[role=alert]').first().innerText({ timeout: 16000 })
-    .then(message => { throw Error(message); })]);
+  return Promise.race([
+    pending,
+    page
+      .locator('.field-error[role=alert]')
+      .first()
+      .innerText({ timeout: 16000 })
+      .then((message) => {
+        throw Error(message);
+      }),
+  ]);
 }
 
 export async function pdfPages(bytes: Uint8Array, links: string[] = []) {
@@ -18,8 +26,14 @@ export async function pdfPages(bytes: Uint8Array, links: string[] = []) {
     for (let page = 1; page <= document.numPages; page++) {
       const pdfPage = await document.getPage(page);
       const content = await pdfPage.getTextContent();
-      for (const annotation of await pdfPage.getAnnotations()) if (annotation.unsafeUrl) links.push(annotation.unsafeUrl);
-      pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' ').replace(/\s+/g, ' '));
+      for (const annotation of await pdfPage.getAnnotations())
+        if (annotation.unsafeUrl) links.push(annotation.unsafeUrl);
+      pages.push(
+        content.items
+          .map((item) => ('str' in item ? item.str : ''))
+          .join(' ')
+          .replace(/\s+/g, ' '),
+      );
     }
     return pages;
   } finally {
@@ -32,7 +46,7 @@ export async function verifyAuditWorkflow(page: Page, source: string) {
   const tab = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await tab('Action Plan');
   const issue = page.getByRole('button', { name: /Missing page title/ });
-  if (await issue.getAttribute('aria-expanded') !== 'true') await issue.click();
+  if ((await issue.getAttribute('aria-expanded')) !== 'true') await issue.click();
   await expect(page.locator('.plan-detail')).toContainText('Why P2?');
   await page.locator('.plan-detail .recommendation summary').click();
   const verification = 'Inspect the delivered head for a single descriptive title.';
@@ -56,8 +70,16 @@ export async function verifyAuditWorkflow(page: Page, source: string) {
       expect(pages[0]).toContain('TECHNICAL SEO');
       expect(pages.slice(1).join(' ')).not.toContain('TECHNICAL SEO');
       expect(links).toContain(source);
-      for (const phrase of ['Workflow validation', 'Executive assessment', 'Detailed findings',
-        'Prioritized action plan', 'P2 Missing page title', 'How to verify', verification]) expect(pages.join(' ')).toContain(phrase);
+      for (const phrase of [
+        'Workflow validation',
+        'Executive assessment',
+        'Detailed findings',
+        'Prioritized action plan',
+        'P2 Missing page title',
+        'How to verify',
+        verification,
+      ])
+        expect(pages.join(' ')).toContain(phrase);
       expect(pages.at(-1)).toContain('Verification checklist');
       await file.saveAs(test.info().outputPath('workflow.pdf'));
     } else if (format === 'xlsx') {
@@ -69,9 +91,13 @@ export async function verifyAuditWorkflow(page: Page, source: string) {
       expect(bytes.toString()).toContain(verification);
     } else {
       const data = JSON.parse(bytes.toString());
-      expect(data.actions).toContainEqual(expect.objectContaining({
-        rule: 'MISSING_PAGE_TITLE', priority: 'P2', example: expect.objectContaining({ source, verification: [verification] }),
-      }));
+      expect(data.actions).toContainEqual(
+        expect.objectContaining({
+          rule: 'MISSING_PAGE_TITLE',
+          priority: 'P2',
+          example: expect.objectContaining({ source, verification: [verification] }),
+        }),
+      );
       expect(data.tables['Affected URLs'].rows).toContainEqual(['P2', 'MISSING_PAGE_TITLE', source]);
     }
   }

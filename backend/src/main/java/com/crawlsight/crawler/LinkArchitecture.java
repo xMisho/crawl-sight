@@ -13,20 +13,50 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-public record LinkArchitecture(List<URI> seeds, int depthThreshold, boolean truncated, boolean incomplete,
-                               Map<Integer, Integer> depthDistribution, Summary summary, List<Page> pages, List<Edge> edges) {
+public record LinkArchitecture(
+        List<URI> seeds,
+        int depthThreshold,
+        boolean truncated,
+        boolean incomplete,
+        Map<Integer, Integer> depthDistribution,
+        Summary summary,
+        List<Page> pages,
+        List<Edge> edges) {
     static final int MAX_EDGES = 4_000;
     private static final int MAX_PAGES = 10_000;
 
-    public record Summary(int observedUrls, int reachableUrls, int distinctEdges, long occurrences,
-                          long potentialOrphans, long insufficientOrphanEvidence) {}
+    public record Summary(
+            int observedUrls,
+            int reachableUrls,
+            int distinctEdges,
+            long occurrences,
+            long potentialOrphans,
+            long insufficientOrphanEvidence) {}
 
-    public record Page(URI url, boolean inspected, Integer depth, int incomingPages, long incomingOccurrences,
-                       int outgoingTargets, long outgoingOccurrences, String orphanAssessment) {}
-    public record Edge(URI source, URI target, long occurrences, long emptyOccurrences, List<Anchor> anchors) {}
+    public record Page(
+            URI url,
+            boolean inspected,
+            Integer depth,
+            int incomingPages,
+            long incomingOccurrences,
+            int outgoingTargets,
+            long outgoingOccurrences,
+            String orphanAssessment) {}
 
-    static LinkArchitecture build(List<SiteCrawler.CrawlEntry> entries, List<URI> seeds, CrawlScope.Rules rules,
-                                  SitemapCoverage sitemap, boolean incomplete, int threshold) {
+    public record Edge(
+            URI source,
+            URI target,
+            long occurrences,
+            long emptyOccurrences,
+            List<Anchor> anchors) {}
+
+    static LinkArchitecture build(
+            List<SiteCrawler.CrawlEntry> entries,
+            List<URI> seeds,
+            CrawlScope.Rules rules,
+            SitemapCoverage sitemap,
+            boolean incomplete,
+            int threshold) {
         var graph = new LinkedHashMap<URI, Node>();
         var sitemapUrls = new HashSet<URI>();
         boolean truncated = false;
@@ -48,7 +78,8 @@ public record LinkArchitecture(List<URI> seeds, int depthThreshold, boolean trun
             }
             var page = entry.page();
             if (page == null || page.statusCode() >= 500) incomplete = true;
-            if (page == null || !page.html() || page.statusCode() < 200 || page.statusCode() >= 300) continue;
+            if (page == null || !page.html() || page.statusCode() < 200 || page.statusCode() >= 300)
+                continue;
             var links = page.linkObservations();
             if (links == null) {
                 incomplete = true;
@@ -73,12 +104,14 @@ public record LinkArchitecture(List<URI> seeds, int depthThreshold, boolean trun
                 }
                 edge.add(observation);
                 source.outgoingOccurrences += observation.occurrences();
-                if (edge.target != source) edge.target.incomingOccurrences += observation.occurrences();
+                if (edge.target != source)
+                    edge.target.incomingOccurrences += observation.occurrences();
             }
         }
         for (var row : sitemap == null ? List.<SitemapCoverage.UrlEvidence>of() : sitemap.urls()) {
             Cancellation.check();
-            if (row.declaration().exclusion() == null && node(graph, row.declaration().url()) == null) truncated = true;
+            if (row.declaration().exclusion() == null
+                    && node(graph, row.declaration().url()) == null) truncated = true;
         }
         var queue = new ArrayDeque<Node>();
         for (URI seed : seeds) {
@@ -105,21 +138,58 @@ public record LinkArchitecture(List<URI> seeds, int depthThreshold, boolean trun
             Cancellation.check();
             if (source.depth != null) depthDistribution.merge(source.depth, 1, Integer::sum);
             String orphan = null;
-            if (sitemapUrls.contains(source.url) && source.incomingPages == 0 && source.depth == null) {
-                orphan = incomplete || !source.inspected ? "INSUFFICIENT_EVIDENCE" : "POTENTIAL_ORPHAN";
+            if (sitemapUrls.contains(source.url)
+                    && source.incomingPages == 0
+                    && source.depth == null) {
+                orphan =
+                        incomplete || !source.inspected
+                                ? "INSUFFICIENT_EVIDENCE"
+                                : "POTENTIAL_ORPHAN";
             }
-            pages.add(new Page(source.url, source.inspected, source.depth, source.incomingPages,
-                    source.incomingOccurrences, source.outgoing.size(), source.outgoingOccurrences, orphan));
+            pages.add(
+                    new Page(
+                            source.url,
+                            source.inspected,
+                            source.depth,
+                            source.incomingPages,
+                            source.incomingOccurrences,
+                            source.outgoing.size(),
+                            source.outgoingOccurrences,
+                            orphan));
             for (var edge : source.outgoing.values()) {
-                edges.add(new Edge(source.url, edge.target.url, edge.total, edge.empty, List.copyOf(edge.anchors)));
+                edges.add(
+                        new Edge(
+                                source.url,
+                                edge.target.url,
+                                edge.total,
+                                edge.empty,
+                                List.copyOf(edge.anchors)));
             }
         }
-        var summary = new Summary(pages.size(), depthDistribution.values().stream().mapToInt(Integer::intValue).sum(),
-                edges.size(), edges.stream().mapToLong(Edge::occurrences).sum(),
-                pages.stream().filter(page -> "POTENTIAL_ORPHAN".equals(page.orphanAssessment())).count(),
-                pages.stream().filter(page -> "INSUFFICIENT_EVIDENCE".equals(page.orphanAssessment())).count());
-        return new LinkArchitecture(List.copyOf(seeds), threshold, truncated, incomplete,
-                Map.copyOf(depthDistribution), summary, List.copyOf(pages), List.copyOf(edges));
+        var summary =
+                new Summary(
+                        pages.size(),
+                        depthDistribution.values().stream().mapToInt(Integer::intValue).sum(),
+                        edges.size(),
+                        edges.stream().mapToLong(Edge::occurrences).sum(),
+                        pages.stream()
+                                .filter(page -> "POTENTIAL_ORPHAN".equals(page.orphanAssessment()))
+                                .count(),
+                        pages.stream()
+                                .filter(
+                                        page ->
+                                                "INSUFFICIENT_EVIDENCE"
+                                                        .equals(page.orphanAssessment()))
+                                .count());
+        return new LinkArchitecture(
+                List.copyOf(seeds),
+                threshold,
+                truncated,
+                incomplete,
+                Map.copyOf(depthDistribution),
+                summary,
+                List.copyOf(pages),
+                List.copyOf(edges));
     }
 
     private static Node node(Map<URI, Node> graph, URI url) {

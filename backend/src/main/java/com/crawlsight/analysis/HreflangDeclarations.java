@@ -4,6 +4,7 @@ import com.crawlsight.Cancellation;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.PageInspection.Hreflang;
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -36,13 +37,22 @@ public final class HreflangDeclarations implements SeoRule {
             URI source = CrawlUrls.normalize(page.url());
             var declarations = page.inspection().hreflang();
             if (missingSelfReference(source, declarations)) {
-                findings.add(new Finding(MISSING_SELF, source, "", Map.of("hreflang", declarations)));
+                findings.add(
+                        new Finding(MISSING_SELF, source, "", Map.of("hreflang", declarations)));
             }
             for (var entry : destinationsByLanguage(declarations).entrySet()) {
                 Cancellation.check();
                 if (entry.getValue().size() > 1) {
-                    findings.add(new Finding(CONFLICT, source, entry.getKey(),
-                            Map.of("language", entry.getKey(), "destinations", List.copyOf(entry.getValue()))));
+                    findings.add(
+                            new Finding(
+                                    CONFLICT,
+                                    source,
+                                    entry.getKey(),
+                                    Map.of(
+                                            "language",
+                                            entry.getKey(),
+                                            "destinations",
+                                            List.copyOf(entry.getValue()))));
                 }
             }
         }
@@ -50,22 +60,28 @@ public final class HreflangDeclarations implements SeoRule {
     }
 
     public static boolean missingSelfReference(URI source, List<Hreflang> declarations) {
-        return !declarations.isEmpty() && declarations.stream()
-                .peek(declaration -> Cancellation.check())
-                .noneMatch(declaration -> CrawlUrls.normalize(declaration.target()).equals(source));
+        return !declarations.isEmpty()
+                && declarations.stream()
+                        .peek(declaration -> Cancellation.check())
+                        .noneMatch(
+                                declaration ->
+                                        CrawlUrls.normalize(declaration.target()).equals(source));
     }
 
     public static Map<String, SortedSet<URI>> destinationsByLanguage(List<Hreflang> declarations) {
         Map<String, SortedSet<URI>> targets = new TreeMap<>();
         for (var declaration : declarations) {
             Cancellation.check();
-            targets.computeIfAbsent(declaration.language().toLowerCase(Locale.ROOT), ignored -> new TreeSet<>())
+            targets.computeIfAbsent(
+                            declaration.language().toLowerCase(Locale.ROOT),
+                            ignored -> new TreeSet<>())
                     .add(CrawlUrls.normalize(declaration.target()));
         }
         return targets;
     }
 
-    public record Finding(String rule, URI source, String language, Map<String, ?> evidence) implements SeoFinding {
+    public record Finding(String rule, URI source, String language, Map<String, ?> evidence)
+            implements SeoFinding {
         @Override
         public Key key() {
             return new Key(rule, source, "", language);
@@ -78,7 +94,9 @@ public final class HreflangDeclarations implements SeoRule {
 
         @Override
         public String message() {
-            return rule.equals(MISSING_SELF) ? "Missing hreflang self-reference" : "Conflicting hreflang declarations";
+            return rule.equals(MISSING_SELF)
+                    ? "Missing hreflang self-reference"
+                    : "Conflicting hreflang declarations";
         }
     }
 }

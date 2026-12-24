@@ -2,6 +2,7 @@ package com.crawlsight.api.jobs;
 
 import com.crawlsight.analysis.ActionPlan;
 import com.crawlsight.api.ApiErrorController.ApiError;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -36,7 +37,10 @@ public class CrawlJobController {
         }
         int maxPages = CrawlJobService.pageBudget(request.maxPages(), request.preset());
         long delayMillis = request.delayMillis() == null ? 1000 : request.delayMillis();
-        var job = jobs.submit(URI.create(request.url()), new CrawlJobService.CrawlOptions(maxPages, delayMillis, request.scope()));
+        var job =
+                jobs.submit(
+                        URI.create(request.url()),
+                        new CrawlJobService.CrawlOptions(maxPages, delayMillis, request.scope()));
         return ResponseEntity.accepted().location(URI.create("/api/v1/jobs/" + job.id())).body(job);
     }
 
@@ -46,7 +50,9 @@ public class CrawlJobController {
     }
 
     @GetMapping("/limits")
-    public CrawlJobService.Budget limits() { return jobs.budget(); }
+    public CrawlJobService.Budget limits() {
+        return jobs.budget();
+    }
 
     @GetMapping("/{id}")
     public CrawlJob status(@PathVariable UUID id) {
@@ -68,10 +74,13 @@ public class CrawlJobController {
             @PathVariable UUID id,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages") String collection,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "pages")
+                    String collection,
             @org.springframework.web.bind.annotation.RequestParam(required = false) String url,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "recorded") String order) {
-        return com.crawlsight.api.ArchitectureResource.page(jobs.report(id), page, size, collection, url, order);
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "recorded")
+                    String order) {
+        return com.crawlsight.api.ArchitectureResource.page(
+                jobs.report(id), page, size, collection, url, order);
     }
 
     @GetMapping("/{id}/report/architecture/export")
@@ -92,7 +101,10 @@ public class CrawlJobController {
     @ExceptionHandler(CrawlJobService.ReportUnavailable.class)
     ResponseEntity<ApiError> reportUnavailable(CrawlJobService.ReportUnavailable failure) {
         if (failure.code == CrawlJob.ErrorCode.REPORT_SIZE_LIMIT_EXCEEDED) {
-            return error(409, failure.code.name(), "The report exceeded 8 MiB. Reduce the page budget or narrow the crawl scope.");
+            return error(
+                    409,
+                    failure.code.name(),
+                    "The report exceeded 8 MiB. Reduce the page budget or narrow the crawl scope.");
         }
         return error(409, "REPORT_UNAVAILABLE", "This job has no completed report.");
     }
@@ -117,10 +129,14 @@ public class CrawlJobController {
         return error(503, "DESTINATION_VALIDATION_UNAVAILABLE", exception.getMessage());
     }
 
-    @ExceptionHandler({org.springframework.dao.DataAccessException.class,
-            org.springframework.transaction.TransactionException.class, CrawlJobService.ExecutionUnavailable.class})
+    @ExceptionHandler({
+        org.springframework.dao.DataAccessException.class,
+        org.springframework.transaction.TransactionException.class,
+        CrawlJobService.ExecutionUnavailable.class
+    })
     ResponseEntity<ApiError> persistenceUnavailable() {
-        return error(503, "JOB_STORAGE_UNAVAILABLE", "The job database is temporarily unavailable.");
+        return error(
+                503, "JOB_STORAGE_UNAVAILABLE", "The job database is temporarily unavailable.");
     }
 
     @ExceptionHandler(com.crawlsight.persistence.CrawlHistory.StorageQuotaExceeded.class)
@@ -130,18 +146,32 @@ public class CrawlJobController {
 
     @ExceptionHandler(CrawlJobService.BudgetExceeded.class)
     ResponseEntity<ApiError> pageBudgetExceeded() {
-        return error(400, "INVALID_CRAWL_CONFIGURATION",
-                "This server allows up to " + jobs.budget().maxPages() + " pages per crawl. Reduce the page limit and try again.");
+        return error(
+                400,
+                "INVALID_CRAWL_CONFIGURATION",
+                "This server allows up to "
+                        + jobs.budget().maxPages()
+                        + " pages per crawl. Reduce the page limit and try again.");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidConfiguration() {
-        return error(400, "INVALID_CRAWL_CONFIGURATION", "Provide an absolute HTTP(S) URL and valid crawl limits.");
+        return error(
+                400,
+                "INVALID_CRAWL_CONFIGURATION",
+                "Provide an absolute HTTP(S) URL and valid crawl limits.");
     }
 
     private static ResponseEntity<ApiError> error(int status, String code, String message) {
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(code, message));
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiError(code, message));
     }
 
-    public record CrawlRequest(String url, Integer maxPages, Long delayMillis, CrawlJobService.Preset preset, com.crawlsight.crawler.CrawlScope scope) {}
+    public record CrawlRequest(
+            String url,
+            Integer maxPages,
+            Long delayMillis,
+            CrawlJobService.Preset preset,
+            com.crawlsight.crawler.CrawlScope scope) {}
 }

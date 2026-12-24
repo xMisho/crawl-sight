@@ -6,7 +6,11 @@ const submittedAt = '2026-12-15T10:00:00Z';
 
 function snapshot(state: string, attemptedPages = 0) {
   return {
-    id, destination, state, submittedAt, maxPages: 20,
+    id,
+    destination,
+    state,
+    submittedAt,
+    maxPages: 20,
     startedAt: state === 'QUEUED' ? null : submittedAt,
     finishedAt: ['QUEUED', 'RUNNING'].includes(state) ? null : '2026-12-15T10:00:05Z',
     reason: state === 'TIMED_OUT' ? 'Execution deadline exceeded.' : null,
@@ -14,24 +18,32 @@ function snapshot(state: string, attemptedPages = 0) {
   };
 }
 
-test('validates, submits, observes progress, stops polling, and opens the completed report', async ({ page }) => {
+test('validates, submits, observes progress, stops polling, and opens the completed report', async ({
+  page,
+}) => {
   let requests = 0;
   let completed = false;
   await page.clock.install();
-  await page.route('**/api/v1/jobs', route => {
+  await page.route('**/api/v1/jobs', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: [] });
     expect(route.request().method()).toBe('POST');
     expect(route.request().postDataJSON()).toEqual({ url: destination, maxPages: 20, delayMillis: 1000 });
     return route.fulfill({ status: 202, json: snapshot('QUEUED') });
   });
-  await page.route(`**/api/v1/jobs/${id}`, route => {
+  await page.route(`**/api/v1/jobs/${id}`, (route) => {
     requests++;
     return route.fulfill({ json: completed ? snapshot('COMPLETED', 4) : snapshot('RUNNING', 3) });
   });
-  await page.route(`**/api/v1/jobs/${id}/report`, route => route.fulfill({ json: {
-    schemaVersion: 1, startUrl: destination, findings: [],
-    coverage: { discoveredUrls: 0, discoveryTruncated: false, queueTruncated: false, urls: [] },
-  } }));
+  await page.route(`**/api/v1/jobs/${id}/report`, (route) =>
+    route.fulfill({
+      json: {
+        schemaVersion: 1,
+        startUrl: destination,
+        findings: [],
+        coverage: { discoveredUrls: 0, discoveryTruncated: false, queueTruncated: false, urls: [] },
+      },
+    }),
+  );
   await page.goto('/dashboard/');
   await page.getByRole('button', { name: 'New crawl' }).click();
   await page.getByRole('button', { name: 'Start crawl' }).click();
@@ -58,8 +70,8 @@ test('validates, submits, observes progress, stops polling, and opens the comple
 for (const terminal of ['CANCELLED', 'COMPLETED']) {
   test(`cancellation confirmation follows the server result ${terminal}`, async ({ page }) => {
     let calls = 0;
-    await page.route(`**/api/v1/jobs/${id}`, route => route.fulfill({ json: snapshot('RUNNING', 2) }));
-    await page.route(`**/api/v1/jobs/${id}/cancel`, route => {
+    await page.route(`**/api/v1/jobs/${id}`, (route) => route.fulfill({ json: snapshot('RUNNING', 2) }));
+    await page.route(`**/api/v1/jobs/${id}/cancel`, (route) => {
       expect(route.request().method()).toBe('POST');
       calls++;
       return route.fulfill({ json: snapshot(terminal, 2) });
@@ -71,15 +83,17 @@ for (const terminal of ['CANCELLED', 'COMPLETED']) {
     expect(calls).toBe(0);
     await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByText(terminal === 'COMPLETED' ? 'Completed' : 'Cancelled', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(terminal === 'COMPLETED' ? 'Completed' : 'Cancelled', { exact: true }),
+    ).toBeVisible();
     expect(calls).toBe(1);
     await expect(page.getByRole('button', { name: 'Cancel crawl' })).toHaveCount(0);
   });
 }
 
 test('lists crawl states and timestamps and displays a timeout reason', async ({ page }) => {
-  await page.route('**/api/v1/jobs', route => route.fulfill({ json: [snapshot('TIMED_OUT', 2)] }));
-  await page.route(`**/api/v1/jobs/${id}`, route => route.fulfill({ json: snapshot('TIMED_OUT', 2) }));
+  await page.route('**/api/v1/jobs', (route) => route.fulfill({ json: [snapshot('TIMED_OUT', 2)] }));
+  await page.route(`**/api/v1/jobs/${id}`, (route) => route.fulfill({ json: snapshot('TIMED_OUT', 2) }));
   await page.goto('/dashboard/crawls');
   const table = page.getByRole('table', { name: 'Crawl jobs' });
   await expect(table.getByText('Timed out', { exact: true })).toBeVisible();
@@ -99,9 +113,11 @@ test('renders a real backend destination rejection inside the dialog', async ({ 
 
 test('an expired cached job stops displaying its outdated controls', async ({ page }) => {
   let expired = false;
-  await page.route(`**/api/v1/jobs/${id}`, route => expired
-    ? route.fulfill({ status: 404, json: { code: 'JOB_NOT_FOUND', message: 'No retained job.' } })
-    : route.fulfill({ json: snapshot('RUNNING') }));
+  await page.route(`**/api/v1/jobs/${id}`, (route) =>
+    expired
+      ? route.fulfill({ status: 404, json: { code: 'JOB_NOT_FOUND', message: 'No retained job.' } })
+      : route.fulfill({ json: snapshot('RUNNING') }),
+  );
   await page.goto(`/dashboard/crawls/${id}`);
   await expect(page.getByRole('button', { name: 'Cancel crawl' })).toBeVisible();
   expired = true;

@@ -5,6 +5,7 @@ import com.crawlsight.analysis.AdvancedAudit;
 import com.crawlsight.analysis.Indexability;
 import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.model.SeoFinding.Key;
+
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
@@ -29,25 +30,53 @@ final class AdvancedResolution {
         var limits = snapshot.metadataThresholds();
         try {
             return switch (rule) {
-                case SHORT_TITLE -> limits != null && lengthWithin(metrics, "titleLength", limits.minTitle(), Integer.MAX_VALUE);
-                case LONG_TITLE -> limits != null && lengthWithin(metrics, "titleLength", 0, limits.maxTitle());
-                case SHORT_META_DESCRIPTION -> limits != null && lengthWithin(metrics, "descriptionLength", limits.minDescription(), Integer.MAX_VALUE);
-                case LONG_META_DESCRIPTION -> limits != null && lengthWithin(metrics, "descriptionLength", 0, limits.maxDescription());
+                case SHORT_TITLE ->
+                        limits != null
+                                && lengthWithin(
+                                        metrics,
+                                        "titleLength",
+                                        limits.minTitle(),
+                                        Integer.MAX_VALUE);
+                case LONG_TITLE ->
+                        limits != null
+                                && lengthWithin(metrics, "titleLength", 0, limits.maxTitle());
+                case SHORT_META_DESCRIPTION ->
+                        limits != null
+                                && lengthWithin(
+                                        metrics,
+                                        "descriptionLength",
+                                        limits.minDescription(),
+                                        Integer.MAX_VALUE);
+                case LONG_META_DESCRIPTION ->
+                        limits != null
+                                && lengthWithin(
+                                        metrics, "descriptionLength", 0, limits.maxDescription());
                 case MULTIPLE_TITLES -> number(metrics, "titleCount", 1, 1);
                 case MULTIPLE_META_DESCRIPTIONS -> number(metrics, "descriptionCount", 1, 1);
-                case POTENTIALLY_THIN_CONTENT -> number(metrics, "wordCount", 100, Integer.MAX_VALUE);
+                case POTENTIALLY_THIN_CONTENT ->
+                        number(metrics, "wordCount", 100, Integer.MAX_VALUE);
                 case IMAGE_MISSING_ALT -> number(metrics, "missingAltCount", 0, 0);
                 case MISSING_HTML_LANGUAGE -> languagePresent(metrics);
-                case INVALID_HTML_LANGUAGE -> languagePresent(metrics) && metrics.has("languageProblem")
-                        && metrics.path("languageProblem").isNull();
-                case POTENTIAL_SOFT_404 -> status(coverage.observation(source)) == 404
-                        || status(coverage.observation(source)) == 410
-                        || number(metrics, "wordCount", 100, Integer.MAX_VALUE)
-                        || metrics != null && metrics.path("soft404Indicator").isBoolean()
-                        && !metrics.path("soft404Indicator").asBoolean();
-                case EXACT_DUPLICATE_CONTENT -> differentContent(metrics, coverage.successfulHtml(CrawlEvidence.url(key.target())));
-                case CANONICAL_TARGET_NOINDEX, CANONICAL_TARGET_ROBOTS_BLOCKED, INTERNAL_LINK_5XX,
-                        HREFLANG_TARGET_NOINDEX, HREFLANG_CANONICAL_CONFLICT -> relationResolved(rule, key, coverage, html);
+                case INVALID_HTML_LANGUAGE ->
+                        languagePresent(metrics)
+                                && metrics.has("languageProblem")
+                                && metrics.path("languageProblem").isNull();
+                case POTENTIAL_SOFT_404 ->
+                        status(coverage.observation(source)) == 404
+                                || status(coverage.observation(source)) == 410
+                                || number(metrics, "wordCount", 100, Integer.MAX_VALUE)
+                                || metrics != null
+                                        && metrics.path("soft404Indicator").isBoolean()
+                                        && !metrics.path("soft404Indicator").asBoolean();
+                case EXACT_DUPLICATE_CONTENT ->
+                        differentContent(
+                                metrics, coverage.successfulHtml(CrawlEvidence.url(key.target())));
+                case CANONICAL_TARGET_NOINDEX,
+                        CANONICAL_TARGET_ROBOTS_BLOCKED,
+                        INTERNAL_LINK_5XX,
+                        HREFLANG_TARGET_NOINDEX,
+                        HREFLANG_CANONICAL_CONFLICT ->
+                        relationResolved(rule, key, coverage, html);
                 case CANONICAL_CHAIN -> pathResolved(source, coverage, true, true);
                 case CANONICAL_LOOP -> pathResolved(source, coverage, true, false);
                 case REDIRECT_CHAIN -> pathResolved(source, coverage, false, true);
@@ -69,7 +98,9 @@ final class AdvancedResolution {
     }
 
     private static boolean languagePresent(JsonNode metrics) {
-        return metrics != null && metrics.path("language").isString() && !metrics.path("language").asString().isBlank();
+        return metrics != null
+                && metrics.path("language").isString()
+                && !metrics.path("language").asString().isBlank();
     }
 
     private static boolean differentContent(JsonNode source, JsonNode target) {
@@ -79,14 +110,17 @@ final class AdvancedResolution {
         return a.isString() && b.isString() && !a.asString().equals(b.asString());
     }
 
-    private static boolean relationResolved(AdvancedAudit.Rule rule, Key key, CrawlEvidence coverage, JsonNode html) {
+    private static boolean relationResolved(
+            AdvancedAudit.Rule rule, Key key, CrawlEvidence coverage, JsonNode html) {
         if (html == null) return false;
         URI target = CrawlEvidence.url(key.target());
-        boolean present = switch (rule) {
-            case HREFLANG_TARGET_NOINDEX, HREFLANG_CANONICAL_CONFLICT -> hasHreflang(html.path("hreflang"), target, key.qualifier());
-            case INTERNAL_LINK_5XX -> hasUrl(html.path("internalLinks"), target);
-            default -> hasUrl(html.path("canonicalDestinations"), target);
-        };
+        boolean present =
+                switch (rule) {
+                    case HREFLANG_TARGET_NOINDEX, HREFLANG_CANONICAL_CONFLICT ->
+                            hasHreflang(html.path("hreflang"), target, key.qualifier());
+                    case INTERNAL_LINK_5XX -> hasUrl(html.path("internalLinks"), target);
+                    default -> hasUrl(html.path("canonicalDestinations"), target);
+                };
         if (!present) return true;
         int status = status(coverage.observation(target));
         return switch (rule) {
@@ -96,8 +130,11 @@ final class AdvancedResolution {
                 var observed = coverage.successfulHtml(target);
                 if (observed == null) yield false;
                 var destinations = observed.path("canonicalDestinations");
-                yield destinations.isArray() && (destinations.isEmpty()
-                        || destinations.size() == 1 && hasUrl(destinations, target));
+                yield destinations.isArray()
+                        && (destinations.isEmpty()
+                                || destinations.size() == 1
+                                        && hasUrl(
+                                                destinations, CrawlUrls.canonicalIdentity(target)));
             }
             default -> noNoindex(target, coverage);
         };
@@ -112,7 +149,8 @@ final class AdvancedResolution {
         return !Indexability.directives(meta, texts(tags)).noindex();
     }
 
-    private static boolean pathResolved(URI source, CrawlEvidence coverage, boolean canonical, boolean chain) {
+    private static boolean pathResolved(
+            URI source, CrawlEvidence coverage, boolean canonical, boolean chain) {
         var visited = new HashSet<URI>();
         URI cursor = source;
         for (int hops = 0; hops <= AdvancedAudit.MAX_HOPS && visited.add(cursor); hops++) {
@@ -121,7 +159,10 @@ final class AdvancedResolution {
                 var html = coverage.successfulHtml(cursor);
                 if (html == null) return false;
                 var targets = texts(html.path("canonicalDestinations"));
-                if (targets.isEmpty() || targets.size() == 1 && CrawlEvidence.url(targets.getFirst()).equals(cursor)) {
+                if (targets.isEmpty()
+                        || targets.size() == 1
+                                && CrawlEvidence.url(targets.getFirst())
+                                        .equals(CrawlUrls.canonicalIdentity(cursor))) {
                     return !chain || hops < 2;
                 }
                 if (targets.size() != 1) return false;
@@ -141,8 +182,11 @@ final class AdvancedResolution {
     }
 
     private static int status(JsonNode row) {
-        return row != null && "FETCHED".equals(row.path("state").asString("")) && row.path("statusCode").isIntegralNumber()
-                ? row.path("statusCode").asInt() : 0;
+        return row != null
+                        && "FETCHED".equals(row.path("state").asString(""))
+                        && row.path("statusCode").isIntegralNumber()
+                ? row.path("statusCode").asInt()
+                : 0;
     }
 
     private static boolean hasHreflang(JsonNode rows, URI target, String language) {
@@ -151,8 +195,11 @@ final class AdvancedResolution {
         for (var row : rows) {
             var name = row.path("language");
             var url = row.path("target");
-            if (!name.isString() || !url.isString()) throw new IllegalArgumentException("Incomplete hreflang evidence.");
-            present |= name.asString().equalsIgnoreCase(language) && CrawlEvidence.url(url.asString()).equals(target);
+            if (!name.isString() || !url.isString())
+                throw new IllegalArgumentException("Incomplete hreflang evidence.");
+            present |=
+                    name.asString().equalsIgnoreCase(language)
+                            && CrawlEvidence.url(url.asString()).equals(target);
         }
         return present;
     }

@@ -8,7 +8,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
 final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
-    private final HttpResponse.BodySubscriber<byte[]> body = HttpResponse.BodySubscribers.ofByteArray();
+    private final HttpResponse.BodySubscriber<byte[]> body =
+            HttpResponse.BodySubscribers.ofByteArray();
     private final int limit;
     private int remaining;
     private Flow.Subscription subscription;

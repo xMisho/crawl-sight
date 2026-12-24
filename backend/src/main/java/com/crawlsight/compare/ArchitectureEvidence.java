@@ -3,6 +3,7 @@ package com.crawlsight.compare;
 import com.crawlsight.Cancellation;
 import com.crawlsight.analysis.ArchitectureAudit.Rule;
 import com.crawlsight.model.SeoFinding.Key;
+
 import tools.jackson.databind.JsonNode;
 
 import java.util.Arrays;
@@ -12,8 +13,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 final class ArchitectureEvidence {
-    private static final Map<String, Rule> RULES = Arrays.stream(Rule.values())
-            .collect(Collectors.toUnmodifiableMap(Rule::name, Function.identity()));
+    private static final Map<String, Rule> RULES =
+            Arrays.stream(Rule.values())
+                    .collect(Collectors.toUnmodifiableMap(Rule::name, Function.identity()));
 
     private final JsonNode graph;
     private final JsonNode scope;
@@ -29,7 +31,9 @@ final class ArchitectureEvidence {
         }
         for (var edge : graph.path("edges")) {
             Cancellation.check();
-            links.put(new Edge(edge.path("source").asString(""), edge.path("target").asString("")), edge);
+            links.put(
+                    new Edge(edge.path("source").asString(""), edge.path("target").asString("")),
+                    edge);
         }
     }
 
@@ -38,7 +42,8 @@ final class ArchitectureEvidence {
     }
 
     boolean compatible(ArchitectureEvidence other) {
-        return available() && other.available()
+        return available()
+                && other.available()
                 && graph.path("seeds").equals(other.graph.path("seeds"))
                 && graph.path("depthThreshold").equals(other.graph.path("depthThreshold"))
                 && scope.equals(other.scope);
@@ -51,11 +56,13 @@ final class ArchitectureEvidence {
         var edge = links.get(new Edge(key.source().toString(), key.target()));
         return switch (rule) {
             case POTENTIAL_ORPHAN_PAGE -> source.path("incomingPages").asInt(0) > 0;
-            case EXCESSIVE_CRAWL_DEPTH -> source.path("depth").isIntegralNumber()
-                    && source.path("depth").asInt() <= graph.path("depthThreshold").asInt();
+            case EXCESSIVE_CRAWL_DEPTH ->
+                    source.path("depth").isIntegralNumber()
+                            && source.path("depth").asInt() <= graph.path("depthThreshold").asInt();
             case FEW_INCOMING_INTERNAL_LINKS -> source.path("incomingPages").asInt(0) > 1;
-            case EMPTY_INTERNAL_LINK_ANCHOR -> !graph.path("truncated").asBoolean(true)
-                    && (edge == null || edge.path("emptyOccurrences").asLong(-1) == 0);
+            case EMPTY_INTERNAL_LINK_ANCHOR ->
+                    !graph.path("truncated").asBoolean(true)
+                            && (edge == null || edge.path("emptyOccurrences").asLong(-1) == 0);
             case INTERNAL_LINKING_OPPORTUNITY -> edge != null;
         };
     }
@@ -77,8 +84,10 @@ final class ArchitectureEvidence {
     }
 
     private boolean available() {
-        return graph.path("pages").isArray() && graph.path("edges").isArray()
-                && graph.path("depthThreshold").isIntegralNumber() && graph.path("seeds").isArray();
+        return graph.path("pages").isArray()
+                && graph.path("edges").isArray()
+                && graph.path("depthThreshold").isIntegralNumber()
+                && graph.path("seeds").isArray();
     }
 
     private record Edge(String source, String target) {}

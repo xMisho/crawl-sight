@@ -3,16 +3,32 @@ import type { Trend } from '../../api/history';
 import { progressCounts, recurring, technicalChanges, trendPoints } from './trends';
 
 function audit(affected: number, priority: 'P2' | 'P3' = 'P3', unverified = 0): Trend {
-  return { jobId: String(affected), finishedAt: '2026-12-01T00:00:00Z', metrics: {
-    findings: affected, affected, affectedByPriority: { [priority]: affected }, states: { FETCHED: 8 },
-    severities: { LOW: affected }, eligible: 6, noindex: 1, unknown: 0, clientErrors: 1, serverErrors: 0,
-    warnings: [], issues: [{ rule: 'MISSING_CANONICAL', priority, findings: affected, affected, unverified }],
-  } };
+  return {
+    jobId: String(affected),
+    finishedAt: '2026-12-01T00:00:00Z',
+    metrics: {
+      findings: affected,
+      affected,
+      affectedByPriority: { [priority]: affected },
+      states: { FETCHED: 8 },
+      severities: { LOW: affected },
+      eligible: 6,
+      noindex: 1,
+      unknown: 0,
+      clientErrors: 1,
+      serverErrors: 0,
+      warnings: [],
+      issues: [{ rule: 'MISSING_CANONICAL', priority, findings: affected, affected, unverified }],
+    },
+  };
 }
 
 it('filters the issue series without removing audits or changing technical totals', () => {
   const points = trendPoints([audit(3), audit(4, 'P2')], 'P2');
-  expect(points.map(p => [p.affected, p.findings, p.P2, p.eligible])).toEqual([[0,0,0,6], [4,4,1,6]]);
+  expect(points.map((p) => [p.affected, p.findings, p.P2, p.eligible])).toEqual([
+    [0, 0, 0, 6],
+    [4, 4, 1, 6],
+  ]);
   expect(recurring(points)).toEqual([]);
 });
 
@@ -25,10 +41,17 @@ it('only signals growth for consecutive confirmed observations in the latest pai
 });
 
 it('uses earlier priorities for fixes and distinguishes new observations from confirmed regressions', () => {
-  const counts = { MISSING_CANONICAL: { RESOLVED: 2, NEW: 3, STILL_PRESENT: 1, UNVERIFIED: 4, CONFIRMED_NEW: 1 } };
-  const before = audit(3), after = audit(4, 'P2');
+  const counts = {
+    MISSING_CANONICAL: { RESOLVED: 2, NEW: 3, STILL_PRESENT: 1, UNVERIFIED: 4, CONFIRMED_NEW: 1 },
+  };
+  const before = audit(3),
+    after = audit(4, 'P2');
   expect(progressCounts(counts, before, after, 'P3')).toEqual({
-    RESOLVED: 2, NEW: 0, STILL_PRESENT: 0, UNVERIFIED: 0, CONFIRMED_NEW: 0,
+    RESOLVED: 2,
+    NEW: 0,
+    STILL_PRESENT: 0,
+    UNVERIFIED: 0,
+    CONFIRMED_NEW: 0,
   });
   expect(progressCounts(counts, before, after, 'P2')).toEqual({ ...counts.MISSING_CANONICAL, RESOLVED: 0 });
 });

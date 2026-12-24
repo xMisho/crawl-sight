@@ -1,6 +1,7 @@
 package com.crawlsight.analysis;
 
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;

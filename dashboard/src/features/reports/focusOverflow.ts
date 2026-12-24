@@ -13,11 +13,20 @@ export function focusOverflow(element: HTMLElement | null) {
     if (event.target !== element || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const { scrollTop, scrollLeft } = element;
     switch (event.key) {
-      case 'ArrowDown': element.scrollTop += 40; break;
-      case 'ArrowUp': element.scrollTop -= 40; break;
-      case 'ArrowRight': element.scrollLeft += 40; break;
-      case 'ArrowLeft': element.scrollLeft -= 40; break;
-      default: return;
+      case 'ArrowDown':
+        element.scrollTop += 40;
+        break;
+      case 'ArrowUp':
+        element.scrollTop -= 40;
+        break;
+      case 'ArrowRight':
+        element.scrollLeft += 40;
+        break;
+      case 'ArrowLeft':
+        element.scrollLeft -= 40;
+        break;
+      default:
+        return;
     }
     // Allow normal page navigation at the ends of the region.
     if (scrollTop !== element.scrollTop || scrollLeft !== element.scrollLeft) event.preventDefault();
