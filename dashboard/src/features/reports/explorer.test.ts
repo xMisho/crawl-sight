@@ -6,11 +6,22 @@ import { indexability, observations } from './explorer';
 
 const url = 'https://example.test/';
 const fixture = {
-  schemaVersion: 1, startUrl: url, findings: [],
+  schemaVersion: 1,
+  startUrl: url,
+  findings: [],
   configuration: { maxPages: 1000, maxDiscoveredUrls: 10000, maxPendingUrls: 200, delayMillis: 100 },
   coverage: {
-    discoveredUrls: 1, discoveryTruncated: false, queueTruncated: false,
-    urls: [{ url, state: 'FETCHED', statusCode: 200, html: { internalLinks: [url + 'next'], contentMetrics: { wordCount: 42 } } }],
+    discoveredUrls: 1,
+    discoveryTruncated: false,
+    queueTruncated: false,
+    urls: [
+      {
+        url,
+        state: 'FETCHED',
+        statusCode: 200,
+        html: { internalLinks: [url + 'next'], contentMetrics: { wordCount: 42 } },
+      },
+    ],
     filteredUrls: [{ url: url + 'next', reason: 'DEPTH' }],
   },
 };
@@ -34,13 +45,30 @@ it('distinguishes HTTP errors, redirects, robots and header directives', () => {
 
 it('preserves zero and false settings and trims empty list entries for both forms', () => {
   expect(cleanScope({})).toBeUndefined();
-  expect(cleanScope({ maxDepth: 0, sitemaps: { enabled: false, urls: [' ', ' ' + url] } }))
-    .toEqual({ maxDepth: 0, sitemaps: { enabled: false, urls: [url] } });
+  expect(cleanScope({ maxDepth: 0, sitemaps: { enabled: false, urls: [' ', ' ' + url] } })).toEqual({
+    maxDepth: 0,
+    sitemaps: { enabled: false, urls: [url] },
+  });
 });
 
 it('warns on incompatible scope even with identical observed URLs', () => {
-  const scoped = (scope: object) => decodeReport({ ...fixture, configuration: { ...fixture.configuration, scope } }).report;
+  const scoped = (scope: object) =>
+    decodeReport({ ...fixture, configuration: { ...fixture.configuration, scope } }).report;
   const before = scoped({ maxDepth: 4, architectureDepthThreshold: 2 });
   expect(coverageWarnings(before, scoped({ architectureDepthThreshold: 2, maxDepth: 4 }))).toEqual([]);
   expect(coverageWarnings(before, scoped({ maxDepth: 3 }))).toHaveLength(1);
+});
+
+it('uses generic and Googlebot restrictions without applying unrelated crawler scopes', () => {
+  const entry = {
+    url,
+    state: 'FETCHED' as const,
+    statusCode: 200,
+    html: { internalLinks: [], metaRobots: ['index'] },
+  };
+  expect(indexability({ ...entry, xRobotsTags: ['bingbot: follow, noindex'] })).toBe('Eligible');
+  expect(indexability({ ...entry, xRobotsTags: ['bingbot: index, googlebot: none'] })).toBe('Noindex');
+  expect(
+    indexability({ ...entry, html: { ...entry.html, metaRobots: ['googlebot: follow, NOINDEX'] } }),
+  ).toBe('Noindex');
 });

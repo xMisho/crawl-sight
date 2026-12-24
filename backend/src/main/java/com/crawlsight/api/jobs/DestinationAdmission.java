@@ -15,12 +15,18 @@ final class DestinationAdmission implements AutoCloseable {
     private final Duration timeout;
     private final ThreadPoolExecutor resolvers;
 
-    DestinationAdmission(DestinationPolicy policy, int workers, int queueCapacity, Duration timeout) {
+    DestinationAdmission(
+            DestinationPolicy policy, int workers, int queueCapacity, Duration timeout) {
         this.policy = policy;
         this.timeout = timeout;
-        resolvers = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(queueCapacity),
-                Thread.ofPlatform().daemon().name("crawlsight-dns-", 0).factory());
+        resolvers =
+                new ThreadPoolExecutor(
+                        workers,
+                        workers,
+                        0,
+                        TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<>(queueCapacity),
+                        Thread.ofPlatform().daemon().name("crawlsight-dns-", 0).factory());
     }
 
     DestinationPolicy.ApprovedDestination approve(URI url) {

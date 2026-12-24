@@ -2,11 +2,11 @@ package com.crawlsight.analysis;
 
 import com.crawlsight.Cancellation;
 import com.crawlsight.model.SeoFinding;
+
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -18,8 +18,8 @@ public final class Indexability implements SeoRule {
     public static final String NOINDEX = "NOINDEX";
     public static final String CONFLICT = "CONFLICTING_INDEXABILITY";
 
-    private static final Set<String> PARAMETER_DIRECTIVES = Set.of(
-            "max-snippet", "max-image-preview", "max-video-preview", "unavailable_after");
+    private static final Set<String> PARAMETER_DIRECTIVES =
+            Set.of("max-snippet", "max-image-preview", "max-video-preview", "unavailable_after");
 
     @Override
     public List<Descriptor> descriptors() {
@@ -38,63 +38,56 @@ public final class Indexability implements SeoRule {
             var headers = page.inspection().xRobotsTags();
             var directives = directives(meta, headers);
             if (directives.noindex()) findings.add(new Finding(NOINDEX, page.url(), meta, headers));
-            if (directives.conflicting()) findings.add(new Finding(CONFLICT, page.url(), meta, headers));
+            if (directives.conflicting())
+                findings.add(new Finding(CONFLICT, page.url(), meta, headers));
         }
         return findings;
     }
 
     public static Directives directives(List<String> meta, List<String> headers) {
-        Map<String, Set<String>> scopes = new HashMap<>();
-        Set<String> general = scopes.computeIfAbsent("", ignored -> new HashSet<>());
+        Set<String> effective = new HashSet<>();
         for (String value : meta) {
-            Cancellation.check();
-            for (String token : value.split(",")) {
+            String content = value.strip().toLowerCase(Locale.ROOT);
+            if (content.startsWith("googlebot:"))
+                content = content.substring("googlebot:".length());
+            for (String part : content.split(",")) {
                 Cancellation.check();
-                add(general, token.strip().toLowerCase(Locale.ROOT));
+                add(effective, part.strip());
             }
         }
         for (String value : headers) {
-            Cancellation.check();
-            String scope = "";
+            // A named crawler applies to subsequent comma-separated directives in this header only.
+            boolean applies = true;
             for (String part : value.toLowerCase(Locale.ROOT).split(",")) {
                 Cancellation.check();
                 String token = part.strip();
                 int colon = token.indexOf(':');
                 if (colon >= 0) {
                     String prefix = token.substring(0, colon).strip();
-                    String directive = token.substring(colon + 1).strip();
-                    if (!prefix.matches("[a-z0-9_-]+") || PARAMETER_DIRECTIVES.contains(prefix)) {
+                    if (!prefix.matches("[a-z0-9_-]+") || PARAMETER_DIRECTIVES.contains(prefix))
                         continue;
-                    }
-                    scope = prefix;
-                    token = directive;
+                    applies = prefix.equals("googlebot");
+                    token = token.substring(colon + 1).strip();
                 }
-                add(scopes.computeIfAbsent(scope, ignored -> new HashSet<>()), token);
+                if (applies) add(effective, token);
             }
         }
-        boolean noindex = false;
-        boolean conflict = false;
-        for (Set<String> scoped : scopes.values()) {
-            Cancellation.check();
-            boolean blocks = scoped.contains("noindex") || general.contains("noindex");
-            boolean allows = scoped.contains("index") || general.contains("index");
-            noindex |= blocks;
-            conflict |= blocks && allows;
-        }
-        return new Directives(noindex, conflict);
+        boolean blocked = effective.contains("noindex");
+        return new Directives(blocked, blocked && effective.contains("index"));
     }
 
     private static void add(Set<String> directives, String token) {
         switch (token) {
             case "index", "all" -> directives.add("index");
             case "noindex", "none" -> directives.add("noindex");
-            default -> { }
+            default -> {}
         }
     }
 
     public record Directives(boolean noindex, boolean conflicting) {}
 
-    public record Finding(String rule, URI source, List<String> metaRobots, List<String> xRobotsTags)
+    public record Finding(
+            String rule, URI source, List<String> metaRobots, List<String> xRobotsTags)
             implements SeoFinding {
         @Override
         public Key key() {
@@ -103,12 +96,15 @@ public final class Indexability implements SeoRule {
 
         @Override
         public Classification classification() {
-            return new Classification(rule.equals(NOINDEX) ? Severity.INFO : Severity.MEDIUM, Category.ON_PAGE);
+            return new Classification(
+                    rule.equals(NOINDEX) ? Severity.INFO : Severity.MEDIUM, Category.ON_PAGE);
         }
 
         @Override
         public String message() {
-            return rule.equals(NOINDEX) ? "Noindex directive" : "Conflicting indexability directives";
+            return rule.equals(NOINDEX)
+                    ? "Noindex directive"
+                    : "Conflicting indexability directives";
         }
 
         @Override

@@ -11,9 +11,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 final class HreflangLanguageCodes {
-    private static final Pattern TAG = Pattern.compile("([a-z]{2})(?:-([a-z]{4}))?(?:-([a-z]{2}))?");
+    private static final Pattern TAG =
+            Pattern.compile("([a-z]{2})(?:-([a-z]{4}))?(?:-([a-z]{2}))?");
     private static final Set<String> LANGUAGES = loadCodes("iso639-1.txt");
-    private static final Set<String> REGIONS = Locale.getISOCountries(Locale.IsoCountryCode.PART1_ALPHA2);
+    private static final Set<String> REGIONS =
+            Locale.getISOCountries(Locale.IsoCountryCode.PART1_ALPHA2);
     private static final Set<String> SCRIPTS = loadCodes("iso15924.txt");
 
     private HreflangLanguageCodes() {}
@@ -48,12 +50,14 @@ final class HreflangLanguageCodes {
         if (input == null) {
             throw new IllegalStateException("Missing language-code resource: " + resource);
         }
-        try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+        try (var reader =
+                new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
             return reader.lines()
                     .filter(line -> !line.isBlank() && !line.startsWith("#"))
                     .collect(Collectors.toUnmodifiableSet());
         } catch (IOException exception) {
-            throw new UncheckedIOException("Could not load language-code resource: " + resource, exception);
+            throw new UncheckedIOException(
+                    "Could not load language-code resource: " + resource, exception);
         }
     }
 }

@@ -6,6 +6,7 @@ public final class Cancellation {
     private Cancellation() {}
 
     public static void check() {
-        if (Thread.currentThread().isInterrupted()) throw new CancellationException("Execution interrupted.");
+        if (Thread.currentThread().isInterrupted())
+            throw new CancellationException("Execution interrupted.");
     }
 }

@@ -15,7 +15,12 @@ export async function checkInsightLayouts(page: Page) {
       await expect(charts.locator('.recharts-cartesian-grid')).toHaveCount(2);
       await expect(charts.locator('.recharts-legend-wrapper').first()).toBeVisible();
     }
-    await page.screenshot({ path: test.info().outputPath((new URL(page.url()).pathname.split('/')[2] || 'overview') + '-' + theme + '.png'), fullPage: true });
+    await page.screenshot({
+      path: test
+        .info()
+        .outputPath((new URL(page.url()).pathname.split('/')[2] || 'overview') + '-' + theme + '.png'),
+      fullPage: true,
+    });
     await toggle.click();
   }
 }

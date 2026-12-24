@@ -24,10 +24,13 @@ public final class DestinationPolicy {
     // Package-private fixture hook. Production configuration uses the public constructor.
     DestinationPolicy(Resolver resolver, URI fixtureOrigin) {
         this.resolver = Objects.requireNonNull(resolver);
-        if (fixtureOrigin != null && (!fixtureOrigin.equals(CrawlUrls.normalize(fixtureOrigin).resolve("/"))
-                || !"127.0.0.1".equals(fixtureOrigin.getHost()) || !"http".equals(fixtureOrigin.getScheme())
-                || fixtureOrigin.getPort() < 1)) {
-            throw new IllegalArgumentException("A fixture must be an exact HTTP loopback origin with a port.");
+        if (fixtureOrigin != null
+                && (!fixtureOrigin.equals(CrawlUrls.normalize(fixtureOrigin).resolve("/"))
+                        || !"127.0.0.1".equals(fixtureOrigin.getHost())
+                        || !"http".equals(fixtureOrigin.getScheme())
+                        || fixtureOrigin.getPort() < 1)) {
+            throw new IllegalArgumentException(
+                    "A fixture must be an exact HTTP loopback origin with a port.");
         }
         this.fixtureOrigin = fixtureOrigin;
     }
@@ -44,8 +47,12 @@ public final class DestinationPolicy {
         String host = url.getHost().toLowerCase(Locale.ROOT);
         if (host.contains("%")) throw prohibited();
         String name = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
-        if (!host.startsWith("[") && (!name.contains(".") || name.endsWith(".localhost")
-                || name.endsWith(".local") || name.endsWith(".internal") || name.endsWith(".home.arpa"))) {
+        if (!host.startsWith("[")
+                && (!name.contains(".")
+                        || name.endsWith(".localhost")
+                        || name.endsWith(".local")
+                        || name.endsWith(".internal")
+                        || name.endsWith(".home.arpa"))) {
             throw prohibited();
         }
         try {
@@ -61,7 +68,7 @@ public final class DestinationPolicy {
 
     private static InetAddress fixtureAddress() {
         try {
-            return InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+            return InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
         } catch (UnknownHostException exception) {
             throw new AssertionError(exception);
         }
@@ -74,18 +81,26 @@ public final class DestinationPolicy {
         int third = bytes[2] & 255;
         int fourth = bytes[3] & 255;
         if (bytes.length == 4) {
-            return first != 0 && first != 10 && first != 127 && first < 224
+            return first != 0
+                    && first != 10
+                    && first != 127
+                    && first < 224
                     && !(first == 100 && second >= 64 && second <= 127)
                     && !(first == 169 && second == 254)
                     && !(first == 172 && second >= 16 && second <= 31)
-                    && !(first == 192 && (second == 168 || (second == 0 && (third == 0 || third == 2))
-                            || (second == 88 && third == 99)))
-                    && !(first == 198 && (second == 18 || second == 19 || (second == 51 && third == 100)))
+                    && !(first == 192
+                            && (second == 168
+                                    || (second == 0 && (third == 0 || third == 2))
+                                    || (second == 88 && third == 99)))
+                    && !(first == 198
+                            && (second == 18 || second == 19 || (second == 51 && third == 100)))
                     && !(first == 203 && second == 0 && third == 113);
         }
         // Accept global unicast space, excluding special-purpose and transition prefixes.
-        return (first & 0xe0) == 0x20 && !(first == 0x20 && second == 2)
-                && !(first == 0x20 && second == 1
+        return (first & 0xe0) == 0x20
+                && !(first == 0x20 && second == 2)
+                && !(first == 0x20
+                        && second == 1
                         && (third < 2 || (third == 0x0d && fourth == 0xb8)))
                 && !(first == 0x3f && second == 0xff);
     }

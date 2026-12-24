@@ -4,6 +4,7 @@ import com.crawlsight.Cancellation;
 import com.crawlsight.model.PageInspection.Anchor;
 import com.crawlsight.model.PageInspection.InternalLink;
 import com.crawlsight.model.PageInspection.LinkObservations;
+
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
@@ -18,15 +19,25 @@ final class InternalLinks {
 
     private InternalLinks() {}
 
+    static String destination(Element element, URI source) {
+        String href = element.attr("href").strip();
+        if (href.isEmpty() || href.startsWith("#")) return null;
+        String absolute = HtmlPageParser.withoutFragment(element.absUrl("href"));
+        if (!HtmlPageParser.sameOrigin(absolute, source)) return null;
+        // Cloudflare replaces mailto links with a decoder endpoint plus an encoded fragment.
+        String path = URI.create(absolute).getRawPath();
+        if ("/cdn-cgi/l/email-protection".equals(path)
+                || "/cdn-cgi/l/email-protection/".equals(path)) return null;
+        return absolute;
+    }
+
     static LinkObservations observe(Document document, URI source) {
         var links = new LinkedHashMap<URI, Occurrences>();
         boolean truncated = false;
         for (var element : document.select("a[href]")) {
             Cancellation.check();
-            String href = element.attr("href").strip();
-            if (href.isEmpty() || href.startsWith("#")) continue;
-            String absolute = HtmlPageParser.withoutFragment(element.absUrl("href"));
-            if (!HtmlPageParser.sameOrigin(absolute, source)) continue;
+            String absolute = destination(element, source);
+            if (absolute == null) continue;
             URI target = URI.create(absolute);
             var counts = links.get(target);
             if (counts == null) {
@@ -46,9 +57,17 @@ final class InternalLinks {
                 if (!counts.anchors.contains(anchor)) counts.anchors.add(anchor);
             }
         }
-        return new LinkObservations(links.entrySet().stream()
-                .map(e -> new InternalLink(e.getKey(), e.getValue().total, e.getValue().empty,
-                        List.copyOf(e.getValue().anchors))).toList(), truncated);
+        return new LinkObservations(
+                links.entrySet().stream()
+                        .map(
+                                e ->
+                                        new InternalLink(
+                                                e.getKey(),
+                                                e.getValue().total,
+                                                e.getValue().empty,
+                                                List.copyOf(e.getValue().anchors)))
+                        .toList(),
+                truncated);
     }
 
     private static String accessibleName(Document document, Element link, String text) {
@@ -67,7 +86,8 @@ final class InternalLinks {
     }
 
     private static String sample(String text) {
-        return text.substring(0, text.offsetByCodePoints(0, Math.min(80, text.codePointCount(0, text.length()))));
+        return text.substring(
+                0, text.offsetByCodePoints(0, Math.min(80, text.codePointCount(0, text.length()))));
     }
 
     private static final class Occurrences {

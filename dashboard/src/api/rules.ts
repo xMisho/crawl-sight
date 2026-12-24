@@ -8,7 +8,8 @@ export const rulesQuery = queryOptions({
   queryKey: ['seo-rules'],
   queryFn: async ({ signal }) => {
     const result = catalogue.safeParse(await getJson('/rules', signal));
-    if (!result.success) throw new ApiError(200, 'INVALID_RULES', 'The API returned an invalid SEO rule catalogue.');
+    if (!result.success)
+      throw new ApiError(200, 'INVALID_RULES', 'The API returned an invalid SEO rule catalogue.');
     return result.data;
   },
   staleTime: 5 * 60_000,

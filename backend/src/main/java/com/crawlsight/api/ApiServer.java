@@ -1,6 +1,7 @@
 package com.crawlsight.api;
 
 import com.crawlsight.CrawlSightApplication;
+
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -19,15 +20,25 @@ public final class ApiServer {
         try {
             port = requestedPort(args, postgres ? 2 : 1);
         } catch (IllegalArgumentException exception) {
-            System.err.println("Usage: java -jar crawl-sight-0.9.0.jar serve [--postgres] [port]");
+            System.err.println(
+                    "Usage: java -jar "
+                            + com.crawlsight.Release.JAR
+                            + " serve [--postgres] [port]");
             System.err.println("Port must be an integer between 0 and 65535.");
             return 2;
         }
 
-        var settings = new ArrayList<>(List.of("--spring.main.web-application-type=servlet",
-                "--server.address=" + ADDRESS, "--server.port=" + port, "--server.shutdown=graceful",
-                "--server.forward-headers-strategy=none", "--server.servlet.context-path=",
-                "--spring.mvc.servlet.path=/", "--spring.web.resources.add-mappings=false"));
+        var settings =
+                new ArrayList<>(
+                        List.of(
+                                "--spring.main.web-application-type=servlet",
+                                "--server.address=" + ADDRESS,
+                                "--server.port=" + port,
+                                "--server.shutdown=graceful",
+                                "--server.forward-headers-strategy=none",
+                                "--server.servlet.context-path=",
+                                "--spring.mvc.servlet.path=/",
+                                "--spring.web.resources.add-mappings=false"));
         if (postgres) {
             settings.add("--spring.autoconfigure.exclude=");
             settings.add("--crawlsight.postgres=true");
@@ -39,11 +50,12 @@ public final class ApiServer {
             settings.add("--spring.datasource.hikari.data-source-properties.socketTimeout=20");
         }
         try {
-            var context = new SpringApplicationBuilder(CrawlSightApplication.class)
-                    .web(WebApplicationType.SERVLET)
-                    .bannerMode(Banner.Mode.OFF)
-                    .properties("logging.level.root=ERROR")
-                    .run(settings.toArray(String[]::new));
+            var context =
+                    new SpringApplicationBuilder(CrawlSightApplication.class)
+                            .web(WebApplicationType.SERVLET)
+                            .bannerMode(Banner.Mode.OFF)
+                            .properties("logging.level.root=ERROR")
+                            .run(settings.toArray(String[]::new));
             String boundPort = context.getEnvironment().getRequiredProperty("local.server.port");
             System.out.printf("CrawlSight API: http://%s:%s%n", ADDRESS, boundPort);
             return 0;

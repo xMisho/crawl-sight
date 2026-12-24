@@ -1,16 +1,16 @@
 package com.crawlsight.api.jobs;
 
+import com.crawlsight.api.jobs.CrawlJob.State;
+import com.crawlsight.api.jobs.DestinationPolicy.ApprovedDestination;
+import com.crawlsight.crawler.CrawlScope;
+import com.crawlsight.crawler.SiteCrawler.Progress;
 import com.crawlsight.export.AuditJson;
 import com.crawlsight.persistence.CrawlHistory;
 
-import com.crawlsight.api.jobs.CrawlJob.State;
-import com.crawlsight.api.jobs.DestinationPolicy.ApprovedDestination;
-import com.crawlsight.crawler.SiteCrawler.Progress;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 
 import java.net.URI;
-import com.crawlsight.crawler.CrawlScope;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -54,56 +54,109 @@ public final class CrawlJobService implements AutoCloseable {
     private static final long PROGRESS_INTERVAL = TimeUnit.SECONDS.toNanos(1);
 
     public CrawlJobService(DestinationPolicy destinations, Work work, Limits limits) {
-        this(destinations, (destination, options, progress) -> {
-            work.run(destination);
-            return null;
-        }, limits, RETAINED_REPORT_BYTES);
+        this(
+                destinations,
+                (destination, options, progress) -> {
+                    work.run(destination);
+                    return null;
+                },
+                limits,
+                RETAINED_REPORT_BYTES);
     }
 
-    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes) {
+    CrawlJobService(
+            DestinationPolicy destinations,
+            ReportWork work,
+            Limits limits,
+            int retainedReportBytes) {
         this(destinations, work, limits, retainedReportBytes, null);
     }
 
-    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
-                    CrawlHistory history) {
+    CrawlJobService(
+            DestinationPolicy destinations,
+            ReportWork work,
+            Limits limits,
+            int retainedReportBytes,
+            CrawlHistory history) {
         this(destinations, work, limits, retainedReportBytes, history, null);
     }
 
-    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
-                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease) {
+    CrawlJobService(
+            DestinationPolicy destinations,
+            ReportWork work,
+            Limits limits,
+            int retainedReportBytes,
+            CrawlHistory history,
+            CrawlJobConfiguration.ExecutionLease lease) {
         this(destinations, work, limits, retainedReportBytes, history, lease, false);
     }
 
-    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
-                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease, boolean limitOrigin) {
-        this(destinations, work, limits, retainedReportBytes, history, lease, limitOrigin, Budget.DEFAULT);
+    CrawlJobService(
+            DestinationPolicy destinations,
+            ReportWork work,
+            Limits limits,
+            int retainedReportBytes,
+            CrawlHistory history,
+            CrawlJobConfiguration.ExecutionLease lease,
+            boolean limitOrigin) {
+        this(
+                destinations,
+                work,
+                limits,
+                retainedReportBytes,
+                history,
+                lease,
+                limitOrigin,
+                Budget.DEFAULT);
     }
 
-    CrawlJobService(DestinationPolicy destinations, ReportWork work, Limits limits, int retainedReportBytes,
-                    CrawlHistory history, CrawlJobConfiguration.ExecutionLease lease, boolean limitOrigin, Budget budget) {
+    CrawlJobService(
+            DestinationPolicy destinations,
+            ReportWork work,
+            Limits limits,
+            int retainedReportBytes,
+            CrawlHistory history,
+            CrawlJobConfiguration.ExecutionLease lease,
+            boolean limitOrigin,
+            Budget budget) {
         this.lease = lease;
         this.budget = budget;
         this.history = history;
         this.limitOrigin = limitOrigin;
         this.work = Objects.requireNonNull(work);
         this.limits = Objects.requireNonNull(limits);
-        if (retainedReportBytes < 1) throw new IllegalArgumentException("Report retention must be positive.");
+        if (retainedReportBytes < 1)
+            throw new IllegalArgumentException("Report retention must be positive.");
         this.retainedReportBytes = retainedReportBytes;
-        this.destinations = new DestinationAdmission(Objects.requireNonNull(destinations),
-                2, 4, Duration.ofSeconds(3));
-        workers = new ThreadPoolExecutor(limits.workers(), limits.workers(), 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(limits.queueCapacity()),
-                Thread.ofPlatform().name("crawlsight-job-", 0).factory());
-        timers = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("crawlsight-job-timer").factory());
+        this.destinations =
+                new DestinationAdmission(
+                        Objects.requireNonNull(destinations), 2, 4, Duration.ofSeconds(3));
+        workers =
+                new ThreadPoolExecutor(
+                        limits.workers(),
+                        limits.workers(),
+                        0,
+                        TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<>(limits.queueCapacity()),
+                        Thread.ofPlatform().name("crawlsight-job-", 0).factory());
+        timers =
+                new ScheduledThreadPoolExecutor(
+                        1, Thread.ofPlatform().name("crawlsight-job-timer").factory());
         timers.setRemoveOnCancelPolicy(true);
-        persistence = history == null ? null : new ScheduledThreadPoolExecutor(1,
-                Thread.ofPlatform().name("crawlsight-job-persistence").factory());
+        persistence =
+                history == null
+                        ? null
+                        : new ScheduledThreadPoolExecutor(
+                                1,
+                                Thread.ofPlatform().name("crawlsight-job-persistence").factory());
         if (persistence != null) {
             persistence.scheduleWithFixedDelay(this::flushTerminal, 0, 250, TimeUnit.MILLISECONDS);
-            if (lease != null) persistence.scheduleWithFixedDelay(this::pruneExpired, 0, 1, TimeUnit.MINUTES);
+            if (lease != null)
+                persistence.scheduleWithFixedDelay(this::pruneExpired, 0, 1, TimeUnit.MINUTES);
         }
         long sweepMillis = Math.min(limits.retention().toMillis(), 1000);
-        timers.scheduleWithFixedDelay(this::expireRetainedJobs, sweepMillis, sweepMillis, TimeUnit.MILLISECONDS);
+        timers.scheduleWithFixedDelay(
+                this::expireRetainedJobs, sweepMillis, sweepMillis, TimeUnit.MILLISECONDS);
     }
 
     public CrawlJob submit(URI url) {
@@ -130,25 +183,41 @@ public final class CrawlJobService implements AutoCloseable {
 
     private void validateScope(URI url, CrawlScope scope) {
         if (!com.crawlsight.crawler.CrawlUrls.isHttpUrlWithoutCredentials(url)) {
-            throw new IllegalArgumentException("Enter an absolute HTTP(S) URL without credentials.");
+            throw new IllegalArgumentException(
+                    "Enter an absolute HTTP(S) URL without credentials.");
         }
         if (scope.rules(url).seeds(url).size() > budget.maxPending()) {
             throw new IllegalArgumentException("Seeds exceed the frontier budget.");
         }
     }
 
-    private Optional<CrawlJob> submit(URI url, CrawlOptions options, CrawlSchedule schedule, Instant now,
-                                      boolean manualRun) {
+    private Optional<CrawlJob> submit(
+            URI url, CrawlOptions options, CrawlSchedule schedule, Instant now, boolean manualRun) {
         synchronized (lock) {
             requireOpen();
         }
         budget.checkPages(options.maxPages());
-        options = new CrawlOptions(options.maxPages(), options.delayMillis(), budget.maxDiscovered(), budget.maxPending(), options.scope());
+        options =
+                new CrawlOptions(
+                        options.maxPages(),
+                        options.delayMillis(),
+                        budget.maxDiscovered(),
+                        budget.maxPending(),
+                        options.scope());
         validateScope(url, options.scope());
         ApprovedDestination destination = destinations.approve(url);
         UUID id = schedule == null || manualRun ? UUID.randomUUID() : schedule.jobId();
-        var job = new CrawlJob(id, destination.url(), State.QUEUED, schedule == null ? Instant.now() : now,
-                null, null, null, EMPTY_PROGRESS, options.maxPages());
+        var job =
+                new CrawlJob(
+                        id,
+                        destination.url(),
+                        State.QUEUED,
+                        schedule == null ? Instant.now() : now,
+                        null,
+                        null,
+                        null,
+                        EMPTY_PROGRESS,
+                        options.maxPages());
         var entry = new Entry(job, destination, options);
         if (history == null) {
             synchronized (lock) {
@@ -159,19 +228,40 @@ public final class CrawlJobService implements AutoCloseable {
             return Optional.of(job);
         }
         synchronized (lock) {
-            if (limitOrigin && executingOrigins.contains(job.destination().resolve("/"))
-                    && jobs.values().stream().noneMatch(active -> !active.job.state().terminal()
-                        && active.job.destination().resolve("/").equals(job.destination().resolve("/")))) {
+            if (limitOrigin
+                    && executingOrigins.contains(job.destination().resolve("/"))
+                    && jobs.values().stream()
+                            .noneMatch(
+                                    active ->
+                                            !active.job.state().terminal()
+                                                    && active.job
+                                                            .destination()
+                                                            .resolve("/")
+                                                            .equals(
+                                                                    job.destination()
+                                                                            .resolve("/")))) {
                 throw new CrawlHistory.OriginBusy();
             }
         }
         reserveAdmission();
         try {
             if (schedule == null && !limitOrigin && options.scope().equals(CrawlScope.DEFAULT)) {
-                history.enqueue(job, options.maxPages(), options.delayMillis(),
-                        options.maxDiscovered(), options.maxPending());
-            } else if (!history.enqueue(job, options.maxPages(), options.delayMillis(),
-                    options.maxDiscovered(), options.maxPending(), schedule, manualRun, limitOrigin, options.scope())) {
+                history.enqueue(
+                        job,
+                        options.maxPages(),
+                        options.delayMillis(),
+                        options.maxDiscovered(),
+                        options.maxPending());
+            } else if (!history.enqueue(
+                    job,
+                    options.maxPages(),
+                    options.delayMillis(),
+                    options.maxDiscovered(),
+                    options.maxPending(),
+                    schedule,
+                    manualRun,
+                    limitOrigin,
+                    options.scope())) {
                 return Optional.empty();
             }
             synchronized (lock) {
@@ -181,7 +271,13 @@ public final class CrawlJobService implements AutoCloseable {
                 }
             }
             if (lease != null && lease.lost()) throw new ExecutionUnavailable();
-            history.terminal(job.snapshot(State.CANCELLED, null, Instant.now(), "Server shutting down.", job.progress()));
+            history.terminal(
+                    job.snapshot(
+                            State.CANCELLED,
+                            null,
+                            Instant.now(),
+                            "Server shutting down.",
+                            job.progress()));
             throw new IllegalStateException("The job service is shutting down.");
         } finally {
             releaseAdmission();
@@ -196,8 +292,15 @@ public final class CrawlJobService implements AutoCloseable {
         reserveAdmission();
         try {
             budget.checkPages(job.maxPages());
-            var options = new CrawlOptions(job.maxPages(), queued.delayMillis(), queued.maxDiscovered(), queued.maxPending(), queued.scope());
-            if (options.maxDiscovered() > budget.maxDiscovered() || options.maxPending() > budget.maxPending()) {
+            var options =
+                    new CrawlOptions(
+                            job.maxPages(),
+                            queued.delayMillis(),
+                            queued.maxDiscovered(),
+                            queued.maxPending(),
+                            queued.scope());
+            if (options.maxDiscovered() > budget.maxDiscovered()
+                    || options.maxPending() > budget.maxPending()) {
                 throw new BudgetExceeded("Stored frontier exceeds the current crawl budget.");
             }
             var destination = destinations.approve(job.destination());
@@ -209,11 +312,23 @@ public final class CrawlJobService implements AutoCloseable {
                 }
             }
         } catch (BudgetExceeded exception) {
-            history.update(job.snapshot(State.FAILED, null, Instant.now(), exception.getMessage(),
-                    job.progress()), State.QUEUED);
+            history.update(
+                    job.snapshot(
+                            State.FAILED,
+                            null,
+                            Instant.now(),
+                            exception.getMessage(),
+                            job.progress()),
+                    State.QUEUED);
         } catch (DestinationPolicy.ProhibitedDestinationException exception) {
-            history.update(job.snapshot(State.FAILED, null, Instant.now(),
-                    "Scheduled destination is no longer permitted.", job.progress()), State.QUEUED);
+            history.update(
+                    job.snapshot(
+                            State.FAILED,
+                            null,
+                            Instant.now(),
+                            "Scheduled destination is no longer permitted.",
+                            job.progress()),
+                    State.QUEUED);
         } finally {
             releaseAdmission();
         }
@@ -221,8 +336,16 @@ public final class CrawlJobService implements AutoCloseable {
 
     private void requireOriginCapacity(URI destination) {
         var origin = destination.resolve("/");
-        if (limitOrigin && (executingOrigins.contains(origin) || jobs.values().stream().anyMatch(entry -> !entry.job.state().terminal()
-                && entry.job.destination().resolve("/").equals(origin)))) {
+        if (limitOrigin
+                && (executingOrigins.contains(origin)
+                        || jobs.values().stream()
+                                .anyMatch(
+                                        entry ->
+                                                !entry.job.state().terminal()
+                                                        && entry.job
+                                                                .destination()
+                                                                .resolve("/")
+                                                                .equals(origin)))) {
             throw new CrawlHistory.OriginBusy();
         }
     }
@@ -231,7 +354,8 @@ public final class CrawlJobService implements AutoCloseable {
         synchronized (lock) {
             requireOpen();
             int capacity = workers.getQueue().remainingCapacity();
-            if (admitting >= capacity || pendingTerminal.size() >= limits.retainedJobs()) throw new QueueFullException();
+            if (admitting >= capacity || pendingTerminal.size() >= limits.retainedJobs())
+                throw new QueueFullException();
             admitting++;
         }
     }
@@ -256,7 +380,8 @@ public final class CrawlJobService implements AutoCloseable {
     public Optional<CrawlJob> find(UUID id) {
         synchronized (lock) {
             Entry entry = jobs.get(id);
-            if (entry != null && (history == null || entry.job.state() != State.COMPLETED)) return Optional.of(entry.job);
+            if (entry != null && (history == null || entry.job.state() != State.COMPLETED))
+                return Optional.of(entry.job);
         }
         return history == null ? Optional.empty() : history.find(id);
     }
@@ -269,10 +394,13 @@ public final class CrawlJobService implements AutoCloseable {
         }
         var recent = history.recent();
         synchronized (lock) {
-            return recent.stream().map(job -> {
-                Entry live = jobs.get(job.id());
-                return live == null ? job : live.job;
-            }).toList();
+            return recent.stream()
+                    .map(
+                            job -> {
+                                Entry live = jobs.get(job.id());
+                                return live == null ? job : live.job;
+                            })
+                    .toList();
         }
     }
 
@@ -285,7 +413,10 @@ public final class CrawlJobService implements AutoCloseable {
             }
             result = entry == null ? null : entry.job;
         }
-        if (result == null) return history == null ? Optional.empty() : history.cancelUndispatched(id, Instant.now());
+        if (result == null)
+            return history == null
+                    ? Optional.empty()
+                    : history.cancelUndispatched(id, Instant.now());
         if (history != null && result.state() == State.COMPLETED) return history.find(id);
         if (history != null && result.state() == State.CANCELLED) persistTerminal(result);
         return Optional.of(result);
@@ -296,7 +427,8 @@ public final class CrawlJobService implements AutoCloseable {
             var entry = jobs.get(id);
             if (entry != null) {
                 if (entry.report != null) return entry.report;
-                if (entry.job.state() != State.COMPLETED || history == null) throw new ReportUnavailable(entry.job.errorCode());
+                if (entry.job.state() != State.COMPLETED || history == null)
+                    throw new ReportUnavailable(entry.job.errorCode());
             }
         }
         if (history == null) throw new UnknownJob();
@@ -326,10 +458,14 @@ public final class CrawlJobService implements AutoCloseable {
         if (lease != null && lease.lost()) return;
         try {
             boolean written = history.terminal(job);
-            boolean preferStoredState = !written && history.find(job.id())
-                    .map(stored -> stored.state() != job.state()).orElse(true);
+            boolean preferStoredState =
+                    !written
+                            && history.find(job.id())
+                                    .map(stored -> stored.state() != job.state())
+                                    .orElse(true);
             synchronized (lock) {
-                if (preferStoredState && pendingTerminal.get(job.id()) == job) jobs.remove(job.id());
+                if (preferStoredState && pendingTerminal.get(job.id()) == job)
+                    jobs.remove(job.id());
                 pendingTerminal.remove(job.id());
             }
         } catch (DataAccessException | TransactionException exception) {
@@ -355,7 +491,8 @@ public final class CrawlJobService implements AutoCloseable {
 
     private void finish(Entry entry, State state, String reason, CrawlJob.ErrorCode code) {
         var job = entry.job;
-        entry.job = job.snapshot(state, job.startedAt(), Instant.now(), reason, job.progress(), code);
+        entry.job =
+                job.snapshot(state, job.startedAt(), Instant.now(), reason, job.progress(), code);
         if (history != null) pendingTerminal.put(job.id(), entry.job);
         if (entry.deadline != null) entry.deadline.cancel(false);
         trimRetention(entry.job.finishedAt());
@@ -369,12 +506,16 @@ public final class CrawlJobService implements AutoCloseable {
 
     private void trimRetention(Instant now) {
         Instant cutoff = now.minus(limits.retention());
-        var terminal = jobs.values().stream().filter(entry -> entry.job.state().terminal())
-                .sorted(Comparator.comparing(entry -> entry.job.finishedAt())).toList();
+        var terminal =
+                jobs.values().stream()
+                        .filter(entry -> entry.job.state().terminal())
+                        .sorted(Comparator.comparing(entry -> entry.job.finishedAt()))
+                        .toList();
         for (int index = 0; index < terminal.size(); index++) {
             var entry = terminal.get(index);
             if (pendingTerminal.containsKey(entry.job.id())) continue;
-            if (index >= terminal.size() - limits.retainedJobs() && reportBytes <= retainedReportBytes
+            if (index >= terminal.size() - limits.retainedJobs()
+                    && reportBytes <= retainedReportBytes
                     && entry.job.finishedAt().isAfter(cutoff)) break;
             jobs.remove(entry.job.id());
             if (entry.report != null) reportBytes -= entry.report.length;
@@ -398,7 +539,8 @@ public final class CrawlJobService implements AutoCloseable {
             closed = true;
             // Stopping a job can evict terminal entries, so iterate a snapshot.
             for (Entry entry : List.copyOf(jobs.values())) {
-                if (!entry.job.state().terminal()) stop(entry, State.CANCELLED, "Server shutting down.");
+                if (!entry.job.state().terminal())
+                    stop(entry, State.CANCELLED, "Server shutting down.");
             }
             destinations.close();
             workers.shutdown();
@@ -409,7 +551,8 @@ public final class CrawlJobService implements AutoCloseable {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                 synchronized (lock) {
                     while (admitting > 0 && System.nanoTime() < deadline) {
-                        TimeUnit.NANOSECONDS.timedWait(lock, Math.max(1, deadline - System.nanoTime()));
+                        TimeUnit.NANOSECONDS.timedWait(
+                                lock, Math.max(1, deadline - System.nanoTime()));
                     }
                 }
             }
@@ -470,11 +613,19 @@ public final class CrawlJobService implements AutoCloseable {
                 job = job.snapshot(State.RUNNING, Instant.now(), null, null, job.progress());
                 running = job;
                 lastProgressWrite = startedNanos - PROGRESS_INTERVAL;
-                deadline = timers.schedule(() -> {
-                    synchronized (lock) {
-                        if (job.state() == State.RUNNING) stop(this, State.TIMED_OUT, "Execution deadline exceeded.");
-                    }
-                }, limits.timeout().toMillis(), TimeUnit.MILLISECONDS);
+                deadline =
+                        timers.schedule(
+                                () -> {
+                                    synchronized (lock) {
+                                        if (job.state() == State.RUNNING)
+                                            stop(
+                                                    this,
+                                                    State.TIMED_OUT,
+                                                    "Execution deadline exceeded.");
+                                    }
+                                },
+                                limits.timeout().toMillis(),
+                                TimeUnit.MILLISECONDS);
             }
 
             State outcome = State.FAILED;
@@ -485,7 +636,9 @@ public final class CrawlJobService implements AutoCloseable {
                 if ((history == null || history.update(running, State.QUEUED))
                         && !Thread.currentThread().isInterrupted()) {
                     completedReport = work.run(destination, options, this::publish);
-                    if (completedReport != null && completedReport.length > Math.min(MAX_REPORT_BYTES, retainedReportBytes)) {
+                    if (completedReport != null
+                            && completedReport.length
+                                    > Math.min(MAX_REPORT_BYTES, retainedReportBytes)) {
                         throw new ReportTooLarge();
                     }
                     outcome = State.COMPLETED;
@@ -509,7 +662,8 @@ public final class CrawlJobService implements AutoCloseable {
             }
         }
 
-        private void finalizeWork(State outcome, String reason, CrawlJob.ErrorCode code, byte[] completedReport) {
+        private void finalizeWork(
+                State outcome, String reason, CrawlJob.ErrorCode code, byte[] completedReport) {
             CrawlJob completed;
             synchronized (lock) {
                 runner = null;
@@ -530,7 +684,13 @@ public final class CrawlJobService implements AutoCloseable {
                 // can win before this point. The database transaction decides the result afterward.
                 completing = true;
                 deadline.cancel(false);
-                completed = job.snapshot(State.COMPLETED, job.startedAt(), Instant.now(), null, job.progress());
+                completed =
+                        job.snapshot(
+                                State.COMPLETED,
+                                job.startedAt(),
+                                Instant.now(),
+                                null,
+                                job.progress());
             }
 
             boolean saved = false;
@@ -560,11 +720,15 @@ public final class CrawlJobService implements AutoCloseable {
 
     @FunctionalInterface
     interface ReportWork {
-        byte[] run(ApprovedDestination destination, CrawlOptions options, Consumer<Progress> progress) throws Exception;
+        byte[] run(
+                ApprovedDestination destination, CrawlOptions options, Consumer<Progress> progress)
+                throws Exception;
     }
 
     enum Preset {
-        SMALL(50), MEDIUM(250), LARGE(1000);
+        SMALL(50),
+        MEDIUM(250),
+        LARGE(1000);
 
         final int pages;
 
@@ -574,19 +738,27 @@ public final class CrawlJobService implements AutoCloseable {
     }
 
     static int pageBudget(Integer maxPages, Preset preset) {
-        if (maxPages != null && preset != null) throw new IllegalArgumentException("Specify maxPages or preset.");
+        if (maxPages != null && preset != null)
+            throw new IllegalArgumentException("Specify maxPages or preset.");
         return preset == null ? (maxPages == null ? 20 : maxPages) : preset.pages;
     }
 
-    Budget budget() { return budget; }
+    Budget budget() {
+        return budget;
+    }
 
     record Budget(int maxPages, int maxDiscovered, int maxPending, int timeoutSeconds) {
         static final Budget DEFAULT = new Budget(50, 1000, 250, 120);
 
         Budget {
-            if (maxPages < 1 || maxPages > 1000 || maxDiscovered < maxPages || maxDiscovered > 10000
-                    || maxPending < 1 || maxPending > Math.min(maxDiscovered, 2000)
-                    || timeoutSeconds < 1 || timeoutSeconds > 3600) {
+            if (maxPages < 1
+                    || maxPages > 1000
+                    || maxDiscovered < maxPages
+                    || maxDiscovered > 10000
+                    || maxPending < 1
+                    || maxPending > Math.min(maxDiscovered, 2000)
+                    || timeoutSeconds < 1
+                    || timeoutSeconds > 3600) {
                 throw new IllegalArgumentException("Invalid server crawl budget.");
             }
         }
@@ -602,9 +774,15 @@ public final class CrawlJobService implements AutoCloseable {
         }
     }
 
-    public record CrawlOptions(int maxPages, long delayMillis, int maxDiscovered, int maxPending, CrawlScope scope) {
+    public record CrawlOptions(
+            int maxPages, long delayMillis, int maxDiscovered, int maxPending, CrawlScope scope) {
         public CrawlOptions(int maxPages, long delayMillis, CrawlScope scope) {
-            this(maxPages, delayMillis, Budget.DEFAULT.maxDiscovered(), Budget.DEFAULT.maxPending(), scope);
+            this(
+                    maxPages,
+                    delayMillis,
+                    Budget.DEFAULT.maxDiscovered(),
+                    Budget.DEFAULT.maxPending(),
+                    scope);
         }
 
         public CrawlOptions(int maxPages, long delayMillis) {
@@ -614,7 +792,8 @@ public final class CrawlJobService implements AutoCloseable {
         public CrawlOptions {
             if (scope == null) scope = CrawlScope.DEFAULT;
             if (maxPages < 1 || maxPages > 1000 || delayMillis < 100 || delayMillis > 10_000) {
-                throw new IllegalArgumentException("Use maxPages 1–1000 and delayMillis 100–10000.");
+                throw new IllegalArgumentException(
+                        "Use maxPages 1–1000 and delayMillis 100–10000.");
             }
         }
     }
@@ -626,8 +805,13 @@ public final class CrawlJobService implements AutoCloseable {
     static final class ReportUnavailable extends IllegalStateException {
         final CrawlJob.ErrorCode code;
 
-        ReportUnavailable() { this(null); }
-        ReportUnavailable(CrawlJob.ErrorCode code) { this.code = code; }
+        ReportUnavailable() {
+            this(null);
+        }
+
+        ReportUnavailable(CrawlJob.ErrorCode code) {
+            this.code = code;
+        }
     }
 
     static final class ReportTooLarge extends java.io.IOException {}
@@ -637,9 +821,17 @@ public final class CrawlJobService implements AutoCloseable {
         void run(ApprovedDestination destination) throws Exception;
     }
 
-    public record Limits(int workers, int queueCapacity, Duration timeout, int retainedJobs, Duration retention) {
+    public record Limits(
+            int workers,
+            int queueCapacity,
+            Duration timeout,
+            int retainedJobs,
+            Duration retention) {
         public Limits {
-            if (workers < 1 || queueCapacity < 1 || retainedJobs < 1 || timeout.toMillis() < 1
+            if (workers < 1
+                    || queueCapacity < 1
+                    || retainedJobs < 1
+                    || timeout.toMillis() < 1
                     || retention.toMillis() < 1) {
                 throw new IllegalArgumentException("Job limits must be positive.");
             }

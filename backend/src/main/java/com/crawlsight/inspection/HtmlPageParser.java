@@ -19,50 +19,85 @@ import java.util.regex.Pattern;
 
 @Component
 public class HtmlPageParser {
-    private static final Pattern CHARSET = Pattern.compile(
-            "(?:^|;)\\s*charset\\s*=\\s*\"?([^;\"\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CHARSET =
+            Pattern.compile("(?:^|;)\\s*charset\\s*=\\s*\"?([^;\"\\s]+)", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern CANONICAL_REL = Pattern.compile("(?i)(?:^|\\s)canonical(?:$|\\s)");
 
     private static final Pattern ALTERNATE_REL = Pattern.compile("(?i)(?:^|\\s)alternate(?:$|\\s)");
 
-    public PageInspection parse(URI url, int statusCode, String contentType, byte[] body) throws IOException {
+    public PageInspection parse(URI url, int statusCode, String contentType, byte[] body)
+            throws IOException {
         return parse(url, statusCode, contentType, body, List.of(), null);
     }
 
-    PageInspection parse(URI url, int statusCode, String contentType, byte[] body,
-                         List<String> xRobotsTags, PageInspection.UrlDeclaration redirectLocation) throws IOException {
+    PageInspection parse(
+            URI url,
+            int statusCode,
+            String contentType,
+            byte[] body,
+            List<String> xRobotsTags,
+            PageInspection.UrlDeclaration redirectLocation)
+            throws IOException {
         String mediaType = contentType.split(";", 2)[0].strip();
 
-        if (!mediaType.equalsIgnoreCase("text/html") && !mediaType.equalsIgnoreCase("application/xhtml+xml")) {
-            return new PageInspection(statusCode, "", "", List.of(), "", List.of(), false, List.of(),
-                    List.of(), List.of(), List.of(), xRobotsTags, redirectLocation);
+        if (!mediaType.equalsIgnoreCase("text/html")
+                && !mediaType.equalsIgnoreCase("application/xhtml+xml")) {
+            return new PageInspection(
+                    statusCode,
+                    "",
+                    "",
+                    List.of(),
+                    "",
+                    List.of(),
+                    false,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    xRobotsTags,
+                    redirectLocation);
         }
 
-        Document page = Jsoup.parse(new ByteArrayInputStream(body), charset(contentType), url.toString());
+        Document page =
+                Jsoup.parse(new ByteArrayInputStream(body), charset(contentType), url.toString());
         Element description = page.selectFirst("head meta[name=description]");
-        List<PageInspection.UrlDeclaration> canonicals = page.select("head link[rel]").stream()
-                .filter(element -> CANONICAL_REL.matcher(element.attr("rel")).find())
-                .map(element -> new PageInspection.UrlDeclaration(element.attr("href"), resolveLink(element)))
-                .toList();
-        String canonical = canonicals.stream()
-                .filter(declaration -> declaration.resolvedUrl() != null)
-                .map(declaration -> declaration.resolvedUrl().toString())
-                .findFirst()
-                .orElse("");
-        List<String> metaRobots = page.select("head meta[name=robots]").stream()
-                .map(element -> element.attr("content"))
-                .toList();
+        List<PageInspection.UrlDeclaration> canonicals =
+                page.select("head link[rel]").stream()
+                        .filter(element -> CANONICAL_REL.matcher(element.attr("rel")).find())
+                        .map(
+                                element ->
+                                        new PageInspection.UrlDeclaration(
+                                                element.attr("href"), resolveLink(element)))
+                        .toList();
+        String canonical =
+                canonicals.stream()
+                        .filter(declaration -> declaration.resolvedUrl() != null)
+                        .map(declaration -> declaration.resolvedUrl().toString())
+                        .findFirst()
+                        .orElse("");
+        List<String> metaRobots =
+                page.select("meta[name=robots], meta[name=googlebot]").stream()
+                        .map(
+                                element ->
+                                        element.attr("name").equalsIgnoreCase("googlebot")
+                                                ? "googlebot: " + element.attr("content")
+                                                : element.attr("content"))
+                        .toList();
 
-        List<PageInspection.Heading> headings = page.select("h1, h2, h3, h4, h5, h6").stream()
-                .map(element -> new PageInspection.Heading(element.normalName(), element.text()))
-                .toList();
-        List<String> links = page.select("a[href]").stream()
-                .filter(element -> !element.attr("href").isBlank() && !element.attr("href").strip().startsWith("#"))
-                .map(element -> withoutFragment(element.absUrl("href")))
-                .filter(link -> sameOrigin(link, url))
-                .distinct()
-                .toList();
+        List<PageInspection.Heading> headings =
+                page.select("h1, h2, h3, h4, h5, h6").stream()
+                        .map(
+                                element ->
+                                        new PageInspection.Heading(
+                                                element.normalName(), element.text()))
+                        .toList();
+        List<String> links =
+                page.select("a[href]").stream()
+                        .map(element -> InternalLinks.destination(element, url))
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .toList();
 
         var alternates = new LinkedHashSet<PageInspection.Hreflang>();
         List<PageInspection.InvalidHreflang> invalidAlternates = new ArrayList<>();
@@ -75,53 +110,87 @@ public class HtmlPageParser {
             URI target = resolveLink(element);
             String problem = HreflangLanguageCodes.problem(language);
             if (problem != null) {
-                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"), problem));
+                invalidAlternates.add(
+                        new PageInspection.InvalidHreflang(
+                                rawLanguage, element.attr("href"), problem));
             } else if (target == null) {
-                invalidAlternates.add(new PageInspection.InvalidHreflang(rawLanguage, element.attr("href"),
-                        "Missing or invalid HTTP(S) target"));
+                invalidAlternates.add(
+                        new PageInspection.InvalidHreflang(
+                                rawLanguage,
+                                element.attr("href"),
+                                "Missing or invalid HTTP(S) target"));
             } else {
                 alternates.add(new PageInspection.Hreflang(language, target));
             }
         }
 
-        return new PageInspection(statusCode, page.title(),
-                description == null ? "" : description.attr("content"), headings,
-                canonical, links, true, List.copyOf(alternates), canonicals, List.copyOf(invalidAlternates),
-                metaRobots, xRobotsTags, redirectLocation,
+        return new PageInspection(
+                statusCode,
+                page.title(),
+                description == null ? "" : description.attr("content"),
+                headings,
+                canonical,
+                links,
+                true,
+                List.copyOf(alternates),
+                canonicals,
+                List.copyOf(invalidAlternates),
+                metaRobots,
+                xRobotsTags,
+                redirectLocation,
                 statusCode >= 200 && statusCode < 300 ? contentMetrics(page, description) : null,
                 statusCode >= 200 && statusCode < 300 ? InternalLinks.observe(page, url) : null);
     }
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-    private static final Pattern SOFT_404 = Pattern.compile(
-            "\\b(?:404|page not found|page no longer available)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SOFT_404 =
+            Pattern.compile(
+                    "\\b(?:404|page not found|page no longer available)\\b",
+                    Pattern.CASE_INSENSITIVE);
 
-    private static com.crawlsight.model.ContentMetrics contentMetrics(Document page, Element description) {
+    private static com.crawlsight.model.ContentMetrics contentMetrics(
+            Document page, Element description) {
         var content = page.selectFirst("main, [role=main], article");
         if (content == null) content = page.body();
         var text = new StringBuilder();
         new org.jsoup.select.NodeVisitor() {
             private int skipped;
-            @Override public void head(org.jsoup.nodes.Node node, int depth) {
+
+            @Override
+            public void head(org.jsoup.nodes.Node node, int depth) {
                 com.crawlsight.Cancellation.check();
                 if (ignored(node)) skipped++;
                 if (skipped == 0 && node instanceof org.jsoup.nodes.TextNode value) {
                     text.append(value.getWholeText()).append(' ');
                 }
             }
-            @Override public void tail(org.jsoup.nodes.Node node, int depth) {
+
+            @Override
+            public void tail(org.jsoup.nodes.Node node, int depth) {
                 if (ignored(node)) skipped--;
             }
+
             private boolean ignored(org.jsoup.nodes.Node node) {
                 return switch (node.normalName()) {
-                    case "script", "style", "template", "nav", "header", "footer", "aside", "noscript" -> true;
+                    case "script",
+                            "style",
+                            "template",
+                            "nav",
+                            "header",
+                            "footer",
+                            "aside",
+                            "noscript" ->
+                            true;
                     default -> false;
                 };
             }
         }.traverse(content);
-        String normalized = org.jsoup.internal.StringUtil.normaliseWhitespace(
-                java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC))
-                .strip().toLowerCase(java.util.Locale.ROOT);
+        String normalized =
+                org.jsoup.internal.StringUtil.normaliseWhitespace(
+                                java.text.Normalizer.normalize(
+                                        text, java.text.Normalizer.Form.NFKC))
+                        .strip()
+                        .toLowerCase(java.util.Locale.ROOT);
         int words = 0;
         var matcher = WORD.matcher(normalized);
         while (matcher.find()) {
@@ -131,17 +200,30 @@ public class HtmlPageParser {
         String fingerprint = null;
         if (words > 0) {
             try {
-                fingerprint = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                fingerprint =
+                        java.util.HexFormat.of()
+                                .formatHex(
+                                        java.security.MessageDigest.getInstance("SHA-256")
+                                                .digest(
+                                                        normalized.getBytes(
+                                                                java.nio.charset.StandardCharsets
+                                                                        .UTF_8)));
             } catch (java.security.NoSuchAlgorithmException exception) {
                 throw new IllegalStateException(exception);
             }
         }
         var missingAlt = page.select("img:not([alt])");
-        var samples = missingAlt.stream().limit(12).map(image -> {
-            String source = image.attr("src");
-            return source.length() > 256 ? source.substring(0, 256) : source;
-        }).toList();
+        var samples =
+                missingAlt.stream()
+                        .limit(12)
+                        .map(
+                                image -> {
+                                    String source = image.attr("src");
+                                    return source.length() > 256
+                                            ? source.substring(0, 256)
+                                            : source;
+                                })
+                        .toList();
         var html = page.selectFirst("html");
         String language = html != null && html.hasAttr("lang") ? html.attr("lang").strip() : null;
         String problem = null;
@@ -156,11 +238,22 @@ public class HtmlPageParser {
         }
         String title = page.title();
         String meta = description == null ? "" : description.attr("content").strip();
-        boolean soft404 = SOFT_404.matcher(title).find()
-                || page.select("h1").stream().anyMatch(h1 -> SOFT_404.matcher(h1.text()).find());
-        return new com.crawlsight.model.ContentMetrics(page.select("head title").size(), page.select("head meta[name=description]").size(),
-                title.codePointCount(0, title.length()), meta.codePointCount(0, meta.length()), words,
-                fingerprint, missingAlt.size(), samples, language, problem, soft404);
+        boolean soft404 =
+                SOFT_404.matcher(title).find()
+                        || page.select("h1").stream()
+                                .anyMatch(h1 -> SOFT_404.matcher(h1.text()).find());
+        return new com.crawlsight.model.ContentMetrics(
+                page.select("head title").size(),
+                page.select("head meta[name=description]").size(),
+                title.codePointCount(0, title.length()),
+                meta.codePointCount(0, meta.length()),
+                words,
+                fingerprint,
+                missingAlt.size(),
+                samples,
+                language,
+                problem,
+                soft404);
     }
 
     private static URI resolveLink(Element element) {

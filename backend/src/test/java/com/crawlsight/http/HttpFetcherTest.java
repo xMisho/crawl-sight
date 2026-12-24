@@ -1,11 +1,11 @@
 package com.crawlsight.http;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.time.Duration;
-
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HttpFetcherTest {
     private static final URI ORIGIN = URI.create("https://example.test/");
@@ -23,8 +23,12 @@ class HttpFetcherTest {
     void rejectsAnotherHostPortOrSchemeBeforeSending() {
         var fetcher = new HttpFetcher();
         try (var session = fetcher.openSession(ORIGIN, Duration.ofMillis(1))) {
-            for (String url : new String[] {"https://other.test/", "https://example.test:8443/", "http://example.test/"}) {
-                assertThrows(IllegalArgumentException.class, () -> session.fetch(URI.create(url), 100));
+            for (String url :
+                    new String[] {
+                        "https://other.test/", "https://example.test:8443/", "http://example.test/"
+                    }) {
+                assertThrows(
+                        IllegalArgumentException.class, () -> session.fetch(URI.create(url), 100));
             }
         }
     }
@@ -32,7 +36,10 @@ class HttpFetcherTest {
     @Test
     void rejectsNonPositiveSessionDelays() {
         var fetcher = new HttpFetcher();
-        assertThrows(IllegalArgumentException.class, () -> fetcher.openSession(ORIGIN, Duration.ZERO));
-        assertThrows(IllegalArgumentException.class, () -> fetcher.openSession(ORIGIN, Duration.ofMillis(-1)));
+        assertThrows(
+                IllegalArgumentException.class, () -> fetcher.openSession(ORIGIN, Duration.ZERO));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fetcher.openSession(ORIGIN, Duration.ofMillis(-1)));
     }
 }

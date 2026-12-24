@@ -4,6 +4,7 @@ import com.crawlsight.analysis.SeoAuditEngine;
 import com.crawlsight.analysis.SeoRule;
 import com.crawlsight.api.ApiErrorController.ApiError;
 import com.crawlsight.compare.CrawlComparison;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
 import tools.jackson.databind.JsonNode;
 
 import java.util.List;
@@ -39,7 +41,8 @@ public class AuditApiController {
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidReport(IllegalArgumentException exception) {
-        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON)
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(new ApiError("INVALID_REPORT", exception.getMessage()));
     }
 

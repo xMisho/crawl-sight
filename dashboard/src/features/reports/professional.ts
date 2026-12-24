@@ -1,5 +1,5 @@
 import { isUnverified, type AuditFinding, type AuditReport } from '../../api/reports';
-import { affectedUrls, defaults, levels, visibleIssues, type Issue } from './actionPlan';
+import { affectedUrls, defaults, levels, type Issue, visibleIssues } from './actionPlan';
 import { indexability } from './explorer';
 import { ruleDescription, ruleLabel } from './guidance';
 import { buildRecommendation } from './recommendation';
@@ -13,7 +13,8 @@ export function topic(rule: string) {
   if (rule.includes('CANONICAL')) return 'Canonicalization';
   if (['NOINDEX', 'CONFLICTING_INDEXABILITY'].includes(rule)) return 'Indexability';
   if (rule.startsWith('REDIRECT_') || rule === 'POTENTIAL_SOFT_404') return 'HTTP responses and redirects';
-  if (['POTENTIAL_ORPHAN_PAGE', 'FEW_INCOMING_INTERNAL_LINKS', 'EXCESSIVE_CRAWL_DEPTH'].includes(rule)) return 'Site architecture';
+  if (['POTENTIAL_ORPHAN_PAGE', 'FEW_INCOMING_INTERNAL_LINKS', 'EXCESSIVE_CRAWL_DEPTH'].includes(rule))
+    return 'Site architecture';
   if (rule.includes('INTERNAL_LINK')) return 'Internal linking';
   return 'Metadata and content';
 }
@@ -21,8 +22,17 @@ export function topic(rule: string) {
 function summarize(report: AuditReport, limits: string[]) {
   const { configuration, coverage, architecture, sitemap } = report;
   const { attempted, fetched, pageLimitReached } = coverageSnapshot(coverage, configuration?.maxPages);
-  const health = { eligible: 0, noindex: 0, redirects: 0, clientErrors: 0, serverErrors: 0,
-    unknown: 0, blocked: 0, unvisited: 0, failed: attempted - fetched };
+  const health = {
+    eligible: 0,
+    noindex: 0,
+    redirects: 0,
+    clientErrors: 0,
+    serverErrors: 0,
+    unknown: 0,
+    blocked: 0,
+    unvisited: 0,
+    failed: attempted - fetched,
+  };
   for (const url of coverage.urls) {
     if (url.state === 'FETCH_ERROR') continue;
     if (url.state === 'SKIPPED_ROBOTS') health.blocked++;
@@ -31,10 +41,17 @@ function summarize(report: AuditReport, limits: string[]) {
     else if ((url.statusCode ?? 0) >= 400) health.clientErrors++;
     else {
       switch (indexability(url)) {
-        case 'Eligible': health.eligible++; break;
-        case 'Noindex': health.noindex++; break;
-        case 'Redirect': health.redirects++; break;
-        default: health.unknown++;
+        case 'Eligible':
+          health.eligible++;
+          break;
+        case 'Noindex':
+          health.noindex++;
+          break;
+        case 'Redirect':
+          health.redirects++;
+          break;
+        default:
+          health.unknown++;
       }
     }
   }
@@ -46,29 +63,51 @@ function summarize(report: AuditReport, limits: string[]) {
   if (coverage.robotsError) notes.add('The robots.txt check failed.');
   if (health.failed || health.blocked || health.unvisited || fetched < coverage.discoveredUrls)
     notes.add('Some discovered URLs could not be assessed. Counts reflect observed responses only.');
-  if (health.unknown) notes.add('Some responses lacked sufficient HTML or status evidence to assess eligibility.');
+  if (health.unknown)
+    notes.add('Some responses lacked sufficient HTML or status evidence to assess eligibility.');
   if (!architecture) notes.add('Link architecture was not recorded.');
   else if (architecture.truncated || architecture.incomplete) notes.add('Link evidence is incomplete.');
   if (!sitemap) notes.add('Sitemap evidence was not recorded.');
   else if (sitemap.incomplete || sitemap.discoveryIncomplete) notes.add('Sitemap coverage is incomplete.');
   else if (!sitemap.sitemapsProcessed) notes.add('No sitemap documents were processed.');
-  if (sitemap?.documents.some(d => d.state === 'FAILED')) notes.add('Some sitemap documents could not be processed.');
+  if (sitemap?.documents.some((d) => d.state === 'FAILED'))
+    notes.add('Some sitemap documents could not be processed.');
   const scope = configuration?.scope;
   const boundaries: string[] = [];
   if (configuration) boundaries.push('Page budget ' + configuration.maxPages);
   if (typeof scope?.maxDepth === 'number') boundaries.push('Maximum depth ' + scope.maxDepth);
-  for (const [key, label] of Object.entries({ additionalSeeds: 'Additional seeds', includePaths: 'Included paths',
-    excludePaths: 'Excluded paths', includeRegex: 'Include patterns', excludeRegex: 'Exclude patterns', excludeParameters: 'Excluded parameters' })) {
+  for (const [key, label] of Object.entries({
+    additionalSeeds: 'Additional seeds',
+    includePaths: 'Included paths',
+    excludePaths: 'Excluded paths',
+    includeRegex: 'Include patterns',
+    excludeRegex: 'Exclude patterns',
+    excludeParameters: 'Excluded parameters',
+  })) {
     const values = scope?.[key];
-    if (Array.isArray(values) && values.length) boundaries.push(label + ' · ' + values.slice(0, 3).join(', ') +
-      (values.length > 3 ? ' and ' + (values.length - 3) + ' more' : ''));
+    if (Array.isArray(values) && values.length)
+      boundaries.push(
+        label +
+          ' · ' +
+          values.slice(0, 3).join(', ') +
+          (values.length > 3 ? ' and ' + (values.length - 3) + ' more' : ''),
+      );
   }
-  if (sitemap) boundaries.push('Sitemap documents processed ' + sitemap.sitemapsProcessed + ' · Unique listed URLs ' + sitemap.uniqueUrls);
+  if (sitemap)
+    boundaries.push(
+      'Sitemap documents processed ' +
+        sitemap.sitemapsProcessed +
+        ' · Unique listed URLs ' +
+        sitemap.uniqueUrls,
+    );
   if (architecture) boundaries.push('Architecture · ' + architecture.pages.length + ' observed URLs');
   return { fetched, discovered: coverage.discoveredUrls, health, boundaries, notes: [...notes] };
 }
 
-export function buildProfessionalReport(report: AuditReport, plan: { issues: Issue[]; limitations: string[] }) {
+export function buildProfessionalReport(
+  report: AuditReport,
+  plan: { issues: Issue[]; limitations: string[] },
+) {
   const summary = summarize(report, plan.limitations);
   const unverified = report.findings.filter(isUnverified).length;
   if (unverified) summary.notes.push('Unverified checks require further evidence before remediation.');
@@ -78,12 +117,17 @@ export function buildProfessionalReport(report: AuditReport, plan: { issues: Iss
     if (!byRule.has(rule)) byRule.set(rule, []);
     byRule.get(rule)!.push(finding);
   }
-  const actions = visibleIssues(plan.issues, defaults).map(issue => {
+  const actions = visibleIssues(plan.issues, defaults).map((issue) => {
     const sample = report.findings[issue.sampleIndex];
     const match = sample?.key.rule === issue.rule;
     const urls = affectedUrls(byRule.get(issue.rule) ?? [], issue).slice(0, 3);
-    return { ...issue, urls, title: ruleLabel(issue.rule), explanation: ruleDescription(issue.rule),
-      example: match ? buildRecommendation(sample, report) : undefined };
+    return {
+      ...issue,
+      urls,
+      title: ruleLabel(issue.rule),
+      explanation: ruleDescription(issue.rule),
+      example: match ? buildRecommendation(sample, report) : undefined,
+    };
   });
   const grouped = new Map<string, number[]>();
   actions.forEach((action, index) => {
@@ -92,9 +136,18 @@ export function buildProfessionalReport(report: AuditReport, plan: { issues: Iss
     grouped.get(name)!.push(index);
   });
   if (actions.reduce((sum, item) => sum + item.findingCount, 0) !== report.findings.length)
-    summary.notes.push('Some findings could not be mapped to the current priority catalogue. Review Findings for the full audit.');
-  return { ...summary, startUrl: report.startUrl,
-    startedAt: report.startedAt, finishedAt: report.finishedAt, findings: report.findings.length, unverified,
-    priorities: levels.map(level => ({ level, count: actions.filter(a => a.priority === level).length })),
-    sections: Array.from(grouped, ([name, indexes]) => ({ name, indexes })), actions };
+    summary.notes.push(
+      'Some findings could not be mapped to the current priority catalogue. Review Findings for the full audit.',
+    );
+  return {
+    ...summary,
+    startUrl: report.startUrl,
+    startedAt: report.startedAt,
+    finishedAt: report.finishedAt,
+    findings: report.findings.length,
+    unverified,
+    priorities: levels.map((level) => ({ level, count: actions.filter((a) => a.priority === level).length })),
+    sections: Array.from(grouped, ([name, indexes]) => ({ name, indexes })),
+    actions,
+  };
 }

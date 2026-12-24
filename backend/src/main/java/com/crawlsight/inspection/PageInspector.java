@@ -29,14 +29,24 @@ public class PageInspector {
         return inspectResponse(url, requests.fetch(url, PAGE_BODY_LIMIT_BYTES));
     }
 
-    private PageInspection inspectResponse(URI url, HttpFetcher.Response response) throws IOException {
+    private PageInspection inspectResponse(URI url, HttpFetcher.Response response)
+            throws IOException {
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         int status = response.statusCode();
-        var redirect = status >= 300 && status < 400
-                ? response.headers().firstValue("Location").map(value -> resolveLocation(url, value)).orElse(null)
-                : null;
-        return parser.parse(url, status, contentType, response.body(),
-                response.headers().allValues("X-Robots-Tag"), redirect);
+        var redirect =
+                status >= 300 && status < 400
+                        ? response.headers()
+                                .firstValue("Location")
+                                .map(value -> resolveLocation(url, value))
+                                .orElse(null)
+                        : null;
+        return parser.parse(
+                url,
+                status,
+                contentType,
+                response.body(),
+                response.headers().allValues("X-Robots-Tag"),
+                redirect);
     }
 
     private static PageInspection.UrlDeclaration resolveLocation(URI source, String rawValue) {

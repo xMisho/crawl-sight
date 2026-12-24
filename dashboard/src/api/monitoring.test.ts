@@ -9,14 +9,23 @@ it('rejects malformed monitoring payloads', async () => {
   const cache = new QueryClient();
   await expect(cache.fetchQuery(unreadQuery)).rejects.toMatchObject({ code: 'INVALID_MONITORING_RESPONSE' });
 
-  vi.stubGlobal('fetch', async () => Response.json({ items: [{ type: 'UNKNOWN' }], page: 0, size: 10, hasMore: false }));
-  await expect(cache.fetchQuery(notificationsQuery(new URLSearchParams()))).rejects.toMatchObject({ code: 'INVALID_MONITORING_RESPONSE' });
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ items: [{ type: 'UNKNOWN' }], page: 0, size: 10, hasMore: false }),
+  );
+  await expect(cache.fetchQuery(notificationsQuery(new URLSearchParams()))).rejects.toMatchObject({
+    code: 'INVALID_MONITORING_RESPONSE',
+  });
 });
 
 it('preserves a missing regression as an actionable HTTP 404', async () => {
-  vi.stubGlobal('fetch', async () => Response.json(
-    { code: 'REGRESSION_NOT_FOUND', message: 'No regression analysis exists for that audit.' }, { status: 404 }));
+  vi.stubGlobal('fetch', async () =>
+    Response.json(
+      { code: 'REGRESSION_NOT_FOUND', message: 'No regression analysis exists for that audit.' },
+      { status: 404 },
+    ),
+  );
   await expect(new QueryClient().fetchQuery(regressionQuery('missing'))).rejects.toMatchObject({
-    status: 404, code: 'REGRESSION_NOT_FOUND',
+    status: 404,
+    code: 'REGRESSION_NOT_FOUND',
   });
 });

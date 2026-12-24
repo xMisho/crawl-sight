@@ -5,7 +5,6 @@ import com.crawlsight.crawler.CrawlUrls;
 
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,17 +13,21 @@ import java.net.http.HttpRequest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 
+import javax.net.ssl.SSLContext;
+
 @Component
 public class HttpFetcher {
     public static final Duration DEFAULT_DELAY = Duration.ofSeconds(1);
     public static final String PRODUCT_TOKEN = "CrawlSight";
+    static final String USER_AGENT = PRODUCT_TOKEN + "/" + com.crawlsight.Release.VERSION;
 
     private final RequestPacer pacer = new RequestPacer();
 
-    private final HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+    private final HttpClient client =
+            HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
 
     public Response fetch(URI url, int maxBodyBytes) throws IOException, InterruptedException {
         try (var session = openSession(url, DEFAULT_DELAY)) {
@@ -36,11 +39,15 @@ public class HttpFetcher {
         return openSession(originOf(url), delay, null);
     }
 
-    public RequestSession openApprovedSession(ApprovedDestination destination, Duration delay) throws IOException {
+    public RequestSession openApprovedSession(ApprovedDestination destination, Duration delay)
+            throws IOException {
         URI origin = originOf(destination.url());
         try {
-            return openSession(origin, delay, new PinnedHttpTransport(origin, destination.addresses(),
-                    SSLContext.getDefault()));
+            return openSession(
+                    origin,
+                    delay,
+                    new PinnedHttpTransport(
+                            origin, destination.addresses(), SSLContext.getDefault()));
         } catch (NoSuchAlgorithmException exception) {
             throw new IOException("Could not initialize TLS.", exception);
         }
@@ -60,17 +67,19 @@ public class HttpFetcher {
 
     private static URI originOf(URI url) {
         if (!CrawlUrls.isHttpUrlWithoutCredentials(url)) {
-            throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL without credentials.");
+            throw new IllegalArgumentException(
+                    "Enter an absolute HTTP or HTTPS URL without credentials.");
         }
         return CrawlUrls.normalize(url).resolve("/");
     }
 
     private Response send(URI url, int maxBodyBytes) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(url)
-                .timeout(Duration.ofSeconds(15))
-                .header("User-Agent", PRODUCT_TOKEN + "/0.1")
-                .GET()
-                .build();
+        HttpRequest request =
+                HttpRequest.newBuilder(url)
+                        .timeout(Duration.ofSeconds(15))
+                        .header("User-Agent", USER_AGENT)
+                        .GET()
+                        .build();
         var response = client.send(request, info -> new BoundedBodySubscriber(maxBodyBytes));
         return new Response(response.statusCode(), response.headers(), response.body());
     }
@@ -83,7 +92,8 @@ public class HttpFetcher {
         private final PinnedHttpTransport transport;
         private boolean closed;
 
-        private RequestSession(URI origin, RequestPacer.Session pacing, PinnedHttpTransport transport) {
+        private RequestSession(
+                URI origin, RequestPacer.Session pacing, PinnedHttpTransport transport) {
             this.origin = origin;
             this.pacing = pacing;
             this.transport = transport;
@@ -95,10 +105,14 @@ public class HttpFetcher {
                 throw new IllegalStateException("The HTTP request session has closed.");
             }
             if (!origin.equals(originOf(url))) {
-                throw new IllegalArgumentException("The request URL must match the HTTP session origin.");
+                throw new IllegalArgumentException(
+                        "The request URL must match the HTTP session origin.");
             }
-            return pacing.request(() -> transport == null ? send(url, maxBodyBytes)
-                    : transport.fetch(url, maxBodyBytes));
+            return pacing.request(
+                    () ->
+                            transport == null
+                                    ? send(url, maxBodyBytes)
+                                    : transport.fetch(url, maxBodyBytes));
         }
 
         @Override

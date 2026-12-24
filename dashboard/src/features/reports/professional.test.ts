@@ -6,45 +6,96 @@ import registry from './recommendations.json';
 
 const source = 'https://example.org/';
 const audit: AuditReport = {
-  schemaVersion: 1, startUrl: source, findings: [],
-  coverage: { discoveryTruncated: true, queueTruncated: true, discoveredUrls: 9, urls: [
-    { url: source, state: 'FETCHED', statusCode: 200, html: {} },
-    { url: source + 'x', state: 'FETCHED', statusCode: 200, html: { metaRobots: ['noindex'] } },
-    { url: source + 'r', state: 'FETCHED', statusCode: 302 },
-    { url: source + 'e', state: 'FETCHED', statusCode: 404 },
-    { url: source + 's', state: 'FETCHED', statusCode: 503 },
-    { url: source + 'u', state: 'FETCHED', statusCode: 200 },
-    { url: source + 'b', state: 'SKIPPED_ROBOTS' },
-    { url: source + 'f', state: 'FETCH_ERROR' },
-    { url: source + 'p', state: 'UNVISITED' },
-  ] },
+  schemaVersion: 1,
+  startUrl: source,
+  findings: [],
+  coverage: {
+    discoveryTruncated: true,
+    queueTruncated: true,
+    discoveredUrls: 9,
+    urls: [
+      { url: source, state: 'FETCHED', statusCode: 200, html: {} },
+      { url: source + 'x', state: 'FETCHED', statusCode: 200, html: { metaRobots: ['noindex'] } },
+      { url: source + 'r', state: 'FETCHED', statusCode: 302 },
+      { url: source + 'e', state: 'FETCHED', statusCode: 404 },
+      { url: source + 's', state: 'FETCHED', statusCode: 503 },
+      { url: source + 'u', state: 'FETCHED', statusCode: 200 },
+      { url: source + 'b', state: 'SKIPPED_ROBOTS' },
+      { url: source + 'f', state: 'FETCH_ERROR' },
+      { url: source + 'p', state: 'UNVISITED' },
+    ],
+  },
 };
 
 it('separates response and coverage states without implying missing observations are healthy', () => {
   const data = buildProfessionalReport(audit, { issues: [], limitations: [] });
   expect(data.fetched).toBe(6);
-  expect(data.health).toEqual({ eligible: 1, noindex: 1, redirects: 1, clientErrors: 1, serverErrors: 1,
-    unknown: 1, blocked: 1, failed: 1, unvisited: 1 });
+  expect(data.health).toEqual({
+    eligible: 1,
+    noindex: 1,
+    redirects: 1,
+    clientErrors: 1,
+    serverErrors: 1,
+    unknown: 1,
+    blocked: 1,
+    failed: 1,
+    unvisited: 1,
+  });
   expect(data.notes.join(' ')).toMatch(/discovery was truncated.*queue was truncated.*Sitemap evidence/);
   expect(data.actions).toEqual([]);
 });
 
 it('keeps action plan ordering, verification and distinct grouped URLs in the serializable model', () => {
-  const issue: Issue = { rule: 'HREFLANG_RECIPROCITY', priority: 'P4', baseline: 'P2', findingCount: 1,
-    unverifiedCount: 1, sampleIndex: 0, sampleMessage: 'target not verified', groupedUrls: false,
-    limitations: [], rationale: 'Unverified', affectedCount: 1, population: 'pages', severities: ['INFO'] };
-  const data = buildProfessionalReport({ ...audit, findings: [
-    { key: { rule: issue.rule, source }, message: issue.sampleMessage },
-    { key: { rule: 'DUPLICATE_PAGE_TITLE', source }, message: 'Duplicate',
-      evidence: { urls: [source, source, source + 'x'] } },
-  ] }, { issues: [issue, { ...issue, rule: 'DUPLICATE_PAGE_TITLE', priority: 'P3', sampleIndex: 1,
-    unverifiedCount: 0, groupedUrls: true, affectedCount: 2 }], limitations: [] });
+  const issue: Issue = {
+    rule: 'HREFLANG_RECIPROCITY',
+    priority: 'P4',
+    baseline: 'P2',
+    findingCount: 1,
+    unverifiedCount: 1,
+    sampleIndex: 0,
+    sampleMessage: 'target not verified',
+    groupedUrls: false,
+    limitations: [],
+    rationale: 'Unverified',
+    affectedCount: 1,
+    population: 'pages',
+    severities: ['INFO'],
+  };
+  const data = buildProfessionalReport(
+    {
+      ...audit,
+      findings: [
+        { key: { rule: issue.rule, source }, message: issue.sampleMessage },
+        {
+          key: { rule: 'DUPLICATE_PAGE_TITLE', source },
+          message: 'Duplicate',
+          evidence: { urls: [source, source, source + 'x'] },
+        },
+      ],
+    },
+    {
+      issues: [
+        issue,
+        {
+          ...issue,
+          rule: 'DUPLICATE_PAGE_TITLE',
+          priority: 'P3',
+          sampleIndex: 1,
+          unverifiedCount: 0,
+          groupedUrls: true,
+          affectedCount: 2,
+        },
+      ],
+      limitations: [],
+    },
+  );
   expect(data.actions[0].urls).toEqual([source, source + 'x']);
   expect(data.unverified).toBe(1);
   expect(data.actions[1].example?.mode).toBe('verify');
-  expect(data.priorities.map(p => p.count)).toEqual([0, 0, 1, 1]);
+  expect(data.priorities.map((p) => p.count)).toEqual([0, 0, 1, 1]);
   expect(JSON.parse(JSON.stringify(data)).sections).toEqual([
-    { name: 'Metadata and content', indexes: [0] }, { name: 'International SEO', indexes: [1] },
+    { name: 'Metadata and content', indexes: [0] },
+    { name: 'International SEO', indexes: [1] },
   ]);
 });
 

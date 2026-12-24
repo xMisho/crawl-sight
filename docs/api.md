@@ -58,11 +58,18 @@ curl -i http://127.0.0.1:8080/api/v1/jobs \
   --data '{"url":"https://example.com/","maxPages":10,"delayMillis":1000}'
 ```
 
+### Crawl limits
+
 The request requires `url`. Use either `maxPages` or `preset` (`SMALL` = 50,
 `MEDIUM` = 250, `LARGE` = 1000). Omitting both requests 20 pages.
 `delayMillis` accepts 100–10000 and defaults to 1000. The default server still
 accepts up to 50 pages, discovers up to 1000 URLs, holds up to 250 pending URLs,
 and gives jobs 120 seconds from execution start.
+
+CrawlSight reads server response HTML without rendering JavaScript. The page
+budget counts attempts, including failed requests. Discovery, queue and time
+limits can reduce coverage further. Read the running configuration with
+`GET /api/v1/jobs/limits`.
 
 Configure the server with JVM properties before `-jar`:
 
@@ -165,10 +172,11 @@ Destination admission accepts HTTP(S) URLs on standard ports and requires
 every DNS result to be a permitted public address. The job worker receives the
 approved addresses along with the URL. The crawler's approved-destination
 entry point uses those same addresses for the entire crawl, including
-robots.txt. The transport keeps the URL hostname for the HTTP Host header,
+[robots.txt and its same-origin redirects](cli.md#robotstxt-handling).
+The transport keeps the URL hostname for the HTTP Host header,
 TLS SNI, and certificate verification. It connects directly and restricts
 requests to the approved origin and port. The transport never falls back to
-system DNS. When redirect following is enabled, the crawler admits each
+system DNS. When page redirect following is enabled, the crawler admits each
 redirect target through its same-origin frontier. A crawl of another origin
 needs separate admission.
 The standalone CLI retains its existing HTTP behavior.

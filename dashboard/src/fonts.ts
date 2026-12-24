@@ -4,6 +4,6 @@ import latin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff
 import extended from '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2?inline';
 
 for (const source of [extended, latin]) {
-  const bytes = Uint8Array.from(atob(source.split(',')[1]), char => char.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(source.split(',')[1]), (char) => char.charCodeAt(0));
   document.fonts.add(new FontFace('Inter Variable', bytes, { weight: '100 900' }));
 }

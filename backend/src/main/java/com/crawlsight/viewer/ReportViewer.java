@@ -3,6 +3,7 @@ package com.crawlsight.viewer;
 import com.crawlsight.compare.CrawlComparison;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -14,9 +15,8 @@ import java.util.Map;
 
 public final class ReportViewer implements AutoCloseable {
     private static final int MAX_REQUEST_BYTES = 32 * 1024 * 1024;
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .build();
+    private static final JsonMapper JSON =
+            JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
     private final HttpServer server;
     private final String host;
@@ -43,8 +43,10 @@ public final class ReportViewer implements AutoCloseable {
             var headers = exchange.getResponseHeaders();
             headers.set("Cache-Control", "no-store");
             headers.set("X-Content-Type-Options", "nosniff");
-            headers.set("Content-Security-Policy",
-                    "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+            headers.set(
+                    "Content-Security-Policy",
+                    "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors"
+                            + " 'none'");
             if (!host.equals(exchange.getRequestHeaders().getFirst("Host"))) {
                 error(exchange, 403, "Open the viewer using its printed localhost address.");
                 return;
@@ -75,7 +77,8 @@ public final class ReportViewer implements AutoCloseable {
             error(exchange, 403, "Compare reports from the local viewer page.");
             return;
         }
-        if (!"application/json".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+        if (!"application/json"
+                .equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Content-Type"))) {
             error(exchange, 415, "Expected a JSON request.");
             return;
         }
@@ -90,7 +93,9 @@ public final class ReportViewer implements AutoCloseable {
             if (request == null || !request.isObject()) {
                 throw new IllegalArgumentException("Choose two CrawlSight JSON reports.");
             }
-            var comparison = CrawlComparison.standard().compare(request.path("before"), request.path("after"));
+            var comparison =
+                    CrawlComparison.standard()
+                            .compare(request.path("before"), request.path("after"));
             respond(exchange, 200, "application/json", JSON.writeValueAsBytes(comparison));
         } catch (IllegalArgumentException | JacksonException exception) {
             error(exchange, 400, exception.getMessage());
@@ -107,12 +112,18 @@ public final class ReportViewer implements AutoCloseable {
         }
     }
 
-    private static void error(HttpExchange exchange, int status, String message) throws IOException {
-        respond(exchange, status, "application/json", JSON.writeValueAsBytes(Map.of("error",
-                message == null ? "Invalid report." : message)));
+    private static void error(HttpExchange exchange, int status, String message)
+            throws IOException {
+        respond(
+                exchange,
+                status,
+                "application/json",
+                JSON.writeValueAsBytes(
+                        Map.of("error", message == null ? "Invalid report." : message)));
     }
 
-    private static void respond(HttpExchange exchange, int status, String type, byte[] body) throws IOException {
+    private static void respond(HttpExchange exchange, int status, String type, byte[] body)
+            throws IOException {
         exchange.getResponseHeaders().set("Content-Type", type);
         exchange.sendResponseHeaders(status, body.length);
         exchange.getResponseBody().write(body);

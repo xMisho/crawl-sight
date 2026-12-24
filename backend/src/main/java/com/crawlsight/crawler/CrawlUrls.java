@@ -7,8 +7,11 @@ public final class CrawlUrls {
     private CrawlUrls() {}
 
     public static boolean isHttpUrlWithoutCredentials(URI url) {
-        return url.getHost() != null && url.getPort() <= 65535 && url.getUserInfo() == null
-                && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()));
+        return url.getHost() != null
+                && url.getPort() <= 65535
+                && url.getUserInfo() == null
+                && ("http".equalsIgnoreCase(url.getScheme())
+                        || "https".equalsIgnoreCase(url.getScheme()));
     }
 
     public static boolean isRedirect(int status) {
@@ -16,6 +19,13 @@ public final class CrawlUrls {
             case 300, 301, 302, 303, 307, 308 -> true;
             default -> false;
         };
+    }
+
+    /**
+     * Match the ASCII representation used in canonical evidence without decoding reserved escapes.
+     */
+    public static URI canonicalIdentity(URI url) {
+        return URI.create(normalize(url).toASCIIString());
     }
 
     public static URI normalize(URI url) {

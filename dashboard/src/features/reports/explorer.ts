@@ -3,17 +3,50 @@ import type { AuditReport, CoverageEntry } from '../../api/reports';
 type GraphPage = NonNullable<AuditReport['architecture']>['pages'][number];
 type Declaration = NonNullable<AuditReport['sitemap']>['urls'][number];
 type Observation = {
-  url: string; sources: Set<string>; coverage?: CoverageEntry; graph?: GraphPage;
-  declarations: Declaration[]; exclusions: string[];
+  url: string;
+  sources: Set<string>;
+  coverage?: CoverageEntry;
+  graph?: GraphPage;
+  declarations: Declaration[];
+  exclusions: string[];
 };
+
+// Keep Google Search eligibility aligned with the backend Indexability rule.
+export function hasNoindex(values: unknown, headers: boolean) {
+  return (
+    Array.isArray(values) &&
+    values.some((value) => {
+      if (typeof value !== 'string') return false;
+      let applies = true;
+      const content = value.trim().toLowerCase();
+      return (headers ? content : content.replace(/^googlebot:/, '')).split(',').some((part) => {
+        let token = part.trim();
+        if (headers && token.includes(':')) {
+          const prefix = token.slice(0, token.indexOf(':')).trim();
+          if (
+            !/^[a-z0-9_-]+$/.test(prefix) ||
+            ['max-snippet', 'max-image-preview', 'max-video-preview', 'unavailable_after'].includes(prefix)
+          )
+            return false;
+          applies = prefix === 'googlebot';
+          token = token.slice(token.indexOf(':') + 1).trim();
+        }
+        return applies && (token === 'noindex' || token === 'none');
+      });
+    })
+  );
+}
 
 export function indexability(entry?: CoverageEntry) {
   if (!entry || entry.state !== 'FETCHED') return entry?.state ?? 'Unknown';
   const code = entry.statusCode ?? 0;
   if (code >= 400) return 'Error';
   if ([300, 301, 302, 303, 307, 308].includes(code)) return 'Redirect';
-  const directives = [entry.html?.metaRobots, entry.html?.xRobotsTags, entry.xRobotsTags].flat().join(' ');
-  if (/\b(noindex|none)\b/i.test(directives)) return 'Noindex';
+  if (
+    hasNoindex(entry.html?.metaRobots ?? [], false) ||
+    hasNoindex([entry.html?.xRobotsTags, entry.xRobotsTags].flat(), true)
+  )
+    return 'Noindex';
   return entry.html && code >= 200 && code < 300 ? 'Eligible' : 'Unknown';
 }
 
@@ -25,7 +58,8 @@ export function observations(report: AuditReport) {
   }
   for (const entry of report.coverage.urls) {
     get(entry.url).coverage = entry;
-    if (typeof entry.effectiveRedirectTarget === 'string') get(entry.effectiveRedirectTarget).sources.add('Redirect');
+    if (typeof entry.effectiveRedirectTarget === 'string')
+      get(entry.effectiveRedirectTarget).sources.add('Redirect');
   }
   for (const seed of report.architecture?.seeds ?? [report.startUrl]) get(seed).sources.add('Seed');
   for (const page of report.architecture?.pages ?? []) {
@@ -53,22 +87,35 @@ export function observations(report: AuditReport) {
       for (const url of entry.html.internalLinks) if (typeof url === 'string') get(url).sources.add('Link');
     }
   }
-  return [...rows.values()].map(row => {
+  return [...rows.values()].map((row) => {
     const { coverage, graph, url } = row;
     const html = coverage?.html;
     const metrics = html?.contentMetrics as Record<string, unknown> | undefined;
-    return { observation: row, cells: {
-      URL: url, Status: coverage?.statusCode ?? coverage?.state ?? '—', Depth: graph?.depth ?? '—',
-      Indexability: indexability(coverage), Source: [...row.sources].join(', ') || 'Unknown',
-      Title: String(html?.title ?? ''), Description: String(html?.metaDescription ?? ''),
-      Canonical: JSON.stringify(html?.canonicalDeclarations ?? html?.canonicalDestinations ?? []),
-      Hreflang: JSON.stringify(html?.hreflang ?? []),
-      Directives: [html?.metaRobots, html?.xRobotsTags, coverage?.xRobotsTags].flat().filter(Boolean).join(', '),
-      Words: typeof metrics?.wordCount === 'number' ? metrics.wordCount : '—',
-      Language: String(metrics?.language ?? ''), 'Missing alt': typeof metrics?.missingAltCount === 'number' ? metrics.missingAltCount : '—',
-      'Content metrics': JSON.stringify(metrics ?? {}), 'Invalid hreflang': JSON.stringify(html?.invalidHreflang ?? []),
-      Incoming: graph?.incomingPages ?? '—', Outgoing: graph?.outgoingTargets ?? '—',
-      Orphan: graph?.orphanAssessment ?? '—',
-    } };
+    return {
+      observation: row,
+      cells: {
+        URL: url,
+        Status: coverage?.statusCode ?? coverage?.state ?? '—',
+        Depth: graph?.depth ?? '—',
+        Indexability: indexability(coverage),
+        Source: [...row.sources].join(', ') || 'Unknown',
+        Title: String(html?.title ?? ''),
+        Description: String(html?.metaDescription ?? ''),
+        Canonical: JSON.stringify(html?.canonicalDeclarations ?? html?.canonicalDestinations ?? []),
+        Hreflang: JSON.stringify(html?.hreflang ?? []),
+        Directives: [html?.metaRobots, html?.xRobotsTags, coverage?.xRobotsTags]
+          .flat()
+          .filter(Boolean)
+          .join(', '),
+        Words: typeof metrics?.wordCount === 'number' ? metrics.wordCount : '—',
+        Language: String(metrics?.language ?? ''),
+        'Missing alt': typeof metrics?.missingAltCount === 'number' ? metrics.missingAltCount : '—',
+        'Content metrics': JSON.stringify(metrics ?? {}),
+        'Invalid hreflang': JSON.stringify(html?.invalidHreflang ?? []),
+        Incoming: graph?.incomingPages ?? '—',
+        Outgoing: graph?.outgoingTargets ?? '—',
+        Orphan: graph?.orphanAssessment ?? '—',
+      },
+    };
   });
 }

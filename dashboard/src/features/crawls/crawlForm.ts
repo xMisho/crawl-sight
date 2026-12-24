@@ -12,13 +12,22 @@ export function pageLimit(serverMax: number) {
 type Fields = Record<Exclude<keyof CrawlRequest, 'scope'>, string>;
 type Errors = Partial<Fields>;
 
-export function validateCrawl(fields: Fields): { request: CrawlRequest; errors?: never } | { errors: Errors; request?: never } {
+export function validateCrawl(
+  fields: Fields,
+): { request: CrawlRequest; errors?: never } | { errors: Errors; request?: never } {
   const errors: Errors = {};
   const url = fields.url.trim();
   try {
     const parsed = new URL(url);
-    if (!/^https?:\/\//i.test(url) || !parsed.hostname || /[\s\\]/.test(url)
-        || parsed.username || parsed.password || url.length > 4096) throw new Error();
+    if (
+      !/^https?:\/\//i.test(url) ||
+      !parsed.hostname ||
+      /[\s\\]/.test(url) ||
+      parsed.username ||
+      parsed.password ||
+      url.length > 4096
+    )
+      throw new Error();
   } catch {
     errors.url = 'Enter an absolute HTTP or HTTPS URL without credentials.';
   }

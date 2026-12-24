@@ -1,6 +1,7 @@
 package com.crawlsight.persistence;
 
 import com.crawlsight.api.jobs.CrawlJob.State;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,8 +15,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "crawl_jobs")
 public class StoredCrawlJob {
-    @Id
-    private UUID id;
+    @Id private UUID id;
 
     @Column(nullable = false, columnDefinition = "text")
     private String destination;

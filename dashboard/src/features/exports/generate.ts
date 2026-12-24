@@ -16,17 +16,33 @@ export async function generate(input: ExportRequest): Promise<Blob> {
   if (input.format === 'csv') return csv(tables[input.dataset]);
   // Serialize rows incrementally to bound fan-out from repeated source URLs.
   const prefix = JSON.stringify({
-    exportVersion: 1, details: input.details, priority: input.priority || null,
-    ...model, actions: model.actions.map((action, index) => ({ ...action, index }))
-      .filter(action => !input.priority || action.priority === input.priority),
-    sections: model.sections.map(s => ({ name: s.name, rules: s.indexes.map(i => model.actions[i])
-      .filter(a => !input.priority || a.priority === input.priority).map(a => a.rule) })).filter(s => s.rules.length),
+    exportVersion: 1,
+    details: input.details,
+    priority: input.priority || null,
+    ...model,
+    actions: model.actions
+      .map((action, index) => ({ ...action, index }))
+      .filter((action) => !input.priority || action.priority === input.priority),
+    sections: model.sections
+      .map((s) => ({
+        name: s.name,
+        rules: s.indexes
+          .map((i) => model.actions[i])
+          .filter((a) => !input.priority || a.priority === input.priority)
+          .map((a) => a.rule),
+      }))
+      .filter((s) => s.rules.length),
   });
   const chunks = [prefix.slice(0, -1) + ',"tables":{'];
   const encoder = new TextEncoder();
   let bytes = encoder.encode(chunks[0]).length;
   for (const [name, table] of Object.entries(tables)) {
-    const header = (chunks.length > 1 ? ',' : '') + JSON.stringify(name) + ':{"headers":' + JSON.stringify(table.headers) + ',"rows":[';
+    const header =
+      (chunks.length > 1 ? ',' : '') +
+      JSON.stringify(name) +
+      ':{"headers":' +
+      JSON.stringify(table.headers) +
+      ',"rows":[';
     chunks.push(header);
     bytes += encoder.encode(header).length + 2;
     table.rows.forEach((row, index) => {

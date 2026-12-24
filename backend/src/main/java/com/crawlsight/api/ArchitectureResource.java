@@ -1,7 +1,11 @@
 package com.crawlsight.api;
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -12,9 +16,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
-
 public final class ArchitectureResource {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -24,13 +25,19 @@ public final class ArchitectureResource {
         return page(report, page, size, collection, url, "recorded");
     }
 
-    public static GraphPage page(byte[] report, int page, int size, String collection, String url, String order) {
+    public static GraphPage page(
+            byte[] report, int page, int size, String collection, String url, String order) {
         if (!List.of("recorded", "occurrences", "source", "target").contains(order)
                 || (!"recorded".equals(order) && "pages".equals(collection))
-                || page < 0 || size < 1 || size > 50 || !List.of("pages", "edges", "incoming", "outgoing").contains(collection)
-                || (List.of("incoming", "outgoing").contains(collection) && (url == null || url.isBlank()))
+                || page < 0
+                || size < 1
+                || size > 50
+                || !List.of("pages", "edges", "incoming", "outgoing").contains(collection)
+                || (List.of("incoming", "outgoing").contains(collection)
+                        && (url == null || url.isBlank()))
                 || (url != null && url.length() > 1024)) {
-            throw new ResponseStatusException(BAD_REQUEST, "Invalid architecture page or URL filter.");
+            throw new ResponseStatusException(
+                    BAD_REQUEST, "Invalid architecture page or URL filter.");
         }
         var graph = graph(report);
         var rows = graph.path(collection.equals("pages") ? "pages" : "edges");
@@ -40,30 +47,45 @@ public final class ArchitectureResource {
             if (url == null || matches(row, collection, url)) matches.add(row);
         }
         switch (order) {
-            case "occurrences" -> matches.sort(Comparator.comparingLong(
-                    (JsonNode row) -> row.path("occurrences").asLong()).reversed());
-            case "source", "target" -> matches.sort(Comparator.comparing(row -> row.path(order).asString()));
+            case "occurrences" ->
+                    matches.sort(
+                            Comparator.comparingLong(
+                                            (JsonNode row) -> row.path("occurrences").asLong())
+                                    .reversed());
+            case "source", "target" ->
+                    matches.sort(Comparator.comparing(row -> row.path(order).asString()));
         }
         int count = matches.size();
         int start = (int) Math.min(offset, count);
         var items = matches.subList(start, Math.min(start + size, count));
-        return new GraphPage(List.copyOf(items), page, size, count, count > offset + size,
-                graph.path("depthDistribution"), graph.path("summary"), graph.path("truncated").asBoolean(),
+        return new GraphPage(
+                List.copyOf(items),
+                page,
+                size,
+                count,
+                count > offset + size,
+                graph.path("depthDistribution"),
+                graph.path("summary"),
+                graph.path("truncated").asBoolean(),
                 graph.path("incomplete").asBoolean());
     }
 
     private static boolean matches(JsonNode row, String collection, String url) {
         return switch (collection) {
             case "pages" -> url.equals(row.path("url").asString(""));
-            case "incoming" -> url.equals(row.path("target").asString(""))
-                    && !url.equals(row.path("source").asString(""));
+            case "incoming" ->
+                    url.equals(row.path("target").asString(""))
+                            && !url.equals(row.path("source").asString(""));
             case "outgoing" -> url.equals(row.path("source").asString(""));
-            default -> url.equals(row.path("source").asString("")) || url.equals(row.path("target").asString(""));
+            default ->
+                    url.equals(row.path("source").asString(""))
+                            || url.equals(row.path("target").asString(""));
         };
     }
 
     public static ResponseEntity<JsonNode> export(byte[] report) {
-        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"architecture.json\"")
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"architecture.json\"")
                 .body(graph(report));
     }
 
@@ -89,6 +111,14 @@ public final class ArchitectureResource {
         return graph;
     }
 
-    public record GraphPage(List<JsonNode> items, int page, int size, int total, boolean hasMore,
-                            JsonNode depthDistribution, JsonNode summary, boolean truncated, boolean incomplete) {}
+    public record GraphPage(
+            List<JsonNode> items,
+            int page,
+            int size,
+            int total,
+            boolean hasMore,
+            JsonNode depthDistribution,
+            JsonNode summary,
+            boolean truncated,
+            boolean incomplete) {}
 }

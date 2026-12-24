@@ -33,9 +33,12 @@ public class DashboardController {
     ResponseEntity<Resource> index() {
         var resource = new ClassPathResource("dashboard/index.html");
         if (!resource.exists()) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).cacheControl(CacheControl.noCache())
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_HTML)
+                .cacheControl(CacheControl.noCache())
                 .header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-                .header("X-Content-Type-Options", "nosniff").body(resource);
+                .header("X-Content-Type-Options", "nosniff")
+                .body(resource);
     }
 
     @GetMapping("/dashboard/assets/{name}")
@@ -43,15 +46,22 @@ public class DashboardController {
         if (!ASSET.matcher(name).matches()) return ResponseEntity.notFound().build();
         var resource = new ClassPathResource("dashboard/assets/" + name);
         if (!resource.exists()) return ResponseEntity.notFound().build();
-        var type = MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM);
-        return ResponseEntity.ok().contentType(type).cacheControl(CacheControl.maxAge(Duration.ofDays(365)))
-                .header("X-Content-Type-Options", "nosniff").body(resource);
+        var type =
+                MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok()
+                .contentType(type)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)))
+                .header("X-Content-Type-Options", "nosniff")
+                .body(resource);
     }
 
     @GetMapping("/dashboard/{*path}")
-    ResponseEntity<Resource> navigation(@PathVariable String path,
-                                       @RequestHeader(name = "Accept", defaultValue = "") String accept) {
-        if (path.equals("/assets") || path.startsWith("/assets/") || !ROUTE.matcher(path).matches()
+    ResponseEntity<Resource> navigation(
+            @PathVariable String path,
+            @RequestHeader(name = "Accept", defaultValue = "") String accept) {
+        if (path.equals("/assets")
+                || path.startsWith("/assets/")
+                || !ROUTE.matcher(path).matches()
                 || !accept.contains("text/html")) {
             return ResponseEntity.notFound().build();
         }

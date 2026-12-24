@@ -1,6 +1,7 @@
 package com.crawlsight.compare;
 
 import com.crawlsight.crawler.CrawlUrls;
+
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
@@ -35,8 +36,10 @@ public final class CrawlEvidence {
 
     public boolean successfulResponse(URI url) {
         JsonNode row = coverage.get(url);
-        return row != null && row.path("state").asString("").equals("FETCHED")
+        return row != null
+                && row.path("state").asString("").equals("FETCHED")
                 && row.path("statusCode").isIntegralNumber()
-                && row.path("statusCode").asInt() >= 200 && row.path("statusCode").asInt() < 300;
+                && row.path("statusCode").asInt() >= 200
+                && row.path("statusCode").asInt() < 300;
     }
 }

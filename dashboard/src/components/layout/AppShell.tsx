@@ -1,3 +1,4 @@
+import { version } from '../../../package.json';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from './PageHeader';
@@ -13,8 +14,11 @@ import { Sidebar } from './Sidebar';
 const sidebarKey = 'crawlsight.sidebar.collapsed';
 
 function readCollapsed() {
-  try { return localStorage.getItem(sidebarKey) === 'true'; }
-  catch { return false; }
+  try {
+    return localStorage.getItem(sidebarKey) === 'true';
+  } catch {
+    return false;
+  }
 }
 
 export function AppShell() {
@@ -43,27 +47,45 @@ export function AppShell() {
     return () => desktop.removeEventListener('change', close);
   }, []);
   useEffect(() => {
-    try { localStorage.setItem(sidebarKey, String(collapsed)); }
-    catch { /* Storage can be unavailable in private browsing. */ }
+    try {
+      localStorage.setItem(sidebarKey, String(collapsed));
+    } catch {
+      /* Storage can be unavailable in private browsing. */
+    }
   }, [collapsed]);
   const query = useQuery(statusQuery);
   useHistoryFreshness(query.data?.capabilities?.historicalAudits === true);
-  const status = query.isPending ? 'Connecting' : query.isError || query.data?.status !== 'ok' ? 'Unavailable' : 'Connected';
-  return <div className="app-shell" data-collapsed={collapsed}>
-    <a className="skip-link" href="#workspace-content">Skip to content</a>
-    <Header {...theme} mode={query.data?.capabilities?.storageMode} status={status} collapsed={collapsed} toggleSidebar={() => setCollapsed(value => !value)}
-      openNavigation={() => setMobileOpen(true)} openCrawl={() => setCrawlOpen(true)} />
-    <div className="workspace">
-      <aside id="desktop-sidebar" className="desktop-sidebar">
-        <Sidebar collapsed={collapsed} />
-        {!collapsed && <span className="app-version">CrawlSight v0.9.0</span>}
-      </aside>
-      <main ref={main} id="workspace-content" className="workspace-main" tabIndex={-1}>
-        <PageHeader />
-        <Outlet context={{ ...theme, openCrawl: () => setCrawlOpen(true) }} />
-      </main>
+  const status = query.isPending
+    ? 'Connecting'
+    : query.isError || query.data?.status !== 'ok'
+      ? 'Unavailable'
+      : 'Connected';
+  return (
+    <div className="app-shell" data-collapsed={collapsed}>
+      <a className="skip-link" href="#workspace-content">
+        Skip to content
+      </a>
+      <Header
+        {...theme}
+        mode={query.data?.capabilities?.storageMode}
+        status={status}
+        collapsed={collapsed}
+        toggleSidebar={() => setCollapsed((value) => !value)}
+        openNavigation={() => setMobileOpen(true)}
+        openCrawl={() => setCrawlOpen(true)}
+      />
+      <div className="workspace">
+        <aside id="desktop-sidebar" className="desktop-sidebar">
+          <Sidebar collapsed={collapsed} />
+          {!collapsed && <span className="app-version">CrawlSight v{version}</span>}
+        </aside>
+        <main ref={main} id="workspace-content" className="workspace-main" tabIndex={-1}>
+          <PageHeader />
+          <Outlet context={{ ...theme, openCrawl: () => setCrawlOpen(true) }} />
+        </main>
+      </div>
+      <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} />
+      <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />
     </div>
-    <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} />
-    <NewCrawlDialog open={crawlOpen} onClose={() => setCrawlOpen(false)} />
-  </div>;
+  );
 }
