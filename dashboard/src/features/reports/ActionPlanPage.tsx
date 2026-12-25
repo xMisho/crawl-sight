@@ -1,3 +1,4 @@
+import { UrlText } from './UrlText';
 import { useReportView } from './views';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RecommendationPanel } from './RecommendationPanel';
@@ -94,7 +95,7 @@ function Details({ issue, report, explore }: Context & { issue: Issue }) {
       {urls.length === 0 && <p>URL details were not recorded.</p>}
       {urls.slice(page * pageSize, (page + 1) * pageSize).map((url) => (
         <button className="crawl-link" key={url} onClick={() => explore(url)}>
-          {url} <span>· Open in URL Explorer</span>
+          <UrlText value={url} /> <span>· Open in URL Explorer</span>
         </button>
       ))}
       {urls.length > pageSize && (

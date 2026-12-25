@@ -98,6 +98,7 @@ public final class AdvancedAudit {
         if (pages.isEmpty()) return List.of();
         var urlRules = scope.rules(pages.keySet().iterator().next());
         var findings = new ArrayList<Finding>();
+        var linkedAlternates = new HashSet<URI>();
         var fingerprints = new HashMap<String, List<URI>>();
         for (var entry : pages.entrySet()) {
             Cancellation.check();
@@ -140,7 +141,7 @@ public final class AdvancedAudit {
                                     target,
                                     "",
                                     Map.of("state", "SKIPPED_ROBOTS")));
-                if (noindex(observed))
+                if (!source.equals(target) && noindex(observed))
                     findings.add(
                             relation(
                                     CANONICAL_TARGET_NOINDEX,
@@ -165,6 +166,10 @@ public final class AdvancedAudit {
             }
             for (var alternate : page.hreflang()) {
                 URI target = CrawlUrls.normalize(alternate.target());
+                if (!source.equals(target)) {
+                    linkedAlternates.add(source);
+                    if (pages.containsKey(target)) linkedAlternates.add(target);
+                }
                 var observed = pages.get(target);
                 if (noindex(observed))
                     findings.add(
@@ -208,6 +213,12 @@ public final class AdvancedAudit {
                 }
             }
         }
+        // Incoming alternates can appear later in the crawl. Only suppress isolated self-links.
+        findings.removeIf(
+                f ->
+                        f.rule() == HREFLANG_TARGET_NOINDEX
+                                && f.source().equals(f.target())
+                                && !linkedAlternates.contains(f.source()));
         for (var urls : fingerprints.values()) {
             if (urls.size() < 2) continue;
             urls.sort(URI::compareTo);

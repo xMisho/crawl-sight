@@ -774,3 +774,68 @@ test('overflowing evidence and depth bars support keyboard scrolling and graph l
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(chart).not.toHaveAttribute('tabindex', '0');
 });
+
+test('long page references preserve distinct paths, query values and exact PDF destinations', async ({
+  page,
+}, info) => {
+  const urls = ['red', 'blue'].map(
+    (color) =>
+      'https://example.test/' +
+      'collection/'.repeat(8) +
+      color +
+      '//item/?variant=' +
+      'x'.repeat(48) +
+      '&ref=a%2Fb',
+  );
+  const rule = 'MISSING_PAGE_TITLE';
+  const findings = urls.map((source) => ({
+    key: { rule, source },
+    message: 'Missing page title',
+    severity: 'MEDIUM',
+    category: 'ON_PAGE',
+  }));
+  const issues = [
+    {
+      rule,
+      sampleIndex: 0,
+      sampleMessage: 'Missing page title',
+      baseline: 'P2',
+      priority: 'P2',
+      severities: ['MEDIUM'],
+      groupedUrls: false,
+      population: 'pages',
+      affectedCount: 2,
+      findingCount: 2,
+      unverifiedCount: 0,
+      rationale: 'Review these two pages.',
+      limitations: [],
+    },
+  ];
+  await page.route(endpoint, (r) => r.fulfill({ json: { ...sample, findings } }));
+  await page.route(endpoint + '/action-plan', (r) => r.fulfill({ json: { issues, limitations: [] } }));
+  await page.goto(path);
+  await expect(page.locator('.url-ending')).toHaveCount(2);
+  await expect(page.locator('.url-ending').filter({ hasText: 'red//item' })).toHaveCount(1);
+  await expect(page.locator('.url-ending').filter({ hasText: 'blue//item' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Exports', exact: true }).click();
+  const file = await download(page, 'PDF');
+  await file.saveAs(info.outputPath('url-examples.pdf'));
+  const task = getDocument({ data: new Uint8Array(readFileSync(await file.path())) });
+  const doc = await task.promise;
+  try {
+    const links = new Set<string>();
+    let text = '';
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pdfPage = await doc.getPage(i);
+      for (const a of await pdfPage.getAnnotations()) links.add(a.unsafeUrl);
+      text += (await pdfPage.getTextContent()).items.map((item) => ('str' in item ? item.str : '')).join('');
+    }
+    for (const url of urls) {
+      expect(links.has(url)).toBe(true);
+      expect(text.replace(/\s/g, '')).toContain(url);
+    }
+    for (const id of ['U01', 'U02']) expect(text.split(id).length).toBeGreaterThanOrEqual(3);
+  } finally {
+    await task.destroy();
+  }
+});

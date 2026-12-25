@@ -1,3 +1,4 @@
+import { UrlText } from './UrlText';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { EvidenceValues } from './EvidencePanel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -119,7 +120,9 @@ function Report({ id }: { id: string }) {
       <Card className="report-section audit-identity">
         <div className="report-heading">
           <div>
-            <h2 className="data-value">{report.startUrl}</h2>
+            <h2 className="data-value">
+              <UrlText value={report.startUrl} />
+            </h2>
             <p className="muted">
               Audit schema v{report.schemaVersion}
               {report.finishedAt && (

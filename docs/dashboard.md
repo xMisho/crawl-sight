@@ -16,6 +16,11 @@ to explore its links. The graph shows up to eight links at once. Paging reveals
 more recorded links. Check the separate coverage warnings before interpreting
 missing links, sitemap candidates or changes between audits.
 
+Long addresses in Findings show a preview above the scrollable URL. Open a finding
+for the recorded spelling. Search using readable multilingual text or the original
+percent-encoded address. In Architecture, match numbered graph nodes to the same
+numbers in the links table. Review query parameters before sharing a report.
+
 ### Interpreting findings
 
 - **Eligible** means a successful HTML response has both recorded meta and header
@@ -81,7 +86,7 @@ while the audit stays open. Inspect the results for private URLs before sharing.
 
 | Format | Contents |
 | --- | --- |
-| PDF | Executive assessment, crawl coverage, prioritized work, supporting evidence, investigation tasks and verification checklist. Use the bookmarks and action links to navigate. Representative page labels link to the original URLs. |
+| PDF | Executive assessment, crawl coverage, prioritized work, supporting evidence, investigation tasks and verification checklist. Use the bookmarks and action links to navigate. Representative page labels link to the original URLs. Match numbered labels such as U01 to full addresses in the technical appendix. |
 | Excel | Ten sheets covering summary, prioritized issues, affected URLs, findings, URL evidence, metadata, indexability, hreflang, sitemaps and internal links. Very long cells reference numbered parts on an additional **Long values** sheet. |
 | CSV | One selected dataset with quoted UTF-8 fields and spreadsheet formula protection. |
 | JSON | Versioned enriched report with structured recommendations, sections and datasets represented by headers and rows. Use **Download JSON report** for the original schema-v1 audit used by Compare. |

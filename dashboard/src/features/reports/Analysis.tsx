@@ -1,3 +1,5 @@
+import { UrlText, urlCell } from './UrlText';
+import { readableUrl } from './urlDisplay';
 import { useDeferredValue, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isUnverified, type AuditReport } from '../../api/reports';
@@ -35,8 +37,12 @@ function Grid<T extends Row>({
     const result = rows.filter(
       ({ cells }) =>
         !term ||
-        (field ? [cells[field]] : Object.values(cells)).some((value) =>
-          String(value).toLowerCase().includes(term),
+        (field ? [cells[field]] : Object.values(cells)).some(
+          (value) =>
+            String(value).toLowerCase().includes(term) ||
+            (typeof value === 'string' &&
+              value.includes('%') &&
+              readableUrl(value).toLowerCase().includes(term)),
         ),
     );
     if (sort)
@@ -132,7 +138,7 @@ function Grid<T extends Row>({
                   <td key={key}>
                     {!j && (inspect || row.evidence) ? (
                       <button className="crawl-link" onClick={() => select(row)}>
-                        {row.cells[key] || 'Inspect'}
+                        {urlCell(row.cells[key]) || 'Inspect'}
                       </button>
                     ) : (
                       <span
@@ -146,7 +152,7 @@ function Grid<T extends Row>({
                             : undefined
                         }
                       >
-                        {row.cells[key]}
+                        {urlCell(row.cells[key])}
                       </span>
                     )}
                   </td>
@@ -182,12 +188,14 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
   );
   return (
     <>
-      <h3 className="data-value">{url}</h3>
+      <h3 className="data-value">
+        <UrlText value={url} />
+      </h3>
       <dl className="report-counts url-facts">
         {(['Status', 'Depth', 'Words', 'Incoming', 'Outgoing'] as const).map((key) => (
           <div key={key}>
             <dt>{key}</dt>
-            <dd>{row.cells[key]}</dd>
+            <dd>{urlCell(row.cells[key])}</dd>
           </div>
         ))}
       </dl>

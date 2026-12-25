@@ -1,3 +1,4 @@
+import { UrlText } from './UrlText';
 import { useReportView } from './views';
 import { FileSearch } from 'lucide-react';
 import type { Ref } from 'react';
@@ -96,8 +97,13 @@ export function EvidencePanel({
             return (
               <details key={url} className="observation" open={url === finding.key.source}>
                 <summary>
-                  <code>{url}</code>
+                  <code>
+                    <UrlText value={url} />
+                  </code>
                 </summary>
+                <p>
+                  Recorded URL · <code dir="ltr">{url}</code>
+                </p>
                 <p>
                   {observation ? coverageLabels[observation.state] : 'Outside observed crawl coverage'}
                   {observation?.statusCode != null && (

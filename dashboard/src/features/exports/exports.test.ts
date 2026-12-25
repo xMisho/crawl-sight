@@ -1,5 +1,5 @@
 import { auditStamp, pdfBasename } from './pdfFilename';
-import { pageLabel, pdfPlan } from './pdfPlan';
+import { pageLabel, pdfPlan, urlReferences } from './pdfPlan';
 import { expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { auditTables, comparisonTable, csv, type AuditExport } from './data';
@@ -147,9 +147,9 @@ it('separates mixed evidence within a rule without leaking examples between grou
   expect([...result.categories.values()]).toEqual([2]);
 });
 
-it('decodes only the visible path and preserves exact multilingual destinations', () => {
+it('decodes only multilingual display characters and preserves exact multilingual destinations', () => {
   const link = source + 'ar/%D8%B4%2Fabc?q=a%20b#fragment';
-  expect(pageLabel(link)).toEqual({ link, label: '/ar/ش%2Fabc' });
+  expect(pageLabel(link)).toEqual({ link, label: source + 'ar/ش%2Fabc?q=a%20b#fragment' });
   const long = source + 'x'.repeat(500);
   expect(pageLabel(long)?.link).toBe(long);
   expect(pageLabel(long)?.label.length).toBeLessThan(65);
@@ -242,4 +242,41 @@ it('preserves conflicting fetched evidence in URL tables without exporting an ar
     expect(tables[name].rows[0].at(-1)).toEqual(entries);
   }
   expect(tables.Indexability.rows[0].slice(0, 3)).toEqual([source, 'Conflicting responses', 'Unknown']);
+});
+
+it('assigns stable full-address references when both ends of PDF labels coincide', () => {
+  const refs = urlReferences();
+  const url = (id: string) => source + 'category/'.repeat(24) + id + '?variant=' + 'z'.repeat(90);
+  const peers = [url('red'), url('blue')];
+  expect(pageLabel(peers[0], peers)?.label).toContain('red');
+  expect(pageLabel(peers[1], peers)?.label).toContain('blue');
+  const first = refs.describe(url('red'));
+  expect(first?.label).not.toBe(refs.describe(url('blue'))?.label);
+  expect(refs.describe(url('red'))).toEqual(first);
+  expect([...refs.entries.keys()]).toEqual([url('red'), url('blue')]);
+});
+
+it('keeps exact URL spellings in CSV, JSON and workbook evidence', async () => {
+  const addresses = ['red', 'blue'].map(
+    (id) => source + 'folder/'.repeat(32) + '%D8%B4//?id=' + id + '%2Fdetail#part',
+  );
+  const report = {
+    ...input.report,
+    coverage: {
+      ...input.report.coverage,
+      urls: addresses.map((url) => ({ url, state: 'FETCHED' as const, statusCode: 200 })),
+    },
+  };
+  const request = { ...input, report, dataset: 'URL evidence' as const };
+  const csvText = await (await generate({ ...request, format: 'csv' })).text();
+  const jsonText = await (await generate({ ...request, format: 'json' })).text();
+  const xlsx = await generate({ ...request, format: 'xlsx' });
+  const xml = Object.values(unzipSync(new Uint8Array(await xlsx.arrayBuffer())))
+    .map((bytes) => strFromU8(bytes))
+    .join('');
+  for (const address of addresses) {
+    expect(csvText).toContain(address);
+    expect(jsonText).toContain(address);
+    expect(xml).toContain(address);
+  }
 });

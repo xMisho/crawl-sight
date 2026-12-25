@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { Breakdown } from '../../components/ui/Insights';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -175,7 +176,7 @@ function WebsiteDetails({ id }: { id: string }) {
                     <tr key={job.id}>
                       <td>
                         <Link className="crawl-link data-value" to={`/crawls/${encodeURIComponent(job.id)}`}>
-                          {job.destination}
+                          <UrlText value={job.destination} />
                         </Link>
                         {job.maxPages && <div className="muted">Page limit {job.maxPages}</div>}
                       </td>
@@ -236,8 +237,11 @@ function WebsiteDetails({ id }: { id: string }) {
         {selected && (
           <>
             <p>
-              Delete the saved report and crawl record for <code>{selected.destination}</code>, submitted{' '}
-              <JobTime value={selected.submittedAt} />?
+              Delete the saved report and crawl record for{' '}
+              <code>
+                <UrlText value={selected.destination} />
+              </code>
+              , submitted <JobTime value={selected.submittedAt} />?
             </p>
             <p className="muted data-value">{selected.id}</p>
             <p>This cannot be undone.</p>
@@ -266,7 +270,9 @@ function LatestSummary({ summary }: { summary: AuditSummary }) {
     <Card className="report-section">
       <div className="report-heading">
         <div>
-          <h2 className="data-value">{summary.startUrl ?? 'Latest audit'}</h2>
+          <h2 className="data-value">
+            {summary.startUrl ? <UrlText value={summary.startUrl} /> : 'Latest audit'}
+          </h2>
           <p className="muted">
             Latest audit · <JobTime value={summary.finishedAt} />
           </p>

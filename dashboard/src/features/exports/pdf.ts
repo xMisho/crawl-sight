@@ -3,7 +3,7 @@ import arabic from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-
 import pdfMake from 'pdfmake/build/pdfmake';
 import fonts from 'pdfmake/build/vfs_fonts';
 import type { Content, ContentSection, TableCell } from 'pdfmake/interfaces';
-import { pageLabel, pdfPlan, type PdfEntry } from './pdfPlan';
+import { pageLabel, pdfPlan, urlReferences, type PdfEntry } from './pdfPlan';
 import { limitError, maxBytes, type AuditExport, type Model } from './data';
 import { labels, levels } from '../reports/actionPlan';
 
@@ -173,12 +173,13 @@ function task(entry: PdfEntry) {
   return taskNames[entry.rule] ?? entry.title;
 }
 
-async function examples(entry: PdfEntry): Promise<Content> {
+type References = ReturnType<typeof urlReferences>;
+async function examples(entry: PdfEntry, refs: References): Promise<Content> {
   const links: Content[] = [];
   const sources = [...entry.urls];
   if (entry.target && !sources.includes(entry.target)) sources.push(entry.target);
   for (const [i, source] of sources.entries()) {
-    const page = pageLabel(source);
+    const page = refs.describe(source, sources);
     const label = (i < entry.urls.length ? 'Page ' + (i + 1) : 'Sample target') + '   ·   ';
     links.push(
       page
@@ -219,7 +220,7 @@ function sampleEvidence(entry: PdfEntry) {
   return facts;
 }
 
-async function finding(entry: PdfEntry, index: number): Promise<Content[]> {
+async function finding(entry: PdfEntry, index: number, refs: References): Promise<Content[]> {
   const r = entry.recommendation;
   const hreflang = entry.rule === 'HREFLANG_RECIPROCITY';
   const id = String(index + 1).padStart(2, '0');
@@ -270,7 +271,7 @@ async function finding(entry: PdfEntry, index: number): Promise<Content[]> {
         ? 'The crawl could not verify both sides of every language relationship. A missing observation does not establish a missing return link.'
         : 'The audit lacks the evidence needed to confirm these observations. Inspect the source and any referenced target before changing the site.',
       ...details,
-      await examples(entry),
+      await examples(entry, refs),
       sub('Next action'),
       hreflang
         ? 'Expand coverage where permitted. Fetch both language versions and check that each points back to the other using the intended language and region codes.'
@@ -292,7 +293,7 @@ async function finding(entry: PdfEntry, index: number): Promise<Content[]> {
     review?.explanation ?? r.explanation,
     ...details,
     block(sub('Why it matters'), impact),
-    await examples(entry),
+    await examples(entry, refs),
     block(sub(entry.kind === 'Fix' ? 'Recommended fix' : 'Decision to review'), {
       text: r.action,
       bold: true,
@@ -319,6 +320,7 @@ async function finding(entry: PdfEntry, index: number): Promise<Content[]> {
 
 export async function pdf(model: Model, { details, report }: AuditExport) {
   const { confirmed, investigations, categories, mapped } = pdfPlan(model, report);
+  const refs = urlReferences();
   const site = pageLabel(model.startUrl) ? new URL(model.startUrl).host : 'Website not recorded';
   const date = new Date(model.finishedAt || model.startedAt || '');
   const stamp = Number.isFinite(date.valueOf())
@@ -523,7 +525,7 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       : []),
   ]);
   for (const [i, entry] of [...confirmed, ...investigations].entries()) {
-    const stack = await finding(entry, i);
+    const stack = await finding(entry, i, refs);
     const firstInSection = entry.verify ? i === confirmed.length : i === 0;
     Object.assign(stack[0] as object, {
       id: entry.verify ? 'verify' + (i - confirmed.length) : 'issue' + i,
@@ -532,11 +534,29 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     });
     section(entry.verify ? 'Further investigation' : 'Detailed findings', stack);
   }
+  const startingPage = refs.describe(model.startUrl);
+  const addresses: Content[] = [];
+  if (refs.entries.size) {
+    addresses.push(
+      sub('Full URL references'),
+      note(
+        'Match the U numbers on finding pages to these original addresses. Each line links to the full destination.',
+      ),
+    );
+    for (const [address, id] of refs.entries) {
+      // Bound line width even for unbroken tokens. Keep every line independently clickable.
+      const parts = address.match(/.{1,48}/gsu) ?? [];
+      for (let i = 0; i < parts.length; i++) {
+        const part = await nameBlock(parts[i], 9, false, address);
+        addresses.push(i === 0 ? block(sub(id), part) : part);
+      }
+    }
+  }
   section('Technical appendix', [
     kicker('Technical appendix'),
     heading('Audit reference'),
     sub('Starting URL'),
-    await nameBlock(pageLabel(model.startUrl)?.label ?? site, 11, false, pageLabel(model.startUrl)?.link),
+    await nameBlock(startingPage?.label ?? site, 11, false, startingPage?.link),
     sub('Recorded settings and data sources'),
     ...model.boundaries.map((value) => ({ text: value, margin: [0, 3, 0, 3] }) as Content),
     note('Report schema ' + report.schemaVersion + '   /   Audit date ' + stamp),
@@ -544,6 +564,7 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     'A finding is one observation. An issue type groups observations under one rule. The same page can appear in several groups. Unverified checks are counted separately, even if a rule also has confirmed findings.',
     sub('How to trace a finding'),
     'The examples link to original addresses. Labels may be shortened for readability. Export the Excel workbook with all priorities selected for full recorded URLs and matching evidence.',
+    ...addresses,
     sub('How to interpret priorities'),
     'P1 and P2 identify critical and high priorities. P3 and P4 identify medium and low priorities. Priorities guide review order. Implementation effort depends on the site templates and publishing process.',
   ]);
