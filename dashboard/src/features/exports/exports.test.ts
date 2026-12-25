@@ -229,3 +229,17 @@ it('uses the recorded UTC audit time and reserves filename space for the optiona
     256,
   );
 });
+
+it('preserves conflicting fetched evidence in URL tables without exporting an arbitrary status', () => {
+  const entries = [
+    { url: source, state: 'FETCHED' as const, statusCode: 200 },
+    { url: 'https://EXAMPLE.ORG:443/', state: 'FETCHED' as const, statusCode: 404 },
+  ];
+  const report = { ...input.report, coverage: { ...input.report.coverage, urls: entries } };
+  const tables = auditTables({ ...input, report }, buildProfessionalReport(report, input.plan));
+  for (const name of ['URL evidence', 'Metadata', 'Indexability']) {
+    expect(tables[name].rows).toHaveLength(1);
+    expect(tables[name].rows[0].at(-1)).toEqual(entries);
+  }
+  expect(tables.Indexability.rows[0].slice(0, 3)).toEqual([source, 'Conflicting responses', 'Unknown']);
+});

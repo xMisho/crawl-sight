@@ -102,3 +102,64 @@ it('joins Unicode and escaped links to the fetched URL without changing evidence
   expect(rows[1].observation.sources).toEqual(new Set(['Link', 'Filtered']));
   expect(report.coverage.urls[0].html?.internalLinks).toEqual(links);
 });
+
+it('merges host casing and default ports without merging different schemes, ports or path casing', () => {
+  const variants = [
+    'HTTPS://EXAMPLE.TEST:443/A',
+    'https://example.test/A',
+    'https://example.test/a',
+    'http://EXAMPLE.test:80/A',
+    'http://example.test/A',
+    'https://example.test:80/A',
+  ];
+  const report = decodeReport({
+    ...fixture,
+    coverage: {
+      ...fixture.coverage,
+      filteredUrls: [],
+      urls: [{ url, state: 'FETCHED', statusCode: 200, html: { internalLinks: variants } }],
+    },
+  }).report;
+  expect(observations(report)).toHaveLength(5);
+});
+
+it('retains disagreeing fetched aliases without selecting a winner in either order', () => {
+  const a = {
+    url: url + 'café',
+    state: 'FETCHED',
+    statusCode: 200,
+    html: { metaRobots: [], xRobotsTags: [] },
+  };
+  const b = { url: url + 'caf%C3%A9', state: 'FETCHED', statusCode: 404 };
+  for (const urls of [
+    [a, b],
+    [b, a],
+    [a, { ...b, statusCode: 200, html: { metaRobots: ['noindex'] } }],
+  ]) {
+    const report = decodeReport({
+      ...fixture,
+      coverage: { ...fixture.coverage, filteredUrls: [], urls },
+    }).report;
+    const row = observations(report).find((r) => r.cells.URL !== url)!;
+    expect(row.cells).toMatchObject({ Status: 'Conflicting responses', Indexability: 'Unknown' });
+    expect(row.observation.coverage).toBeUndefined();
+    expect(row.observation.conflicts).toEqual(urls);
+  }
+});
+
+it('does not flag matching responses with reordered fields as a conflict', () => {
+  const urls = [
+    { url, state: 'FETCHED', statusCode: 200, html: { title: 'Home', metaRobots: [] } },
+    {
+      url: 'https://EXAMPLE.test:443',
+      state: 'FETCHED',
+      statusCode: 200,
+      html: { metaRobots: [], title: 'Home' },
+    },
+  ];
+  const rows = observations(
+    decodeReport({ ...fixture, coverage: { ...fixture.coverage, filteredUrls: [], urls } }).report,
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0].cells.Status).toBe(200);
+});

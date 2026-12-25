@@ -194,6 +194,11 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
       <p>
         {row.cells.Indexability} · {row.cells.Source}
       </p>
+      {row.observation.conflicts && (
+        <p className="coverage-limit">
+          Fetched records for this URL disagree. Review each response below before drawing conclusions.
+        </p>
+      )}
       {coverage?.html && (
         <>
           <h3>Metadata &amp; indexing</h3>
@@ -227,6 +232,7 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
         <EvidenceValues
           values={{
             ...coverage,
+            ...(row.observation.conflicts && { conflictingResponses: row.observation.conflicts }),
             graph,
             exclusions,
             declarations,

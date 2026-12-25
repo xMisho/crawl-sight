@@ -6,6 +6,7 @@ type Observation = {
   url: string;
   sources: Set<string>;
   coverage?: CoverageEntry;
+  conflicts?: CoverageEntry[];
   graph?: GraphPage;
   declarations: Declaration[];
   exclusions: string[];
@@ -54,8 +55,17 @@ export function indexability(entry?: CoverageEntry) {
   return complete(meta) && complete(headers) ? 'Eligible' : 'Unknown';
 }
 
-// Only encode Unicode and fold escape case. Decoding reserved escapes would merge distinct paths.
+// Normalize the origin separately so URL parsing cannot rewrite path segments or query strings.
+const originPattern = /^(https?):\/\/(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::(\d+))?(?=[/?#]|$)/i;
 export function observationKey(url: string) {
+  const origin = originPattern.exec(url);
+  if (origin) {
+    const scheme = origin[1].toLowerCase();
+    const port = origin[3];
+    const suffix = port && Number(port) !== (scheme === 'https' ? 443 : 80) ? ':' + port : '';
+    const rest = url.slice(origin[0].length);
+    url = scheme + '://' + origin[2].toLowerCase() + suffix + (rest.startsWith('/') ? rest : '/' + rest);
+  }
   if (!/[%\u0080-\uFFFF]/.test(url)) return url;
   try {
     return url
@@ -68,6 +78,19 @@ export function observationKey(url: string) {
   }
 }
 
+// Ignore only the alias spelling and JSON object key order when comparing fetched evidence.
+function responseEvidence({ url: _url, ...evidence }: CoverageEntry) {
+  return JSON.stringify(evidence, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+}
+
 export function observations(report: AuditReport) {
   const rows = new Map<string, Observation>();
   function get(url: string) {
@@ -77,7 +100,15 @@ export function observations(report: AuditReport) {
   }
   for (const entry of report.coverage.urls) {
     const row = get(entry.url);
-    if (!row.coverage || (row.coverage.state !== 'FETCHED' && entry.state === 'FETCHED')) {
+    if (row.conflicts) {
+      if (entry.state === 'FETCHED') row.conflicts.push(entry);
+    } else if (row.coverage?.state === 'FETCHED' && entry.state === 'FETCHED') {
+      if (responseEvidence(row.coverage) !== responseEvidence(entry)) {
+        row.conflicts = [row.coverage, entry];
+        row.url = observationKey(entry.url);
+        delete row.coverage;
+      }
+    } else if (!row.coverage || (row.coverage.state !== 'FETCHED' && entry.state === 'FETCHED')) {
       row.url = entry.url;
       row.coverage = entry;
     }
@@ -118,7 +149,7 @@ export function observations(report: AuditReport) {
       observation: row,
       cells: {
         URL: url,
-        Status: coverage?.statusCode ?? coverage?.state ?? '—',
+        Status: row.conflicts ? 'Conflicting responses' : (coverage?.statusCode ?? coverage?.state ?? '—'),
         Depth: graph?.depth ?? '—',
         Indexability: indexability(coverage),
         Source: [...row.sources].join(', ') || 'Unknown',

@@ -148,8 +148,11 @@ export function auditTables(request: AuditExport, model: Model) {
       'Fetch error': observation.coverage?.fetchError,
       'Redirect target': observation.coverage?.effectiveRedirectTarget,
       Exclusions: observation.exclusions,
+      'Conflicting responses': observation.conflicts,
     }));
+    const hasConflicts = cells.some((row) => row['Conflicting responses']);
     const columns = (name: Dataset, names: (keyof (typeof cells)[number])[]) => {
+      if (hasConflicts) names.push('Conflicting responses');
       if (wants(name))
         add(
           name,
