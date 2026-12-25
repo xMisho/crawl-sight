@@ -258,12 +258,14 @@ public class HtmlPageParser {
     }
 
     static URI resolveLink(Element element) {
-        if (element.attr("href").isBlank()) {
+        // Strip HTML URL whitespace only. Keep the original attribute as evidence.
+        String href =
+                element.attr("href").replace("\t", "").replace("\r", "").replace("\n", "").strip();
+        if (href.isEmpty()) {
             return null;
         }
         try {
-            URI target =
-                    CrawlUrls.resolve(URI.create(element.baseUri()), element.attr("href").strip());
+            URI target = CrawlUrls.resolve(URI.create(element.baseUri()), href);
             return CrawlUrls.isHttpUrlWithoutCredentials(target) ? target : null;
         } catch (IllegalArgumentException ignored) {
             return null;

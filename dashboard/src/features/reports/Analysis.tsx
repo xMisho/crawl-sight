@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { isUnverified, type AuditReport } from '../../api/reports';
 import { Button, Card, Input, Modal, Pagination, Table } from '../../components/ui';
 import { EvidenceValues } from './EvidencePanel';
-import { observations } from './explorer';
+import { observationKey, observations } from './explorer';
 import { recommendation, ruleLabel } from './guidance';
 import { Architecture } from './Architecture';
 
@@ -172,11 +172,13 @@ function Grid<T extends Row>({
 
 function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeof observations>[number] }) {
   const { url, coverage, graph, exclusions, declarations } = row.observation;
+  const identity = observationKey(url);
+  const matches = (value: unknown) => typeof value === 'string' && observationKey(value) === identity;
   const findings = report.findings.filter(
     ({ key, evidence }) =>
-      key.source === url ||
-      key.target === url ||
-      (Array.isArray(evidence?.urls) && evidence.urls.includes(url)),
+      matches(key.source) ||
+      matches(key.target) ||
+      (Array.isArray(evidence?.urls) && evidence.urls.some(matches)),
   );
   return (
     <>
@@ -228,7 +230,7 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
             graph,
             exclusions,
             declarations,
-            redirects: report.coverage.redirectChains?.filter((chain) => chain.source === url),
+            redirects: report.coverage.redirectChains?.filter((chain) => matches(chain.source)),
           }}
         />
       </details>
@@ -238,7 +240,8 @@ function Inspector({ report, row }: { report: AuditReport; row: ReturnType<typeo
 
 function Explorer({ report, inspectUrl }: { report: AuditReport; inspectUrl?: string }) {
   const rows = useMemo(() => observations(report), [report]);
-  const initial = inspectUrl ? rows.find((row) => row.cells.URL === inspectUrl) : undefined;
+  const selected = inspectUrl && observationKey(inspectUrl);
+  const initial = selected ? rows.find((row) => observationKey(row.cells.URL) === selected) : undefined;
   return (
     <>
       <h2>URL Explorer</h2>

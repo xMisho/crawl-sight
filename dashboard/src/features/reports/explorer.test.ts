@@ -78,3 +78,27 @@ it('distinguishes absent directive evidence from explicit restrictions', () => {
   expect(indexability({ ...row, state: 'FETCHED' })).toBe('Unknown');
   expect(indexability({ url, state: 'FETCHED', statusCode: 200, xRobotsTags: ['noindex'] })).toBe('Noindex');
 });
+
+it('joins Unicode and escaped links to the fetched URL without changing evidence or path boundaries', () => {
+  const target = url + 'caf%C3%A9';
+  const links = ['café', 'caf%c3%a9', 'caf%C3%A9', 'café/', 'café//x', 'café/x', 'café%2Fx', 'café?id=1'].map(
+    (path) => url + path,
+  );
+  const report = decodeReport({
+    ...fixture,
+    coverage: {
+      ...fixture.coverage,
+      filteredUrls: [{ url: url + 'café', reason: 'DEPTH' }],
+      urls: [
+        { url, state: 'FETCHED', statusCode: 200, html: { internalLinks: links } },
+        { url: target, state: 'FETCHED', statusCode: 404 },
+        { url: url + 'café', state: 'UNVISITED' },
+      ],
+    },
+  }).report;
+  const rows = observations(report);
+  expect(rows).toHaveLength(7);
+  expect(rows[1].cells).toMatchObject({ URL: target, Status: 404, Indexability: 'Error' });
+  expect(rows[1].observation.sources).toEqual(new Set(['Link', 'Filtered']));
+  expect(report.coverage.urls[0].html?.internalLinks).toEqual(links);
+});

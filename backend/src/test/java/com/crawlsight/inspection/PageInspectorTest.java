@@ -18,6 +18,31 @@ class PageInspectorTest {
     private final HttpFetcher fetcher = new HttpFetcher();
 
     @Test
+    void stripsEmbeddedHtmlWhitespaceBeforeResolvingLinks() throws Exception {
+        URI base = URI.create("https://example.test/dir/page");
+        for (String separator : List.of("&#9;", "&#13;", "&#10;", "\t", "\r", "\n")) {
+            String href = "a" + separator + "/b";
+            String html =
+                    "<link rel=canonical href='"
+                            + href
+                            + "'>"
+                            + "<link rel=alternate hreflang=fr href='"
+                            + href
+                            + "'>"
+                            + "<a href='"
+                            + href
+                            + "'>Read</a>";
+            var page =
+                    new HtmlPageParser()
+                            .parse(base, 200, "text/html", html.getBytes(StandardCharsets.UTF_8));
+            URI expected = base.resolve("a/b");
+            assertEquals(List.of(expected.toString()), page.internalLinks());
+            assertEquals(expected, page.canonicalDeclarations().getFirst().resolvedUrl());
+            assertEquals(expected, page.hreflang().getFirst().target());
+        }
+    }
+
+    @Test
     void readsHtmlMetadataAndKeepsUniqueSameOriginLinks() throws Exception {
         String html =
                 """

@@ -54,14 +54,33 @@ export function indexability(entry?: CoverageEntry) {
   return complete(meta) && complete(headers) ? 'Eligible' : 'Unknown';
 }
 
+// Only encode Unicode and fold escape case. Decoding reserved escapes would merge distinct paths.
+export function observationKey(url: string) {
+  if (!/[%\u0080-\uFFFF]/.test(url)) return url;
+  try {
+    return url
+      .normalize('NFC')
+      .replace(/[^\x00-\x7F]+/g, encodeURIComponent)
+      .replace(/%[\da-f]{2}/gi, (escape) => escape.toUpperCase());
+  } catch {
+    // Malformed surrogate in imported evidence.
+    return url;
+  }
+}
+
 export function observations(report: AuditReport) {
   const rows = new Map<string, Observation>();
   function get(url: string) {
-    if (!rows.has(url)) rows.set(url, { url, sources: new Set(), declarations: [], exclusions: [] });
-    return rows.get(url)!;
+    const key = observationKey(url);
+    if (!rows.has(key)) rows.set(key, { url, sources: new Set(), declarations: [], exclusions: [] });
+    return rows.get(key)!;
   }
   for (const entry of report.coverage.urls) {
-    get(entry.url).coverage = entry;
+    const row = get(entry.url);
+    if (!row.coverage || (row.coverage.state !== 'FETCHED' && entry.state === 'FETCHED')) {
+      row.url = entry.url;
+      row.coverage = entry;
+    }
     if (typeof entry.effectiveRedirectTarget === 'string')
       get(entry.effectiveRedirectTarget).sources.add('Redirect');
   }
