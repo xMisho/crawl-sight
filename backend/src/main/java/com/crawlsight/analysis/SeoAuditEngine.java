@@ -1,6 +1,7 @@
 package com.crawlsight.analysis;
 
 import com.crawlsight.Cancellation;
+import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.crawler.SiteCrawler.CrawlResult;
 import com.crawlsight.model.SeoFinding;
 
@@ -65,7 +66,7 @@ public class SeoAuditEngine {
                 crawl.entries().stream()
                         .peek(entry -> Cancellation.check())
                         .filter(entry -> entry.page() != null)
-                        .map(entry -> new AuditPage(entry.url(), entry.page()))
+                        .map(entry -> new AuditPage(CrawlUrls.normalize(entry.url()), entry.page()))
                         .toList();
         var pageFindings =
                 rules.stream()
@@ -79,6 +80,7 @@ public class SeoAuditEngine {
                                 advanced == null
                                         ? java.util.stream.Stream.empty()
                                         : advanced.evaluate(crawl, scope).stream()));
+        var seen = new java.util.HashSet<SeoFinding.Key>();
         var findings =
                 java.util.stream.Stream.concat(
                                 existing,
@@ -91,6 +93,8 @@ public class SeoAuditEngine {
                                     Cancellation.check();
                                     return FINDING_ORDER.compare(left, right);
                                 })
+                        // Break ties by evidence before retaining one finding per historical key.
+                        .filter(finding -> seen.add(finding.key()))
                         .toList();
         Cancellation.check();
         return findings;

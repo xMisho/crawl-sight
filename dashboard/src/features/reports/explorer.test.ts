@@ -29,7 +29,7 @@ const fixture = {
 it('preserves overlapping discovery paths, metrics and unknown legacy depth', () => {
   const rows = observations(decodeReport(fixture).report);
   expect(rows).toHaveLength(2);
-  expect(rows[0].cells).toMatchObject({ Source: 'Seed', Words: 42, Depth: '—', Indexability: 'Eligible' });
+  expect(rows[0].cells).toMatchObject({ Source: 'Seed', Words: 42, Depth: '—', Indexability: 'Unknown' });
   expect(rows[1].observation.sources).toEqual(new Set(['Link', 'Filtered']));
   expect(rows[1].cells.Indexability).toBe('Unknown');
 });
@@ -71,4 +71,10 @@ it('uses generic and Googlebot restrictions without applying unrelated crawler s
   expect(
     indexability({ ...entry, html: { ...entry.html, metaRobots: ['googlebot: follow, NOINDEX'] } }),
   ).toBe('Noindex');
+});
+
+it('distinguishes absent directive evidence from explicit restrictions', () => {
+  const row = fixture.coverage.urls[0];
+  expect(indexability({ ...row, state: 'FETCHED' })).toBe('Unknown');
+  expect(indexability({ url, state: 'FETCHED', statusCode: 200, xRobotsTags: ['noindex'] })).toBe('Noindex');
 });

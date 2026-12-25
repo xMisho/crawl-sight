@@ -16,6 +16,26 @@ class HreflangReciprocityTest {
     private static final URI TURKISH = URI.create("http://localhost/tr");
 
     @Test
+    void languageCaseDoesNotDuplicateKeys() {
+        var source =
+                page(
+                        ENGLISH,
+                        200,
+                        true,
+                        new PageInspection.Hreflang("tr", TURKISH),
+                        new PageInspection.Hreflang("TR", TURKISH));
+        var findings =
+                engine().audit(
+                                new SiteCrawler.CrawlResult(
+                                        List.of(source, page(TURKISH, 200, true)),
+                                        0,
+                                        List.of(),
+                                        null));
+        assertEquals(findings.stream().map(SeoFinding::key).distinct().count(), findings.size());
+        assertEquals(1, findings.size());
+    }
+
+    @Test
     void flagsMissingReturnLinkAndClearsItAfterFix() {
         var english = page(ENGLISH, 200, true, new PageInspection.Hreflang("tr", TURKISH));
         var broken = page(TURKISH, 200, true);

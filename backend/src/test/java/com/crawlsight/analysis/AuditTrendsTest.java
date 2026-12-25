@@ -9,6 +9,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 class AuditTrendsTest {
+
+    @Test
+    void headerRestrictionsApplyWithoutHtml() {
+        var data =
+"""
+{"coverage":{"urls":[{"url":"a","state":"FETCHED","statusCode":200,"xRobotsTags":["noindex"]},{"url":"b","state":"FETCHED","statusCode":200,"html":{}}]},"findings":[]}
+""";
+        var point = new AuditTrends().add(data.getBytes(StandardCharsets.UTF_8));
+        assertEquals(1, point.noindex());
+        assertEquals(1, point.unknown());
+        assertEquals(0, point.eligible());
+    }
+
     @Test
     void distinctUrlsAndEvidenceAcrossEqualSizedCrawls() {
         var data =

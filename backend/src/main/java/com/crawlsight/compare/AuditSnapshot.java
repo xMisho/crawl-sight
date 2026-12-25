@@ -55,8 +55,8 @@ record AuditSnapshot(
                             new Key(
                                     text(key, "rule"),
                                     CrawlEvidence.url(text(key, "source")),
-                                    text(key, "target"),
-                                    text(key, "qualifier")),
+                                    target(key),
+                                    qualifier(key)),
                             text(row, "message"),
                             row.path("severity").asString(null),
                             row.path("category").asString(null),
@@ -66,11 +66,27 @@ record AuditSnapshot(
         }
 
         Map<URI, JsonNode> coverage = new HashMap<>();
+        var originals = new java.util.HashSet<String>();
         for (JsonNode row : array(report.path("coverage").path("urls"), "coverage.urls")) {
-            URI url = CrawlEvidence.url(text(row, "url"));
-            if (coverage.putIfAbsent(url, row) != null) {
+            String raw = text(row, "url");
+            URI url = CrawlEvidence.url(raw);
+            if (!originals.add(raw))
                 throw new IllegalArgumentException("Duplicate coverage URL: " + url);
-            }
+            // Legacy crawls could fetch both IRI and ASCII spellings. Never use disagreeing
+            // observations as proof of a fix. Keep the original rows untouched.
+            coverage.merge(
+                    url,
+                    row,
+                    (first, second) -> {
+                        if (!first.isObject()) return first;
+                        var left = (tools.jackson.databind.node.ObjectNode) first.deepCopy();
+                        var right = (tools.jackson.databind.node.ObjectNode) second.deepCopy();
+                        left.remove("url");
+                        right.remove("url");
+                        return left.equals(right)
+                                ? first
+                                : tools.jackson.databind.node.MissingNode.getInstance();
+                    });
         }
         var sitemapResponses = new HashMap<URI, Integer>();
         var sitemap = report.path("sitemap");
@@ -177,6 +193,24 @@ record AuditSnapshot(
             throw new IllegalArgumentException("Expected an array at " + field + ".");
         }
         return node;
+    }
+
+    private static String target(JsonNode key) {
+        String target = text(key, "target");
+        if (target.isEmpty() || text(key, "rule").equals("INVALID_HREFLANG")) return target;
+        return com.crawlsight.crawler.CrawlUrls.reportIdentity(target);
+    }
+
+    private static String qualifier(JsonNode key) {
+        String value = text(key, "qualifier");
+        return switch (text(key, "rule")) {
+            case "HREFLANG_TARGET_NOINDEX",
+                    "HREFLANG_CANONICAL_CONFLICT",
+                    "HREFLANG_TARGET_ERROR",
+                    "HREFLANG_RECIPROCITY" ->
+                    value.toLowerCase(java.util.Locale.ROOT);
+            default -> value;
+        };
     }
 
     private static String text(JsonNode node, String field) {

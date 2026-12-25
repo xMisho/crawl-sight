@@ -42,12 +42,7 @@ record RobotsPolicy(
                     }
                     try {
                         String location = locations.getFirst().strip();
-                        // URI.resolve drops the last path component for a query-only reference.
-                        URI next =
-                                current.resolve(
-                                        location.startsWith("?")
-                                                ? current.getRawPath() + location
-                                                : location);
+                        URI next = CrawlUrls.resolve(current, location);
                         if (!CrawlUrls.isHttpUrlWithoutCredentials(next)
                                 || !CrawlUrls.normalize(next)
                                         .resolve("/")

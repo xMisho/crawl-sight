@@ -59,9 +59,13 @@ public class HreflangReciprocity implements SeoRule {
         for (var entry : declarations.entrySet()) {
             Cancellation.check();
             URI source = entry.getKey();
+            var seen = new HashSet<PageInspection.Hreflang>();
             for (var alternate : entry.getValue()) {
                 Cancellation.check();
                 URI target = CrawlUrls.normalize(alternate.target());
+                if (!seen.add(
+                        new PageInspection.Hreflang(
+                                alternate.language().toLowerCase(Locale.ROOT), target))) continue;
                 Set<URI> returnTargets = targetsByPage.get(target);
                 if (returnTargets == null) {
                     findings.add(

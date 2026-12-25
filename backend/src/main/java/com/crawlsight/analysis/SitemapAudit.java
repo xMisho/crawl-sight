@@ -22,7 +22,7 @@ final class SitemapAudit {
         var duplicates = new HashSet<URI>();
         var pages = new HashMap<URI, com.crawlsight.model.PageInspection>();
         for (var entry : crawl.entries()) {
-            if (entry.page() != null) pages.put(entry.url(), entry.page());
+            if (entry.page() != null) pages.put(CrawlUrls.normalize(entry.url()), entry.page());
         }
         for (var evidence : crawl.sitemap().urls()) {
             Cancellation.check();

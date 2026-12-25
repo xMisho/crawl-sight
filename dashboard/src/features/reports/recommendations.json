@@ -241,7 +241,7 @@
   },
   "EXACT_DUPLICATE_CONTENT": {
     "label": "Exact duplicate content",
-    "explanation": "Inspected pages have matching normalized text fingerprints.",
+    "explanation": "The extracted text matches after normalization. Images, layout and other page elements may differ.",
     "impact": "Matching text may make separate pages hard to distinguish.",
     "action": "Review these matching content pages and consolidate or differentiate them.",
     "steps": [

@@ -64,8 +64,11 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
             Boolean discoveryTruncated,
             String robotsError) {}
 
-    record Page(
-            String url, String state, Integer statusCode, Html html, List<String> xRobotsTags) {}
+    record Page(String url, String state, Integer statusCode, Html html, List<String> xRobotsTags) {
+        Page {
+            url = CrawlUrls.reportIdentity(url);
+        }
+    }
 
     record Html(
             List<String> metaRobots,
@@ -104,7 +107,11 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
 
     private record Metrics(String fingerprint) {}
 
-    private record Declaration(String url) {}
+    private record Declaration(String url) {
+        private Declaration {
+            url = CrawlUrls.reportIdentity(url);
+        }
+    }
 
     private record Sitemap(boolean incomplete, boolean discoveryIncomplete, List<Listing> urls) {}
 
@@ -112,9 +119,17 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
 
     private record Graph(boolean truncated, boolean incomplete, List<Node> pages) {}
 
-    private record Node(String url, boolean inspected, Integer depth) {}
+    private record Node(String url, boolean inspected, Integer depth) {
+        private Node {
+            url = CrawlUrls.reportIdentity(url);
+        }
+    }
 
-    private record Key(String rule, String source) {}
+    private record Key(String rule, String source) {
+        private Key {
+            source = CrawlUrls.reportIdentity(source);
+        }
+    }
 
     private record Evidence(String outcome, List<String> urls) {}
 
@@ -275,7 +290,7 @@ public record ActionPlan(List<Issue> issues, List<String> limitations) {
                 var members =
                         finding.evidence == null ? List.<String>of() : safe(finding.evidence.urls);
                 if (members.isEmpty()) missing = true;
-                else urls.addAll(members);
+                else members.forEach(value -> urls.add(CrawlUrls.reportIdentity(value)));
             } else urls.add(finding.key.source);
         }
 

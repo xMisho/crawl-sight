@@ -42,12 +42,16 @@ export function indexability(entry?: CoverageEntry) {
   const code = entry.statusCode ?? 0;
   if (code >= 400) return 'Error';
   if ([300, 301, 302, 303, 307, 308].includes(code)) return 'Redirect';
+  if (code < 200 || code >= 300) return 'Unknown';
   if (
     hasNoindex(entry.html?.metaRobots ?? [], false) ||
     hasNoindex([entry.html?.xRobotsTags, entry.xRobotsTags].flat(), true)
   )
     return 'Noindex';
-  return entry.html && code >= 200 && code < 300 ? 'Eligible' : 'Unknown';
+  const meta = entry.html?.metaRobots;
+  const headers = entry.html?.xRobotsTags ?? entry.xRobotsTags;
+  const complete = (values: unknown) => Array.isArray(values) && values.every((v) => typeof v === 'string');
+  return complete(meta) && complete(headers) ? 'Eligible' : 'Unknown';
 }
 
 export function observations(report: AuditReport) {

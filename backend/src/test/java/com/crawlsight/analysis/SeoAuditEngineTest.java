@@ -51,7 +51,7 @@ class SeoAuditEngineTest {
     }
 
     @Test
-    void usesEvidenceToOrderFindingsWithTheSameStableKey() {
+    void usesEvidenceToSelectOneFindingPerStableKeyRegardlessOfOrder() {
         URI source = URI.create("https://example.test/en");
         URI target = URI.create("https://example.test/tr");
         var lowercase =
@@ -64,10 +64,10 @@ class SeoAuditEngineTest {
 
         var crawl = new CrawlResult(List.of(), 0, List.of(), null);
         assertEquals(
-                List.of(uppercase, lowercase),
+                List.of(uppercase),
                 new SeoAuditEngine(List.of(pages -> List.of(lowercase, uppercase))).audit(crawl));
         assertEquals(
-                List.of(uppercase, lowercase),
+                List.of(uppercase),
                 new SeoAuditEngine(List.of(pages -> List.of(uppercase, lowercase))).audit(crawl));
     }
 

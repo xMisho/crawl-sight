@@ -1,5 +1,6 @@
 package com.crawlsight.inspection;
 
+import com.crawlsight.crawler.CrawlUrls;
 import com.crawlsight.http.HttpFetcher;
 import com.crawlsight.model.PageInspection;
 
@@ -53,7 +54,7 @@ public class PageInspector {
         URI destination = null;
         if (!rawValue.isBlank()) {
             try {
-                destination = source.resolve(rawValue);
+                destination = CrawlUrls.resolve(source, rawValue);
             } catch (IllegalArgumentException ignored) {
                 // Keep the header value even when it cannot be resolved.
             }

@@ -26,6 +26,10 @@ java -jar backend/target/crawl-sight-0.9.0.jar crawl http://localhost:8000/ 20 -
 
 The crawler follows same-origin links from successful HTML responses in breadth-first order.
 It removes fragments, normalizes dot segments and default ports, and preserves query strings.
+A Unicode path such as `/café` shares its crawl identity with `/caf%C3%A9`.
+Repeated slashes, trailing slashes and encoded separators remain distinct.
+For example, `/a/b`, `/a//b`, `/a/b/` and `/a%2Fb` can return different responses.
+A query-only redirect such as `?lang=fr` replaces the query on the current path.
 Each URL attempt counts toward the limit, including HTTP errors and network failures.
 The summary lists each attempted URL and how many admitted URLs remain unvisited.
 Redirect responses show their `Location` value and resolved destination when available.

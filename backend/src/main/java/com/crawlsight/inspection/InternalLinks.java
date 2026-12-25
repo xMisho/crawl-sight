@@ -22,7 +22,9 @@ final class InternalLinks {
     static String destination(Element element, URI source) {
         String href = element.attr("href").strip();
         if (href.isEmpty() || href.startsWith("#")) return null;
-        String absolute = HtmlPageParser.withoutFragment(element.absUrl("href"));
+        URI resolved = HtmlPageParser.resolveLink(element);
+        if (resolved == null) return null;
+        String absolute = HtmlPageParser.withoutFragment(resolved.toString());
         if (!HtmlPageParser.sameOrigin(absolute, source)) return null;
         // Cloudflare replaces mailto links with a decoder endpoint plus an encoded fragment.
         String path = URI.create(absolute).getRawPath();

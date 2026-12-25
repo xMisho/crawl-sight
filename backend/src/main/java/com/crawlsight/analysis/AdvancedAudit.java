@@ -48,7 +48,8 @@ public final class AdvancedAudit {
                 MEDIUM, "Align the hreflang alternate with its canonical destination."),
         EXACT_DUPLICATE_CONTENT(
                 MEDIUM,
-                "Review these matching content pages and consolidate or differentiate them."),
+                "Compare the matching extracted text and review the full pages before consolidating"
+                        + " them."),
         POTENTIALLY_THIN_CONTENT(
                 INFO,
                 "Review whether the small amount of visible content serves the page purpose."),
@@ -89,9 +90,10 @@ public final class AdvancedAudit {
     List<Finding> evaluate(CrawlResult crawl, com.crawlsight.crawler.CrawlScope scope) {
         MetadataThresholds limits = scope.metadataThresholds();
         var pages = new LinkedHashMap<URI, PageInspection>();
-        var blocked = new HashSet<>(crawl.robotsSkipped());
+        var blocked =
+                new HashSet<>(crawl.robotsSkipped().stream().map(CrawlUrls::normalize).toList());
         for (var entry : crawl.entries()) {
-            if (entry.page() != null) pages.put(entry.url(), entry.page());
+            if (entry.page() != null) pages.put(CrawlUrls.normalize(entry.url()), entry.page());
         }
         if (pages.isEmpty()) return List.of();
         var urlRules = scope.rules(pages.keySet().iterator().next());
@@ -170,7 +172,7 @@ public final class AdvancedAudit {
                                     HREFLANG_TARGET_NOINDEX,
                                     source,
                                     target,
-                                    alternate.language(),
+                                    alternate.language().toLowerCase(java.util.Locale.ROOT),
                                     directives(observed)));
                 if (success(observed) && observed.html()) {
                     var canonicals = observed.canonicalDestinations();
@@ -182,7 +184,7 @@ public final class AdvancedAudit {
                                         HREFLANG_CANONICAL_CONFLICT,
                                         source,
                                         target,
-                                        alternate.language(),
+                                        alternate.language().toLowerCase(java.util.Locale.ROOT),
                                         Map.of("canonical", canonicals.getFirst())));
                     }
                 }

@@ -16,6 +16,20 @@ to explore its links. The graph shows up to eight links at once. Paging reveals
 more recorded links. Check the separate coverage warnings before interpreting
 missing links, sitemap candidates or changes between audits.
 
+### Interpreting findings
+
+- **Eligible** means a successful HTML response has both recorded meta and header
+  evidence and no applicable noindex directive. Actual search engine indexing remains unknown.
+  An explicit noindex header also counts on non-HTML responses. Missing directive
+  evidence without an observed restriction is **Unknown**.
+- **Exact duplicate content** compares normalized extracted text. CrawlSight uses a
+  single main region where available and otherwise inspects the body, including
+  sibling articles. Compare the pages visually before deciding to consolidate them.
+- **Hreflang** language codes are case-insensitive. Repeated declarations for the
+  same language and destination produce one reciprocity finding.
+
+### Professional reports
+
 **Professional Report** presents the audit scope, observed response and
 indexability counts, priority distribution, technical analysis and a remediation
 roadmap. Enter optional client and website names, then choose **Print report**

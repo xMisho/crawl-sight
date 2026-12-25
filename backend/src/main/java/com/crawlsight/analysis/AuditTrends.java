@@ -80,22 +80,27 @@ public final class AuditTrends {
                 var html = page.html();
                 if (code != null && code >= 400 && code < 500) clientErrors++;
                 else if (code != null && code >= 500 && code < 600) serverErrors++;
-                else if (code == null || code < 200 || code >= 300 || html == null) unknown++;
+                else if (code == null || code < 200 || code >= 300) unknown++;
                 else {
                     var headers =
-                            html.xRobotsTags() == null ? page.xRobotsTags() : html.xRobotsTags();
-                    var meta = html.metaRobots();
-                    if (Indexability.directives(
-                                    meta == null ? List.of() : meta,
-                                    headers == null ? List.of() : headers)
-                            .noindex()) noindex++;
+                            html == null || html.xRobotsTags() == null
+                                    ? page.xRobotsTags()
+                                    : html.xRobotsTags();
+                    var meta = html == null ? null : html.metaRobots();
+                    if ((page.xRobotsTags() != null
+                                    && Indexability.directives(List.of(), page.xRobotsTags())
+                                            .noindex())
+                            || Indexability.directives(
+                                            meta == null ? List.of() : meta,
+                                            headers == null ? List.of() : headers)
+                                    .noindex()) noindex++;
                     else if (headers == null || meta == null) unknown++;
                     else eligible++;
                 }
             }
         var scope =
                 new Scope(
-                        report.startUrl(),
+                        com.crawlsight.crawler.CrawlUrls.reportIdentity(report.startUrl()),
                         report.configuration(),
                         coverage == null ? null : coverage.discoveredUrls(),
                         observed);
