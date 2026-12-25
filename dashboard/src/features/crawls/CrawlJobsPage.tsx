@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { requestMessage } from '../../api/client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -60,7 +61,7 @@ export function CrawlJobsPage() {
               <tr key={job.id}>
                 <td>
                   <Link className="crawl-link data-value" to={`/crawls/${encodeURIComponent(job.id)}`}>
-                    {job.destination}
+                    <UrlText value={job.destination} />
                   </Link>
                 </td>
                 <td>

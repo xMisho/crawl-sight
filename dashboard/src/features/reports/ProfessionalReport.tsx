@@ -1,3 +1,4 @@
+import { UrlText } from './UrlText';
 import { useMemo } from 'react';
 import type { AuditReport } from '../../api/reports';
 import { requestMessage } from '../../api/client';
@@ -90,13 +91,17 @@ export default function ProfessionalReport({
       <article className="professional" aria-label="Professional SEO report">
         <header>
           <p className="pro-label">CrawlSight · Technical SEO audit</p>
-          <h2>{data.website || data.startUrl}</h2>
+          <h2>{data.website || <UrlText value={data.startUrl} />}</h2>
           {data.client && (
             <p>
               Prepared for <strong>{data.client}</strong>
             </p>
           )}
-          {data.website && <p>{data.startUrl}</p>}
+          {data.website && (
+            <p>
+              <UrlText value={data.startUrl} />
+            </p>
+          )}
           <p className="muted">
             Started {date(data.startedAt)} · Finished {date(data.finishedAt)}
           </p>
@@ -218,7 +223,7 @@ export default function ProfessionalReport({
                   </p>
                   {urls.map((url) => (
                     <div className="pro-url" key={url}>
-                      {url}
+                      <UrlText value={url} />
                     </div>
                   ))}
                   {r ? (
@@ -228,8 +233,13 @@ export default function ProfessionalReport({
                         {r.action}
                       </p>
                       <p className="pro-url">
-                        Example · {r.source}
-                        {r.target && ' → ' + r.target}
+                        Example · <UrlText value={r.source} />
+                        {r.target && (
+                          <>
+                            {' '}
+                            → <UrlText value={r.target} />
+                          </>
+                        )}
                       </p>
                       {r.context.length > 0 && <p className="muted">{r.context.join(' · ')}</p>}
                       <ol>

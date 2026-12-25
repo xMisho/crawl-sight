@@ -1,3 +1,5 @@
+import { UrlText } from './UrlText';
+import { readableUrl, urlPreview } from './urlDisplay';
 import { focusOverflow } from './focusOverflow';
 import type { Issue } from './actionPlan';
 import { ArrowUpDown, CircleCheck, CircleHelp } from 'lucide-react';
@@ -18,6 +20,30 @@ import { Badge, Button, Card, EmptyState, Input, Pagination, Table } from '../..
 import { EvidencePanel } from './EvidencePanel';
 import { readPage } from './ReportCoverage';
 
+function Address({
+  value,
+  original = value,
+  peers,
+}: {
+  value: string;
+  original?: string;
+  peers: () => string[];
+}) {
+  const text = readableUrl(value);
+  return (
+    <>
+      {text.length > 80 && (
+        <small className="url-ending" aria-hidden="true">
+          <bdi dir="ltr">{urlPreview(value, 48, peers())}</bdi>
+        </small>
+      )}
+      <code ref={focusOverflow} title={original}>
+        <UrlText value={value} />
+      </code>
+    </>
+  );
+}
+
 const severityOrder = { HIGH: 4, MEDIUM: 3, LOW: 2, INFO: 1 };
 const pageSize = 15;
 const filterNames = ['q', 'url', 'severity', 'rule', 'category', 'outcome'] as const;
@@ -37,7 +63,7 @@ function targetContext(finding: AuditFinding) {
     try {
       const parsed = new URL(target);
       if (parsed.origin === new URL(source).origin) {
-        destination = parsed.pathname + parsed.search + parsed.hash;
+        destination = target.replace(/^https?:\/\/[^/?#]+/i, '') || '/';
       }
     } catch {
       // Keep the observed value if it is not an absolute URL.
@@ -62,7 +88,12 @@ const columns: ColumnDef<Row>[] = [
     id: 'url',
     accessorFn: (row) => row.finding.key.source,
     header: 'Source URL',
-    cell: (info) => <code ref={focusOverflow}>{String(info.getValue())}</code>,
+    cell: (info) => (
+      <Address
+        value={String(info.getValue())}
+        peers={() => info.table.getRowModel().rows.map((r) => r.original.finding.key.source)}
+      />
+    ),
   },
   {
     id: 'target',
@@ -71,16 +102,18 @@ const columns: ColumnDef<Row>[] = [
       const context = targetContext(finding);
       return [context.destination, context.qualifier].filter(Boolean).join(' ');
     },
-    cell: ({ row }) => {
+    cell: ({ row, table }) => {
       const { finding } = row.original;
       const { destination, qualifier, language } = targetContext(finding);
       if (!destination && !qualifier) return <span className="muted">—</span>;
       return (
         <div className="finding-target">
           {destination && (
-            <code ref={focusOverflow} title={finding.key.target ?? undefined}>
-              {destination}
-            </code>
+            <Address
+              value={destination}
+              peers={() => table.getRowModel().rows.map((r) => targetContext(r.original.finding).destination)}
+              original={finding.key.target ?? undefined}
+            />
           )}
           {qualifier && (
             <span className="muted">
@@ -158,6 +191,7 @@ export function FindingsTable({ report, issues }: { report: AuditReport; issues?
           key.target,
           ...affected.filter((value): value is string => typeof value === 'string'),
         ]
+          .map((value) => ((terms || url) && value?.includes('%') ? value + ' ' + readableUrl(value) : value))
           .join(' ')
           .toLowerCase();
         const { destination, qualifier, language } = targetContext(finding);

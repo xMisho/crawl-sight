@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { CircleCheck, CircleHelp, TriangleAlert } from 'lucide-react';
 import { Stat } from '../../components/ui/Insights';
 import { useState } from 'react';
@@ -201,7 +202,11 @@ function RegressionDetail({ id }: { id: string }) {
           Confirmed regressions ·{' '}
           <strong>{pageTotal([summary], (row) => row.confirmedRegressionCount)}</strong>
         </p>
-        {summary.destination && <code>{summary.destination}</code>}
+        {summary.destination && (
+          <code>
+            <UrlText value={summary.destination} />
+          </code>
+        )}
         {summary.state === 'NO_BASELINE' && (
           <p>No earlier retained audit matches this schedule’s destination and configuration.</p>
         )}
@@ -233,11 +238,17 @@ function RegressionDetail({ id }: { id: string }) {
               <ul className="comparison-warning-list">
                 {evidence.confirmedKeys.slice(page * 15, page * 15 + 15).map((key) => (
                   <li key={JSON.stringify(key)}>
-                    {ruleLabel(key.rule)} · <code>{key.source}</code>
+                    {ruleLabel(key.rule)} ·{' '}
+                    <code>
+                      <UrlText value={key.source} />
+                    </code>
                     {key.target && (
                       <>
                         {' '}
-                        → <code>{key.target}</code>
+                        →{' '}
+                        <code>
+                          <UrlText value={key.target} />
+                        </code>
                       </>
                     )}
                   </li>

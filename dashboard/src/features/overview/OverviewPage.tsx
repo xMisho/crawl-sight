@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { Activity, CircleCheck, CircleX, Layers } from 'lucide-react';
 import { Breakdown, Stat } from '../../components/ui/Insights';
 import { useMemo } from 'react';
@@ -97,7 +98,7 @@ export function OverviewPage() {
                     <tr key={job.id}>
                       <td>
                         <Link className="crawl-link data-value" to={`/crawls/${encodeURIComponent(job.id)}`}>
-                          {job.destination}
+                          <UrlText value={job.destination} />
                         </Link>
                       </td>
                       <td>
@@ -227,7 +228,9 @@ function AuditSnapshot({ id, report }: { id: string; report: AuditReport }) {
       <div className="report-heading">
         <div>
           <h2>Latest completed audit</h2>
-          <p className="muted data-value">{report.startUrl}</p>
+          <p className="muted data-value">
+            <UrlText value={report.startUrl} />
+          </p>
           <JobTime value={report.finishedAt ?? null} />
         </div>
         <Link className="text-link" to={`/reports/${encodeURIComponent(id)}`}>

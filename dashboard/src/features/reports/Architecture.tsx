@@ -1,3 +1,5 @@
+import { UrlText } from './UrlText';
+import { urlPreview, readableUrl } from './urlDisplay';
 import { focusOverflow } from './focusOverflow';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -22,7 +24,7 @@ const edgePage = z.object({
 
 function short(url: string) {
   const path = url.replace(/^https?:\/\/[^/]+/, '') || '/';
-  return path.length > 17 ? '…' + path.slice(-16) : path;
+  return urlPreview(path, 14);
 }
 
 export function Architecture({ report, id }: { report: AuditReport; id: string }) {
@@ -91,22 +93,25 @@ export function Architecture({ report, id }: { report: AuditReport; id: string }
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {search && !pages.some((p) => p.url.toLowerCase().includes(search.toLowerCase())) && (
-        <p>No graph URLs match.</p>
-      )}
+      {search &&
+        !pages.some((p) =>
+          (p.url + ' ' + readableUrl(p.url)).toLowerCase().includes(search.toLowerCase()),
+        ) && <p>No graph URLs match.</p>}
       {search && (
         <div className="node-results">
           {pages
-            .filter((p) => p.url.toLowerCase().includes(search.toLowerCase()))
+            .filter((p) => (p.url + ' ' + readableUrl(p.url)).toLowerCase().includes(search.toLowerCase()))
             .slice(0, 10)
             .map((p) => (
               <button className="crawl-link" key={p.url} onClick={() => choose(p.url)}>
-                {p.url}
+                <UrlText value={p.url} />
               </button>
             ))}
         </div>
       )}
-      <strong className="data-value">{focus}</strong>
+      <strong className="data-value">
+        <UrlText value={focus} />
+      </strong>
       <p>
         Depth {current?.depth ?? 'unknown'} · {current?.incomingPages ?? '—'} linking pages ·{' '}
         {current?.outgoingTargets ?? '—'} destinations ·{' '}
@@ -167,7 +172,7 @@ export function Architecture({ report, id }: { report: AuditReport; id: string }
                 </defs>
                 {result.items.map((edge, i) => {
                   const url = incoming ? edge.source : edge.target;
-                  const label = short(url);
+                  const label = i + 1 + ' · ' + short(url);
                   const angle = (i * Math.PI * 2) / result.items.length;
                   const x = 320 + 230 * Math.cos(angle);
                   const y = 190 + 155 * Math.sin(angle);
@@ -227,8 +232,9 @@ export function Architecture({ report, id }: { report: AuditReport; id: string }
                   <tr key={i}>
                     {[edge.source, edge.target].map((url, j) => (
                       <td key={j}>
+                        {j === 0 && direction !== 'edges' && <strong>{i + 1} · </strong>}
                         <button className="crawl-link" onClick={() => choose(url)}>
-                          {url}
+                          <UrlText value={url} />
                         </button>
                       </td>
                     ))}

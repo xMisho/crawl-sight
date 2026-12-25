@@ -1,3 +1,4 @@
+import { UrlText } from './UrlText';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditReport, CoverageEntry } from '../../api/reports';
@@ -111,7 +112,9 @@ export function ReportCoverage({
             {urls.slice(page * pageSize, (page + 1) * pageSize).map((entry) => (
               <tr key={entry.url}>
                 <td>
-                  <code>{entry.url}</code>
+                  <code>
+                    <UrlText value={entry.url} />
+                  </code>
                   {entry.fetchError && <div className="muted">{entry.fetchError}</div>}
                 </td>
                 <td>{coverageLabels[entry.state]}</td>

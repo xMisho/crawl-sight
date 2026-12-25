@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { JobFailure } from '../crawls/JobFailure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,7 +64,9 @@ function JobDetails({ id }: { id: string }) {
         {error}
         <header className="job-heading">
           <div>
-            <h2 className="data-value">{job.destination}</h2>
+            <h2 className="data-value">
+              <UrlText value={job.destination} />
+            </h2>
             <p className="muted data-value">Job {job.id}</p>
           </div>
           <span role="status">

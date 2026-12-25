@@ -1,3 +1,4 @@
+import { UrlText } from '../reports/UrlText';
 import { JobFailure } from '../crawls/JobFailure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -187,13 +188,29 @@ function NotificationCard({
           )}
         </div>
       </div>
-      {item.details.destination && <code>{item.details.destination}</code>}
+      {item.details.destination && (
+        <code>
+          <UrlText value={item.details.destination} />
+        </code>
+      )}
       <JobFailure {...item.details} />
       {!!item.details.findings?.length && (
         <ul className="comparison-warning-list">
           {item.details.findings.map((finding) => (
             <li key={JSON.stringify(finding.key)}>
-              {ruleLabel(finding.key.rule)} · <code>{finding.key.source}</code>
+              {ruleLabel(finding.key.rule)} ·{' '}
+              <code>
+                <UrlText value={finding.key.source} />
+              </code>
+              {finding.key.target && (
+                <>
+                  {' '}
+                  →{' '}
+                  <code>
+                    <UrlText value={finding.key.target} />
+                  </code>
+                </>
+              )}
             </li>
           ))}
         </ul>

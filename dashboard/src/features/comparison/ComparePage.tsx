@@ -1,3 +1,5 @@
+import { readableUrl } from '../reports/urlDisplay';
+import { UrlText } from '../reports/UrlText';
 import { ComparisonDownload } from '../exports/ExportPanel';
 import { comparableUrl, coverageWarnings } from './coverage';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -343,6 +345,8 @@ export function ComparisonResults({
         searchText: [
           change.key.source,
           change.key.target,
+          readableUrl(change.key.source),
+          readableUrl(change.key.target || ''),
           change.key.qualifier,
           ruleLabel(change.key.rule),
           change.message,
@@ -516,10 +520,14 @@ export function ComparisonResults({
                     }}
                   />
                   <td>
-                    <code>{change.key.source}</code>
+                    <code>
+                      <UrlText value={change.key.source} />
+                    </code>
                     {change.key.target && (
                       <div>
-                        <code>{change.key.target}</code>
+                        <code>
+                          <UrlText value={change.key.target} />
+                        </code>
                       </div>
                     )}
                     {change.key.qualifier && (
@@ -601,7 +609,9 @@ function ReportContext({ label, report }: { label: string; report: AuditReport }
         <h2>{label}</h2>
         <JobTime value={report.finishedAt ?? null} />
       </div>
-      <code>{report.startUrl}</code>
+      <code>
+        <UrlText value={report.startUrl} />
+      </code>
       <dl className="report-counts summary-strip">
         <div>
           <dt>Findings</dt>
@@ -665,7 +675,9 @@ function EvidenceSide({
         return (
           <details key={url} className="observation" open={index < 2}>
             <summary>
-              <code>{url}</code>
+              <code>
+                <UrlText value={url} />
+              </code>
             </summary>
             <p>
               {observation ? coverageLabels[observation.state] : 'Outside observed coverage'}

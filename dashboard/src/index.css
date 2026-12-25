@@ -281,3 +281,10 @@ button.crawl-link { cursor: pointer; text-align: left; overflow-wrap: anywhere; 
   .button[aria-pressed="true"], [aria-current="page"] { outline: 2px solid Highlight; }
   :focus-visible { outline-color: Highlight; }
 }
+
+.report-url {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: normal;
+  user-select: text;
+}

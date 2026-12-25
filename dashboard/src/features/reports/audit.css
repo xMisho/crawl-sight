@@ -179,3 +179,11 @@ nav.audit-tabs .button { padding-inline: var(--space-2); }
   padding: var(--space-3); border: var(--line); border-radius: var(--radius);
   overflow-wrap: anywhere; background: color-mix(in srgb, var(--accent) 5%, var(--surface));
 }
+.url-ending {
+  display: block;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, monospace);
+  color: var(--accent);
+  margin-bottom: var(--space-1);
+}
+.analysis-cell:has(.report-url) { max-height: none; overflow: visible; }

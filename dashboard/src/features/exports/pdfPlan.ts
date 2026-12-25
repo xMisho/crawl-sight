@@ -1,3 +1,4 @@
+import { readableUrl, urlPreview } from '../reports/urlDisplay';
 import { isUnverified, type AuditFinding, type AuditReport } from '../../api/reports';
 import { affectedUrls, type Issue } from '../reports/actionPlan';
 import { topic } from '../reports/professional';
@@ -74,7 +75,7 @@ export function pdfPlan(model: Model, report: AuditReport) {
 
 export type PdfEntry = ReturnType<typeof pdfPlan>['confirmed'][number];
 
-export function pageLabel(source: string) {
+export function pageLabel(source: string, peers: readonly string[] = []) {
   try {
     const url = new URL(source);
     if (
@@ -84,22 +85,22 @@ export function pageLabel(source: string) {
       /[\x00-\x20]/.test(source)
     )
       return;
-    // Decode only display text. Keep reserved delimiters, queries and fragments out of labels.
-    const path = url.pathname
-      .replace(/(?:%[0-9a-f]{2})+/gi, (value) => {
-        try {
-          return decodeURI(value);
-        } catch {
-          return value;
-        }
-      })
-      .replace(/[\p{Cc}\p{Cf}]/gu, '');
-    const label = path === '/' ? url.host + '/' : path;
-    return {
-      link: source,
-      label: Array.from(label).length > 64 ? Array.from(label).slice(0, 62).join('') + '…' : label,
-    };
+    // Keep the recorded path and query verbatim except for display-only UTF-8 decoding.
+    const label = urlPreview(source, 60, peers);
+    return { link: source, label };
   } catch {
     return;
   }
+}
+
+// References are scoped to one export. Long addresses can share both ends.
+export function urlReferences() {
+  const entries = new Map<string, string>();
+  function describe(source: string, peers: readonly string[] = []) {
+    const page = pageLabel(source, peers);
+    if (!page || page.label === readableUrl(source)) return page;
+    if (!entries.has(source)) entries.set(source, 'U' + String(entries.size + 1).padStart(2, '0'));
+    return { ...page, label: entries.get(source) + ' · ' + page.label };
+  }
+  return { entries, describe };
 }
