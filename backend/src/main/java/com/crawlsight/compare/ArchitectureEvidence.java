@@ -1,5 +1,7 @@
 package com.crawlsight.compare;
 
+import static com.crawlsight.crawler.CrawlUrls.reportIdentity;
+
 import com.crawlsight.Cancellation;
 import com.crawlsight.analysis.ArchitectureAudit.Rule;
 import com.crawlsight.model.SeoFinding.Key;
@@ -27,12 +29,14 @@ final class ArchitectureEvidence {
         this.scope = scope;
         for (var page : graph.path("pages")) {
             Cancellation.check();
-            pages.put(page.path("url").asString(""), page);
+            pages.put(reportIdentity(page.path("url").asString("")), page);
         }
         for (var edge : graph.path("edges")) {
             Cancellation.check();
             links.put(
-                    new Edge(edge.path("source").asString(""), edge.path("target").asString("")),
+                    new Edge(
+                            reportIdentity(edge.path("source").asString("")),
+                            reportIdentity(edge.path("target").asString(""))),
                     edge);
         }
     }
@@ -44,7 +48,7 @@ final class ArchitectureEvidence {
     boolean compatible(ArchitectureEvidence other) {
         return available()
                 && other.available()
-                && graph.path("seeds").equals(other.graph.path("seeds"))
+                && seeds().equals(other.seeds())
                 && graph.path("depthThreshold").equals(other.graph.path("depthThreshold"))
                 && scope.equals(other.scope);
     }
@@ -81,6 +85,12 @@ final class ArchitectureEvidence {
         evidence.set("truncated", graph.path("truncated"));
         evidence.set("depthThreshold", graph.path("depthThreshold"));
         return evidence;
+    }
+
+    private java.util.List<String> seeds() {
+        return graph.path("seeds").values().stream()
+                .map(seed -> reportIdentity(seed.asString("")))
+                .toList();
     }
 
     private boolean available() {

@@ -28,6 +28,59 @@ class AdvancedAuditTest {
     private static final SeoAuditEngine ENGINE = new SeoAuditEngine(List.of(), new AdvancedAudit());
 
     @Test
+    void siblingArticlesContributeOnce() throws Exception {
+        String body = "<article>Same lead</article><article>Different content ";
+        var a = html("a", "en", "", body + "A</article>");
+        var b = html("b", "en", "", body + "B</article>");
+        var c = html("c", "en", "", "<main>" + body + "A</article></main>");
+        assertEquals(5, a.page().contentMetrics().wordCount());
+        assertEquals(
+                a.page().contentMetrics().fingerprint(), c.page().contentMetrics().fingerprint());
+        assertNotEquals(
+                a.page().contentMetrics().fingerprint(), b.page().contentMetrics().fingerprint());
+        assertEquals(
+                1,
+                ENGINE.audit(new CrawlResult(List.of(a, b, c), 0, List.of(), null)).stream()
+                        .filter(f -> f.key().rule().equals("EXACT_DUPLICATE_CONTENT"))
+                        .count());
+    }
+
+    @Test
+    void unicodeErrorsAndDistinctSlashCanonicalsAreReported() throws Exception {
+        var source =
+                html(
+                        "source",
+                        "en",
+                        "<link rel=canonical href='/caf%C3%A9'><link rel=alternate hreflang=fr"
+                                + " href='/caf%C3%A9'>",
+                        "<a href='/caf%C3%A9'>Missing</a>");
+        var slash =
+                html(
+                        "slash",
+                        "en",
+                        "<link rel=canonical href='/x//y'><link rel=canonical href='/x/y'>",
+                        "Text");
+        var engine =
+                new SeoAuditEngine(
+                        List.of(
+                                new DestinationHealth(),
+                                new BrokenLinks(),
+                                new ConflictingCanonicals()));
+        var findings =
+                engine.audit(
+                        new CrawlResult(
+                                List.of(source, slash, response("café", 404)), 0, List.of(), null));
+        assertEquals(
+                java.util.Set.of(
+                        "CANONICAL_TARGET_ERROR",
+                        "HREFLANG_TARGET_ERROR",
+                        "BROKEN_INTERNAL_LINK",
+                        "CONFLICTING_CANONICALS"),
+                findings.stream().map(f -> f.key().rule()).collect(Collectors.toSet()));
+        assertEquals(findings.size(), findings.stream().map(f -> f.key()).distinct().count());
+    }
+
+    @Test
     void differentQueriesAndSlashesRemainDistinctUntilVerified() throws Exception {
         for (String other : List.of("/dir/item/?id=1", "/dir/item?id=2", "/dir/item", "/old")) {
             var source =

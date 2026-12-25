@@ -29,7 +29,8 @@ public final class BrokenLinks implements SeoRule {
         for (AuditPage entry : pages) {
             Cancellation.check();
             if (entry.inspection().statusCode() == 404 || entry.inspection().statusCode() == 410) {
-                brokenTargets.put(entry.url(), entry.inspection().statusCode());
+                brokenTargets.put(
+                        CrawlUrls.normalize(entry.url()), entry.inspection().statusCode());
             }
         }
 

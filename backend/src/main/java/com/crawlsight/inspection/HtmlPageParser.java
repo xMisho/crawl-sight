@@ -150,8 +150,9 @@ public class HtmlPageParser {
 
     private static com.crawlsight.model.ContentMetrics contentMetrics(
             Document page, Element description) {
-        var content = page.selectFirst("main, [role=main], article");
-        if (content == null) content = page.body();
+        // A single article may be one of several peers. Traverse their common body once.
+        var roots = page.select("main, [role=main]");
+        var content = roots.size() == 1 ? roots.first() : page.body();
         var text = new StringBuilder();
         new org.jsoup.select.NodeVisitor() {
             private int skipped;
@@ -256,12 +257,13 @@ public class HtmlPageParser {
                 soft404);
     }
 
-    private static URI resolveLink(Element element) {
+    static URI resolveLink(Element element) {
         if (element.attr("href").isBlank()) {
             return null;
         }
         try {
-            URI target = URI.create(element.absUrl("href"));
+            URI target =
+                    CrawlUrls.resolve(URI.create(element.baseUri()), element.attr("href").strip());
             return CrawlUrls.isHttpUrlWithoutCredentials(target) ? target : null;
         } catch (IllegalArgumentException ignored) {
             return null;

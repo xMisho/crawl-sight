@@ -11,7 +11,7 @@ const audit: AuditReport = {
     queueTruncated: false,
     discoveredUrls: 4,
     urls: [
-      { url: source, state: 'FETCHED', statusCode: 200, html: {} },
+      { url: source, state: 'FETCHED', statusCode: 200, html: { metaRobots: [], xRobotsTags: [] } },
       { url: source + 'x', state: 'FETCHED', statusCode: 200 },
       { url: source + 'y', state: 'UNVISITED' },
     ],

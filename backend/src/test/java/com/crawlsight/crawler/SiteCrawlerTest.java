@@ -32,6 +32,65 @@ class SiteCrawlerTest {
     private static final Duration TEST_DELAY = Duration.ofMillis(1);
 
     @Test
+    void unicodeLinksShareOneRequest() throws Exception {
+        try (var site = new TestSite()) {
+            site.server.removeContext("/");
+            site.addPage("/", 200, "<a href='/café'>A</a><a href='/caf%C3%A9'>B</a>");
+            site.addPage("/café", 404, "missing");
+            new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher)
+                    .crawl(site.root, 10, TEST_DELAY);
+            assertEquals(List.of("/robots.txt", "/", "/café"), List.copyOf(site.requests));
+        }
+    }
+
+    @Test
+    void emptySegmentsSurviveCrawling() throws Exception {
+        try (var site = new TestSite()) {
+            site.server.removeContext("/");
+            site.addPage(
+                    "/", 200, "<a href='/x/y'>A</a><a href='/x//y'>B</a><a href='/x/y/'>C</a>");
+            site.addPage("/x/y", 200, "ok");
+            site.addPage("/x//y", 404, "missing");
+            new SiteCrawler(new PageInspector(fetcher, new HtmlPageParser()), fetcher)
+                    .crawl(site.root, 10, TEST_DELAY);
+            assertEquals(
+                    List.of("/robots.txt", "/", "/x/y", "/x//y", "/x/y/"),
+                    List.copyOf(site.requests));
+            assertEquals(
+                    site.root + "x//y/%2F",
+                    CrawlUrls.normalize(URI.create(site.root + "x//z/../y/%2F")).toString());
+        }
+    }
+
+    @Test
+    void redirectReferencesKeepPathAndQuery() throws Exception {
+        try (var site = new TestSite()) {
+            var inspector = new PageInspector(fetcher, new HtmlPageParser());
+            for (String ref :
+                    List.of(
+                            "?lang=fr",
+                            "?id=2",
+                            "?",
+                            "#fragment",
+                            "../destination",
+                            "/destination",
+                            "next//item")) {
+                site.redirect("/dir/page", 302, ref);
+                var actual =
+                        inspector.inspect(site.root.resolve("dir/page?old")).redirectLocation();
+                String expected =
+                        ref.startsWith("?")
+                                ? "dir/page" + ref
+                                : ref.startsWith("#")
+                                        ? "dir/page?old" + ref
+                                        : ref.startsWith("next") ? "dir/next//item" : "destination";
+                assertEquals(site.root + expected, actual.resolvedUrl().toString());
+                site.server.removeContext("/dir/page");
+            }
+        }
+    }
+
+    @Test
     void followsFivePacedRobotsRedirectsAndAppliesFinalRules() throws Exception {
         try (var site = new TestSite();
                 var session = fetcher.openSession(site.root, TEST_DELAY)) {

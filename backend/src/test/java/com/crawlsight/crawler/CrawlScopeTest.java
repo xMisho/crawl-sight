@@ -11,6 +11,17 @@ class CrawlScopeTest {
     private static final URI SEED = URI.create("https://example.test/docs/");
 
     @Test
+    void unicodeScopeAcceptsEncodedSpellingButNotEscapedSeparators() {
+        var rules =
+                new CrawlScope("/café", null, null, null, null, null, null, null, false, null, null)
+                        .rules(SEED);
+        assertNull(rules.rejection(rules.normalize(SEED.resolve("/café/item")), 1));
+        assertEquals(
+                "SUBDIRECTORY",
+                rules.rejection(rules.normalize(SEED.resolve("/caf%C3%A9%2Fitem")), 1));
+    }
+
+    @Test
     void preservesMeaningfulQueriesAndEnforcesScopeBeforeFetching() {
         var scope =
                 new CrawlScope(

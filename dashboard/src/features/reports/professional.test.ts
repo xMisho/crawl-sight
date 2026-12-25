@@ -31,12 +31,12 @@ it('separates response and coverage states without implying missing observations
   const data = buildProfessionalReport(audit, { issues: [], limitations: [] });
   expect(data.fetched).toBe(6);
   expect(data.health).toEqual({
-    eligible: 1,
+    eligible: 0,
     noindex: 1,
     redirects: 1,
     clientErrors: 1,
     serverErrors: 1,
-    unknown: 1,
+    unknown: 2,
     blocked: 1,
     failed: 1,
     unvisited: 1,

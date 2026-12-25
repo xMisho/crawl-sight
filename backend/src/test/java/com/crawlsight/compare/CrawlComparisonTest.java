@@ -39,6 +39,34 @@ class CrawlComparisonTest {
     @TempDir Path directory;
 
     @Test
+    void legacyUnicodeAliasesDoNotInventChanges() throws Exception {
+        var json = JsonMapper.builder().build();
+        String report =
+"""
+{"schemaVersion":1,"startUrl":"https://example.test/","coverage":{"urls":[
+{"url":"https://example.test/","state":"FETCHED","statusCode":200,"html":{"internalLinks":["https://example.test/café"]}},
+{"url":"https://example.test/café","state":"FETCHED","statusCode":404}]},
+"findings":[{"key":{"rule":"BROKEN_INTERNAL_LINK","source":"https://example.test/","target":"https://example.test/café","qualifier":""},"message":"Broken","evidence":{}}]}
+""";
+        var before = json.readTree(report);
+        var compare = CrawlComparison.standard();
+        assertEquals(
+                STILL_PRESENT,
+                compare.compare(before, json.readTree(report.replace("café", "caf%c3%a9")))
+                        .changes()
+                        .getFirst()
+                        .status());
+        var mixed = (tools.jackson.databind.node.ObjectNode) json.readTree(report);
+        mixed.set("findings", json.readTree("[]"));
+        var rows = (tools.jackson.databind.node.ArrayNode) mixed.path("coverage").path("urls");
+        rows.addObject()
+                .put("url", "https://example.test/caf%C3%A9")
+                .put("state", "FETCHED")
+                .put("statusCode", 200);
+        assertEquals(UNVERIFIED, compare.compare(before, mixed).changes().getFirst().status());
+    }
+
+    @Test
     void classifiesNewPersistentResolvedAndUnverifiedFindings() throws IOException {
         URI fixed = ROOT.resolve("fixed");
         URI still = ROOT.resolve("still");

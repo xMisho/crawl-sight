@@ -287,7 +287,8 @@ public record CrawlScope(
             String path = url.getPath();
             if (subdirectory != null
                     && (!matchesPrefix(path, subdirectory)
-                            || !matchesPrefix(url.getRawPath(), subdirectory)
+                            || !matchesPrefix(
+                                    url.getRawPath(), URI.create(subdirectory).toASCIIString())
                             || path.contains("%")
                             || path.contains("\\")
                             || java.util.Arrays.stream(path.split("/"))
