@@ -95,3 +95,28 @@ describe('recommendations', () => {
     expect(recommendationText(r)).toContain('10000 grouped URLs');
   });
 });
+
+it('uses source metadata and distinguishes unvisited alternates from confirmed exclusions', () => {
+  const target = source + 'tr';
+  const sample: AuditReport = {
+    ...report,
+    coverage: {
+      ...report.coverage,
+      urls: [
+        {
+          url: source,
+          state: 'FETCHED',
+          statusCode: 200,
+          html: { title: 'İstanbul   Clinic', hreflang: [{}] },
+        },
+        { url: target, state: 'UNVISITED' },
+      ],
+    },
+  };
+  expect(buildRecommendation(finding('SHORT_TITLE'), sample).context).toContain(
+    'Observed title · İstanbul Clinic',
+  );
+  const alternate = finding('HREFLANG_RECIPROCITY', { outcome: 'UNVERIFIED' });
+  alternate.key.target = target;
+  expect(buildRecommendation(alternate, sample).context).toContain('Alternate evidence · Unvisited');
+});

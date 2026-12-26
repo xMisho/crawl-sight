@@ -29,6 +29,10 @@ const audit: AuditReport = {
 
 it('separates response and coverage states without implying missing observations are healthy', () => {
   const data = buildProfessionalReport(audit, { issues: [], limitations: [] });
+  expect(data.unknownReasons).toEqual({
+    'No HTML evidence recorded': 1,
+    'Incomplete meta and header directives': 1,
+  });
   expect(data.fetched).toBe(6);
   expect(data.health).toEqual({
     eligible: 0,
@@ -104,4 +108,21 @@ it('routes overlapping rule names to the relevant analysis section', () => {
   expect(topic('HREFLANG_CANONICAL_CONFLICT')).toBe('International SEO');
   expect(topic('SITEMAP_URL_CANONICAL_ELSEWHERE')).toBe('XML sitemaps');
   expect(topic('FEW_INCOMING_INTERNAL_LINKS')).toBe('Site architecture');
+});
+
+it('reconciles undetermined responses without counting explicit header exclusions', () => {
+  const urls: AuditReport['coverage']['urls'] = [
+    { url: source, state: 'FETCHED' },
+    { url: source + 'other', state: 'FETCHED', statusCode: 304 },
+    { url: source + 'header', state: 'FETCHED', statusCode: 200, html: { metaRobots: [] } },
+    { url: source + 'meta', state: 'FETCHED', statusCode: 200, html: { xRobotsTags: [] } },
+    { url: source + 'excluded', state: 'FETCHED', statusCode: 200, xRobotsTags: ['noindex'] },
+  ];
+  const data = buildProfessionalReport(
+    { ...audit, coverage: { ...audit.coverage, urls, discoveredUrls: urls.length } },
+    { issues: [], limitations: [] },
+  );
+  expect(data.health.noindex).toBe(1);
+  expect(data.health.unknown).toBe(4);
+  expect(Object.values(data.unknownReasons)).toEqual([1, 1, 1, 1]);
 });

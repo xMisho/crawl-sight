@@ -1,3 +1,4 @@
+import bidiFactory from 'bidi-js';
 import { guidance } from '../reports/guidance';
 import arabic from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff?inline';
 import pdfMake from 'pdfmake/build/pdfmake';
@@ -10,8 +11,7 @@ import { labels, levels } from '../reports/actionPlan';
 pdfMake.addVirtualFileSystem({ ...fonts, 'Arabic.woff': arabic.split(',')[1] });
 pdfMake.addFonts({ Arabic: { normal: 'Arabic.woff', bold: 'Arabic.woff' } });
 
-// Roboto lacks Arabic shaping and CJK glyphs. Let the browser shape these short
-// user-provided fields with its installed fonts, leaving Latin text selectable.
+const bidi = bidiFactory();
 const teal = '#08766D',
   ink = '#172932',
   muted = '#486075',
@@ -21,19 +21,58 @@ const amber = '#905309',
   blue = '#215BB1';
 const colors = { P1: '#B42739', P2: '#AD480D', P3: blue, P4: muted };
 const width = 481;
-async function nameBlock(value: string, size: number, bold: boolean, link?: string): Promise<Content> {
+async function nameBlock(
+  value: string,
+  size: number,
+  bold: boolean,
+  link?: string,
+  available = width,
+): Promise<Content> {
   const margin: [number, number, number, number] = bold ? [0, 6, 0, 4] : [0, 0, 0, 0];
-  // Fontkit shapes each Arabic word. Reverse word order within simple RTL runs
-  // only. Leave complex mixed-script labels to the browser's bidi engine.
-  const word = /[ء-غف-ي]+/;
-  if (word.test(value) && !/[^ء-غف-ي\x20-\x7e·…]/.test(value) && value.length <= 64) {
-    const text = value.split(/([ء-غف-ي]+(?:[- ][ء-غف-ي]+)*)/).flatMap((run) =>
-      (word.test(run) ? run.split(/([- ])/).reverse() : [run]).map((part) => ({
-        text: part,
-        font: word.test(part) ? 'Arabic' : 'Roboto',
-      })),
-    );
-    return { text, fontSize: size, bold, margin, link, color: link ? teal : ink };
+  // Break in logical order first. Bidi positions punctuation and numeric runs;
+  // fontkit expects each Arabic word in logical order for contextual shaping.
+  if (/[ء-ي]/.test(value) && !/[^\u0600-\u06ff\x20-\x7e·…–—’“”]/.test(value)) {
+    const lines: string[] = [];
+    let current = '',
+      units = 0;
+    for (const part of value.split(/(?<=[ /-])/)) {
+      const cost = Array.from(part).reduce(
+        (total, c) => total + (/[il .:/]/.test(c) ? 0.32 : /[mwMW]/.test(c) ? 0.96 : 0.56),
+        0,
+      );
+      if (current && units + cost > available / size) {
+        lines.push(current.trimEnd());
+        current = '';
+        units = 0;
+      }
+      current += part;
+      units += cost;
+    }
+    lines.push(current);
+    const stack = lines.map((line) => {
+      const visual = bidi.getReorderedString(line, bidi.getEmbeddingLevels(line));
+      const text = visual
+        .split(/([ء-غف-يً-ٰٟٱ-ۓ]+(?:[ ،][ء-غف-يً-ٰٟٱ-ۓ]+)*)/)
+        .filter(Boolean)
+        .flatMap((run) => {
+          if (/[ء-غف-يً-ٰٟٱ-ۓ]/.test(run))
+            return [
+              {
+                text: Array.from(run).reverse().join(''),
+                font: 'Arabic',
+                noWrap: true, // PDFKit accepts feature maps but pdfmake's types only declare arrays.
+                // Separate glyphs keep letter pairs such as في in order across readers.
+                fontFeatures: { rlig: false } as unknown as [],
+              },
+            ];
+          return run
+            .split(/([\u0600-\u06ff]+)/)
+            .filter(Boolean)
+            .map((text) => ({ text, font: /[\u0600-\u06ff]/.test(text) ? 'Arabic' : 'Roboto' }));
+        });
+      return { text, fontSize: size, bold, link, color: link ? teal : ink };
+    });
+    return { stack, margin };
   }
   if (
     !/[^\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(
@@ -42,7 +81,7 @@ async function nameBlock(value: string, size: number, bold: boolean, link?: stri
   )
     return { text: value, fontSize: size, bold, margin, link, color: link ? teal : ink };
   const scale = 3;
-  const canvas = new OffscreenCanvas(width * scale, 1);
+  const canvas = new OffscreenCanvas(available * scale, 1);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error('Use Print report to render international names in this browser.');
   const font = (bold ? 'bold ' : '') + size * scale + 'px sans-serif';
@@ -72,7 +111,7 @@ async function nameBlock(value: string, size: number, bold: boolean, link?: stri
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-  return { image, width, margin, link };
+  return { image, width: available, margin, link };
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
@@ -85,7 +124,7 @@ const kicker = (text: string, color = teal): Content => ({
   margin: [0, 0, 0, 8],
 });
 const heading = (text: string): Content => ({ text, bold: true, fontSize: 22, margin: [0, 0, 0, 12] });
-const sub = (text: string): Content => ({ text, bold: true, fontSize: 12, margin: [0, 15, 0, 5] });
+const sub = (text: string): Content => ({ text, bold: true, fontSize: 12, margin: [0, 10, 0, 4] });
 const rule = (): Content => ({
   canvas: [{ type: 'line', x1: 0, y1: 0, x2: width, y2: 0, lineWidth: 0.7, lineColor: line }],
 });
@@ -147,8 +186,8 @@ function grid(headers: string[], widths: (number | '*')[], rows: TableCell[][]):
     layout: {
       hLineWidth: () => 0,
       vLineWidth: () => 0,
-      paddingTop: () => 7,
-      paddingBottom: () => 7,
+      paddingTop: () => (rows.length > 12 ? 4 : 7),
+      paddingBottom: () => (rows.length > 12 ? 4 : 7),
       paddingLeft: () => 6,
       paddingRight: () => 6,
       fillColor: (i) => (i === 0 ? '#085C57' : i % 2 ? wash : '#FFFFFF'),
@@ -180,10 +219,23 @@ async function examples(entry: PdfEntry, refs: References): Promise<Content> {
   if (entry.target && !sources.includes(entry.target)) sources.push(entry.target);
   for (const [i, source] of sources.entries()) {
     const page = refs.describe(source, sources);
-    const label = (i < entry.urls.length ? 'Page ' + (i + 1) : 'Sample target') + '   ·   ';
+    const label =
+      (source === entry.target
+        ? i === 0
+          ? 'Source and target'
+          : 'Sample target'
+        : i === 0 && source === entry.recommendation.source
+          ? 'Sample source'
+          : 'Page ' + (i + 1)) + '   ·   ';
     links.push(
       page
-        ? await nameBlock(label + page.label, 10.5, false, page.link)
+        ? ({
+            columns: [
+              { text: label, width: 86, fontSize: 9, color: muted },
+              { stack: [await nameBlock(page.label, 10, false, page.link, width - 90)], width: '*' },
+            ],
+            columnGap: 4,
+          } as Content)
         : note(label + 'See original evidence in the audit.'),
     );
   }
@@ -198,7 +250,9 @@ async function examples(entry: PdfEntry, refs: References): Promise<Content> {
 function sampleEvidence(entry: PdfEntry) {
   const e = entry.evidence;
   const facts = entry.recommendation.context.filter((t) =>
-    /^(Character count|Word count|Crawl depth|Configured threshold|Linking pages|Empty anchors)/.test(t),
+    /^(Source hreflang|Alternate evidence|Character count|Word count|Crawl depth|Configured threshold|Linking pages|Empty anchors)/.test(
+      t,
+    ),
   );
   if (entry.rule === 'IMAGE_MISSING_ALT' && typeof e.count === 'number')
     facts.push('Images missing an alt attribute on this page: ' + e.count);
@@ -216,18 +270,28 @@ function sampleEvidence(entry: PdfEntry) {
   }
   if (typeof e.language === 'string') facts.push('Language code: ' + e.language.slice(0, 32));
   const status = entry.recommendation.context.find((t) => t.startsWith('HTTP '));
-  if (status && (!facts.length || !status.startsWith('HTTP 200 '))) facts.push(status);
+  if (status && !status.startsWith('HTTP 200 ')) facts.push(status);
   return facts;
 }
 
 async function finding(entry: PdfEntry, index: number, refs: References): Promise<Content[]> {
   const r = entry.recommendation;
+  const roomy =
+    entry.limitations.join(' ').length +
+      entry.rationale.length +
+      r.steps.join(' ').length +
+      r.verification.join(' ').length <
+    500;
+  const findingHeading = (text: string): Content =>
+    roomy ? { text, bold: true, fontSize: 12, margin: [0, 17, 0, 6] } : sub(text);
   const hreflang = entry.rule === 'HREFLANG_RECIPROCITY';
   const id = String(index + 1).padStart(2, '0');
   const evidence = sampleEvidence(entry);
   const impact = guidance(entry.rule)?.impact ?? r.impact;
   const reasoning = entry.verify ? entry.rationale : entry.rationale.replace(impact, '').trim();
+  const excerpt = r.context.find((t) => /^Observed (title|description) · /.test(t));
   const details = [
+    ...(excerpt ? [await nameBlock(excerpt, 10, false)] : []),
     ...(evidence.length ? [note('Sample evidence   /   ' + evidence.join('   ·   '))] : []),
     ...(reasoning
       ? [note((entry.verify ? 'Original rule assessment' : 'Priority reasoning') + '   /   ' + reasoning)]
@@ -266,17 +330,17 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
   if (entry.verify)
     return [
       ...top,
-      sub('Why verification is incomplete'),
+      findingHeading('Why verification is incomplete'),
       hreflang
         ? 'The crawl could not verify both sides of every language relationship. A missing observation does not establish a missing return link.'
         : 'The audit lacks the evidence needed to confirm these observations. Inspect the source and any referenced target before changing the site.',
       ...details,
       await examples(entry, refs),
-      sub('Next action'),
+      findingHeading('Next action'),
       hreflang
         ? 'Expand coverage where permitted. Fetch both language versions and check that each points back to the other using the intended language and region codes.'
         : r.action,
-      block(sub('What to verify'), ...r.verification),
+      block(findingHeading('What to verify'), ...r.verification),
       {
         text: hreflang
           ? 'Do not remove or change hreflang declarations solely because these checks are unverified.'
@@ -289,12 +353,12 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
   const review = r.mode === 'verify' ? guidance(entry.rule) : undefined;
   return [
     ...top,
-    sub('What was found'),
+    findingHeading('What was found'),
     review?.explanation ?? r.explanation,
     ...details,
-    block(sub('Why it matters'), impact),
+    block(findingHeading('Why it matters'), impact),
     await examples(entry, refs),
-    block(sub(entry.kind === 'Fix' ? 'Recommended fix' : 'Decision to review'), {
+    block(findingHeading(entry.kind === 'Fix' ? 'Recommended fix' : 'Decision to review'), {
       text: r.action,
       bold: true,
       color: teal,
@@ -311,7 +375,7 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
     ...(review ? [note('If confirmed in the rendered page, follow this guidance. ' + review.action)] : []),
     { margin: [0, 16, 0, 0], stack: [rule()] },
     block(
-      sub('How to verify'),
+      findingHeading('How to verify'),
       ...r.verification,
       ...r.caveats.filter((c) => !c.startsWith('Coverage is incomplete.')).map(note),
     ),
@@ -380,7 +444,9 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       margin: [0, 0, 0, 18],
     },
     await nameBlock(details.website.trim() || site, 19, true),
-    ...(details.website ? [note(site)] : []),
+    ...(details.website.trim() && details.website.trim().toLowerCase() !== site.toLowerCase()
+      ? [note(site)]
+      : []),
     ...(details.client.trim()
       ? [note('Prepared for'), await nameBlock(details.client.trim(), 12, false)]
       : []),
@@ -403,15 +469,17 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
   const assessment = !measured
     ? 'Evidence is limited. Check the audit scope and original findings before deciding what to change.'
     : urgent
-      ? 'Start with the critical and high-priority issues in the inspected sample.'
+      ? number(urgent) +
+        (urgent === 1
+          ? ' confirmed issue type needs priority review.'
+          : ' confirmed issue types need priority review.')
       : 'No critical or high-priority issues were confirmed in the inspected sample.';
   section('Executive assessment', [
     kicker('01   /   Executive assessment'),
     heading('Technical SEO overview'),
     { text: assessment, fontSize: 13, lineHeight: 1.3, bold: true },
-    ...(first
-      ? [{ text: task(first) + '. ' + first.recommendation.impact, margin: [0, 8, 0, 3] } as Content]
-      : []),
+    ...model.insights.map((line) => note(line)),
+    ...(first ? [{ text: first.recommendation.impact, margin: [0, 8, 0, 3] } as Content] : []),
     ...(model.unverified
       ? [
           note(
@@ -469,8 +537,22 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       ['Fetched', model.fetched],
       ['Unvisited', h.unvisited],
     ]),
+    ...(h.failed
+      ? [
+          note(
+            model.fetched +
+              h.failed +
+              ' attempts include ' +
+              h.failed +
+              ' failed fetches. HTTP error responses count as fetched. Unvisited URLs were never attempted.',
+          ),
+        ]
+      : []),
     sub('Indexability and fetch results'),
     bars(coverage.filter((row) => row[1] > 0)),
+    ...Object.entries(model.unknownReasons).map(([reason, count]) =>
+      note('Undetermined   /   ' + reason + '   ·   ' + number(count)),
+    ),
     note(
       'Eligibility reflects the response and directives observed during this crawl. Only a search engine can confirm indexing.',
     ),
@@ -545,10 +627,27 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     );
     for (const [address, id] of refs.entries) {
       // Bound line width even for unbroken tokens. Keep every line independently clickable.
-      const parts = address.match(/.{1,48}/gsu) ?? [];
+      const parts: string[] = [];
+      let chunk = '',
+        units = 0;
+      for (const token of address.match(/%[0-9a-f]{2}|./gisu) ?? []) {
+        const cost = /^[a-ln-vx-z0-9./_-]$/.test(token) ? 0.56 : token.length;
+        if (units + cost > 52) {
+          parts.push(chunk);
+          chunk = '';
+          units = 0;
+        }
+        chunk += token;
+        units += cost;
+      }
+      if (chunk) parts.push(chunk);
       for (let i = 0; i < parts.length; i++) {
         const part = await nameBlock(parts[i], 9, false, address);
-        addresses.push(i === 0 ? block(sub(id), part) : part);
+        addresses.push(
+          i === 0
+            ? block({ text: id, bold: true, color: teal, fontSize: 10, margin: [0, 7, 0, 2] }, part)
+            : part,
+        );
       }
     }
   }
@@ -585,7 +684,7 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     'Run a comparable audit after the approved changes have been deployed. Record any intentional exceptions.',
     ...checks.map((text) =>
       block({
-        margin: [0, 13, 0, 0],
+        margin: [0, checks.length > 14 ? 9 : 13, 0, 0],
         columns: [
           { width: 23, canvas: [{ type: 'rect', x: 0, y: 2, w: 10, h: 10, lineWidth: 1, lineColor: teal }] },
           { text },
@@ -593,26 +692,25 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       }),
     ),
   ]);
-  const bytes = await pdfMake
-    .createPdf({
-      info: { title: 'Technical SEO audit', author: 'CrawlSight' },
-      pageSize: 'A4',
-      pageMargins: [57, 68, 57, 60],
-      defaultStyle: { fontSize: 10.5, lineHeight: 1.22, color: ink },
-      header: (page) => ({
-        margin: [57, 26, 57, 0],
-        columns: [
-          {
-            width: 24,
-            svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="18"><g stroke="#08766D" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M1 5V1H5 M13 1H17V5 M17 13V17H13 M5 17H1V13 M11.5 11.5L14 14"/><circle cx="8.5" cy="8.5" r="3.5"/></g></svg>',
-          },
-          { text: 'CrawlSight', fontSize: 14, bold: true, color: teal },
-          { text: page === 1 ? 'TECHNICAL SEO' : '', fontSize: 9, alignment: 'right', color: muted },
-        ],
-      }),
-      content,
-    })
-    .getBuffer();
+  const output = pdfMake.createPdf({
+    info: { title: 'Technical SEO audit', author: 'CrawlSight' },
+    pageSize: 'A4',
+    pageMargins: [57, 61, 57, 55],
+    defaultStyle: { fontSize: 10.5, lineHeight: 1.15, color: ink },
+    header: (page) => ({
+      margin: [57, 26, 57, 0],
+      columns: [
+        {
+          width: 24,
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="18"><g stroke="#08766D" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M1 5V1H5 M13 1H17V5 M17 13V17H13 M5 17H1V13 M11.5 11.5L14 14"/><circle cx="8.5" cy="8.5" r="3.5"/></g></svg>',
+        },
+        { text: 'CrawlSight', fontSize: 14, bold: true, color: teal },
+        { text: page === 1 ? 'TECHNICAL SEO' : '', fontSize: 9, alignment: 'right', color: muted },
+      ],
+    }),
+    content,
+  });
+  const bytes = await output.getBuffer();
   if (bytes.length > maxBytes) throw Error(limitError);
   return new Blob([Uint8Array.from(bytes)], { type: 'application/pdf' });
 }

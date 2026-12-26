@@ -67,6 +67,8 @@ export function auditTables(request: AuditExport, model: Model) {
         ['Issue filter', priority || 'All priorities'],
         ...model.priorities.map((p) => [p.level + ' issues (all)', p.count]),
         ...Object.entries(model.health),
+        ...Object.entries(model.unknownReasons).map(([reason, count]) => ['Undetermined · ' + reason, count]),
+        ...model.insights.map((line) => ['Assessment', line]),
         ...model.boundaries.map((note) => ['Scope', note]),
         ...model.notes.map((note) => ['Limitation', note]),
         [
