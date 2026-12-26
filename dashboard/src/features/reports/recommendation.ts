@@ -30,6 +30,38 @@ export function buildRecommendation(finding: AuditFinding, report: AuditReport) 
   const destination = target ? coverage.urls.find((u) => u.url === target) : page;
   const status = typeof evidence.statusCode === 'number' ? evidence.statusCode : destination?.statusCode;
   const context: string[] = [];
+  const field = rule.endsWith('_TITLE')
+    ? 'title'
+    : rule.endsWith('_META_DESCRIPTION')
+      ? 'metaDescription'
+      : undefined;
+  const observed = field && page?.html?.[field];
+  if (typeof observed === 'string' && observed.trim()) {
+    const chars = Array.from(observed.trim().replace(/\s+/g, ' '));
+    context.push(
+      (field === 'title' ? 'Observed title' : 'Observed description') +
+        ' · ' +
+        chars.slice(0, 110).join('') +
+        (chars.length > 110 ? '…' : ''),
+    );
+  }
+  if (rule.startsWith('HREFLANG_') && target) {
+    const language = page?.html?.hreflang;
+    if (Array.isArray(language) && language.length)
+      context.push('Source hreflang entries · ' + language.length);
+    context.push(
+      'Alternate evidence · ' +
+        (destination?.state === 'FETCHED'
+          ? indexability(destination)
+          : destination?.state === 'UNVISITED'
+            ? 'Unvisited'
+            : destination?.state === 'FETCH_ERROR'
+              ? 'Fetch failed'
+              : destination?.state === 'SKIPPED_ROBOTS'
+                ? 'Blocked by robots.txt'
+                : 'Not recorded'),
+    );
+  }
   const refs = Array.isArray(evidence.urls) ? evidence.urls : [];
   const related = refs
     .slice(0, 5)

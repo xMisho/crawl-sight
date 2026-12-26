@@ -12,3 +12,22 @@ it('keeps the distinguishing query value visible with long shared paths and suff
   expect(urlPreview(urls[0], 48, urls)).toContain('id=one');
   expect(urlPreview(urls[1], 48, urls)).toContain('id=two');
 });
+
+it('keeps both differences when peers vary in separate parts of a long address', () => {
+  const url = (path: string, id: number) =>
+    'https://example.org/' +
+    'a'.repeat(60) +
+    '/' +
+    path +
+    '/' +
+    'b'.repeat(60) +
+    '?id=' +
+    id +
+    '&ref=' +
+    'z'.repeat(90);
+  const peers = [url('en', 1), url('de', 1), url('en', 2)];
+  const label = urlPreview(peers[0], 60, peers);
+  expect(label).toContain('/en/');
+  expect(label).toContain('id=1');
+  expect(label.length).toBeLessThanOrEqual(60);
+});

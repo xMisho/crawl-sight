@@ -112,10 +112,13 @@ export default function ProfessionalReport({
             <strong>
               {data.fetched} of {data.discovered} discovered URLs fetched
             </strong>{' '}
-            · {countText(data.findings, 'finding')}
-            {' including '}
+            · {countText(data.findings - data.unverified, 'confirmed finding')}
+            {' · '}
             {countText(data.unverified, 'unverified check')}.
           </p>
+          {data.insights.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
           {data.boundaries.map((line) => (
             <p className="muted" key={line}>
               {line}
@@ -160,6 +163,11 @@ export default function ProfessionalReport({
               </div>
             ))}
           </dl>
+          {Object.entries(data.unknownReasons).map(([reason, count]) => (
+            <p key={reason}>
+              Undetermined · {reason} · {count}
+            </p>
+          ))}
           <p className="muted">
             Eligibility reflects observed HTML and directives. Actual search engine indexing is unknown.
           </p>

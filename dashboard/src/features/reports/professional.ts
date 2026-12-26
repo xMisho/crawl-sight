@@ -19,9 +19,21 @@ export function topic(rule: string) {
   return 'Metadata and content';
 }
 
+function unknownReason(url: AuditReport['coverage']['urls'][number]) {
+  if (!url.statusCode) return 'No HTTP status recorded';
+  if (url.statusCode < 200 || url.statusCode >= 300) return 'Other HTTP response';
+  if (!url.html) return 'No HTML evidence recorded';
+  const complete = (value: unknown) => Array.isArray(value) && value.every((v) => typeof v === 'string');
+  const meta = complete(url.html.metaRobots);
+  const headers = complete(url.html.xRobotsTags ?? url.xRobotsTags);
+  if (!meta && !headers) return 'Incomplete meta and header directives';
+  return meta ? 'Incomplete X-Robots-Tag evidence' : 'Incomplete meta robots evidence';
+}
+
 function summarize(report: AuditReport, limits: string[]) {
   const { configuration, coverage, architecture, sitemap } = report;
   const { attempted, fetched, pageLimitReached } = coverageSnapshot(coverage, configuration?.maxPages);
+  const unknownReasons: Record<string, number> = {};
   const health = {
     eligible: 0,
     noindex: 0,
@@ -52,10 +64,20 @@ function summarize(report: AuditReport, limits: string[]) {
           break;
         default:
           health.unknown++;
+          const reason = unknownReason(url);
+          unknownReasons[reason] = (unknownReasons[reason] ?? 0) + 1;
       }
     }
   }
   const notes = new Set(limits);
+  const oversized = coverage.urls.filter(
+    (url) =>
+      url.state === 'FETCH_ERROR' && /^HTTP response body exceeds \d+ bytes\.$/.test(url.fetchError ?? ''),
+  ).length;
+  if (oversized)
+    notes.add(
+      `Response body limit exceeded on ${oversized} of ${health.failed} failed fetches. Check resource size before retrying. This alone does not establish a broken link.`,
+    );
   if (!configuration) notes.add('Crawl configuration was not recorded.');
   if (pageLimitReached) notes.add('The crawl reached its page budget.');
   if (coverage.discoveryTruncated) notes.add('URL discovery was truncated.');
@@ -101,7 +123,14 @@ function summarize(report: AuditReport, limits: string[]) {
         sitemap.uniqueUrls,
     );
   if (architecture) boundaries.push('Architecture · ' + architecture.pages.length + ' observed URLs');
-  return { fetched, discovered: coverage.discoveredUrls, health, boundaries, notes: [...notes] };
+  return {
+    fetched,
+    discovered: coverage.discoveredUrls,
+    health,
+    unknownReasons,
+    boundaries,
+    notes: [...notes],
+  };
 }
 
 export function buildProfessionalReport(
@@ -129,6 +158,30 @@ export function buildProfessionalReport(
       example: match ? buildRecommendation(sample, report) : undefined,
     };
   });
+  const insights: string[] = [];
+  const ranked = actions
+    .map((a) => ({
+      title: a.title,
+      priority: a.priority,
+      rows: (byRule.get(a.rule) ?? []).filter((f) => !isUnverified(f)),
+    }))
+    .filter((a) => a.rows.length);
+  const lead = ranked[0];
+  if (lead) {
+    const largest = ranked.reduce((a, b) => (a.rows.length >= b.rows.length ? a : b));
+    insights.push(
+      `First review (${lead.priority}) — ${lead.title} · ${lead.rows.length} confirmed observation${lead.rows.length === 1 ? '' : 's'}.`,
+    );
+    if (largest !== lead)
+      insights.push(
+        `Most frequent — ${largest.title} accounts for ${largest.rows.length} of ${report.findings.length - unverified} confirmed findings. Check shared templates before editing individual pages.`,
+      );
+  }
+  const { failed, clientErrors, serverErrors } = summary.health;
+  if (failed + clientErrors + serverErrors)
+    insights.push(
+      `Check reachability before reassessing eligibility. Fetch failures · ${failed}, HTTP 4xx · ${clientErrors}, HTTP 5xx or above · ${serverErrors}.`,
+    );
   const grouped = new Map<string, number[]>();
   actions.forEach((action, index) => {
     const name = topic(action.rule);
@@ -141,6 +194,7 @@ export function buildProfessionalReport(
     );
   return {
     ...summary,
+    insights,
     startUrl: report.startUrl,
     startedAt: report.startedAt,
     finishedAt: report.finishedAt,

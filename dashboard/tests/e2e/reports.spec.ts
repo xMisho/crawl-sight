@@ -423,7 +423,7 @@ test('professional report preserves historical evidence, shares the plan and pri
   await expect(report).toContainText('Link architecture was not recorded.');
   await expect(report).toContainText('Character count · 4');
   await expect(report).toContainText('1 of 1 discovered URLs fetched');
-  await expect(report).toContainText('1 finding including 0 unverified checks');
+  await expect(report).toContainText('1 confirmed finding · 0 unverified checks');
   expect(await report.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
   await expect(page.locator('.plan-row')).toHaveCount(1);
@@ -787,10 +787,11 @@ test('long page references preserve distinct paths, query values and exact PDF d
       'x'.repeat(48) +
       '&ref=a%2Fb',
   );
-  const rule = 'MISSING_PAGE_TITLE';
+  const rule = 'LONG_TITLE';
+  const title = 'تقنية السفير لزراعة الشعر في تركيا 2026: شفرات (أقلام) السفير والتكلفة';
   const findings = urls.map((source) => ({
     key: { rule, source },
-    message: 'Missing page title',
+    message: 'Long title',
     severity: 'MEDIUM',
     category: 'ON_PAGE',
   }));
@@ -798,7 +799,7 @@ test('long page references preserve distinct paths, query values and exact PDF d
     {
       rule,
       sampleIndex: 0,
-      sampleMessage: 'Missing page title',
+      sampleMessage: 'Long title',
       baseline: 'P2',
       priority: 'P2',
       severities: ['MEDIUM'],
@@ -811,7 +812,19 @@ test('long page references preserve distinct paths, query values and exact PDF d
       limitations: [],
     },
   ];
-  await page.route(endpoint, (r) => r.fulfill({ json: { ...sample, findings } }));
+  await page.route(endpoint, (r) =>
+    r.fulfill({
+      json: {
+        ...sample,
+        findings,
+        coverage: {
+          ...sample.coverage,
+          discoveredUrls: 2,
+          urls: urls.map((url) => ({ url, state: 'FETCHED', statusCode: 200, html: { title } })),
+        },
+      },
+    }),
+  );
   await page.route(endpoint + '/action-plan', (r) => r.fulfill({ json: { issues, limitations: [] } }));
   await page.goto(path);
   await expect(page.locator('.url-ending')).toHaveCount(2);
@@ -830,6 +843,10 @@ test('long page references preserve distinct paths, query values and exact PDF d
       for (const a of await pdfPage.getAnnotations()) links.add(a.unsafeUrl);
       text += (await pdfPage.getTextContent()).items.map((item) => ('str' in item ? item.str : '')).join('');
     }
+    expect(text).toContain('تقنية السفير لزراعة الشعر في تركيا');
+    expect(text).toContain('أقلام');
+    expect(text).toContain('والتكلفة');
+    expect(text).not.toContain('\u0000');
     for (const url of urls) {
       expect(links.has(url)).toBe(true);
       expect(text.replace(/\s/g, '')).toContain(url);

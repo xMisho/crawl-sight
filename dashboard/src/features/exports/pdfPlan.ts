@@ -98,7 +98,9 @@ export function urlReferences() {
   const entries = new Map<string, string>();
   function describe(source: string, peers: readonly string[] = []) {
     const page = pageLabel(source, peers);
-    if (!page || page.label === readableUrl(source)) return page;
+    // Keep an exact, selectable encoded address when readers reorder RTL path segments.
+    if (!page || (page.label === readableUrl(source) && !(/[ء-ي]/.test(page.label) && source.includes('%'))))
+      return page;
     if (!entries.has(source)) entries.set(source, 'U' + String(entries.size + 1).padStart(2, '0'));
     return { ...page, label: entries.get(source) + ' · ' + page.label };
   }
