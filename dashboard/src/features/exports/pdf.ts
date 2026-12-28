@@ -1,6 +1,7 @@
-import bidiFactory from 'bidi-js';
+import { assessment, languageLinks, policyReview, redirectReview, languageSummary } from './pdfEvidence';
+import { arabicLines } from './arabic';
 import { guidance } from '../reports/guidance';
-import arabic from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff?inline';
+import arabic from '../../assets/IBMPlexSansArabic-Regular.woff?inline';
 import pdfMake from 'pdfmake/build/pdfmake';
 import fonts from 'pdfmake/build/vfs_fonts';
 import type { Content, ContentSection, TableCell } from 'pdfmake/interfaces';
@@ -11,7 +12,6 @@ import { labels, levels } from '../reports/actionPlan';
 pdfMake.addVirtualFileSystem({ ...fonts, 'Arabic.woff': arabic.split(',')[1] });
 pdfMake.addFonts({ Arabic: { normal: 'Arabic.woff', bold: 'Arabic.woff' } });
 
-const bidi = bidiFactory();
 const teal = '#08766D',
   ink = '#172932',
   muted = '#486075',
@@ -29,50 +29,8 @@ async function nameBlock(
   available = width,
 ): Promise<Content> {
   const margin: [number, number, number, number] = bold ? [0, 6, 0, 4] : [0, 0, 0, 0];
-  // Break in logical order first. Bidi positions punctuation and numeric runs;
-  // fontkit expects each Arabic word in logical order for contextual shaping.
-  if (/[ء-ي]/.test(value) && !/[^\u0600-\u06ff\x20-\x7e·…–—’“”]/.test(value)) {
-    const lines: string[] = [];
-    let current = '',
-      units = 0;
-    for (const part of value.split(/(?<=[ /-])/)) {
-      const cost = Array.from(part).reduce(
-        (total, c) => total + (/[il .:/]/.test(c) ? 0.32 : /[mwMW]/.test(c) ? 0.96 : 0.56),
-        0,
-      );
-      if (current && units + cost > available / size) {
-        lines.push(current.trimEnd());
-        current = '';
-        units = 0;
-      }
-      current += part;
-      units += cost;
-    }
-    lines.push(current);
-    const stack = lines.map((line) => {
-      const visual = bidi.getReorderedString(line, bidi.getEmbeddingLevels(line));
-      const text = visual
-        .split(/([ء-غف-يً-ٰٟٱ-ۓ]+(?:[ ،][ء-غف-يً-ٰٟٱ-ۓ]+)*)/)
-        .filter(Boolean)
-        .flatMap((run) => {
-          if (/[ء-غف-يً-ٰٟٱ-ۓ]/.test(run))
-            return [
-              {
-                text: Array.from(run).reverse().join(''),
-                font: 'Arabic',
-                noWrap: true, // PDFKit accepts feature maps but pdfmake's types only declare arrays.
-                // Separate glyphs keep letter pairs such as في in order across readers.
-                fontFeatures: { rlig: false } as unknown as [],
-              },
-            ];
-          return run
-            .split(/([\u0600-\u06ff]+)/)
-            .filter(Boolean)
-            .map((text) => ({ text, font: /[\u0600-\u06ff]/.test(text) ? 'Arabic' : 'Roboto' }));
-        });
-      return { text, fontSize: size, bold, link, color: link ? teal : ink };
-    });
-    return { stack, margin };
+  if (/[ء-ي]/.test(value) && !/[^\u0600-\u06ff\x20-\x7e·…–—’“”\p{Script=Latin}]/u.test(value)) {
+    return { stack: arabicLines(value, size, bold, available, link), margin, color: link ? teal : ink };
   }
   if (
     !/[^\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(
@@ -173,7 +131,12 @@ function bars(rows: Bar[]): Content {
   );
 }
 
-function grid(headers: string[], widths: (number | '*')[], rows: TableCell[][]): Content {
+function grid(
+  headers: string[],
+  widths: (number | '*')[],
+  rows: TableCell[][],
+  padding = rows.length > 12 ? 4 : 7,
+): Content {
   return {
     margin: [0, 10, 0, 4],
     table: {
@@ -186,8 +149,8 @@ function grid(headers: string[], widths: (number | '*')[], rows: TableCell[][]):
     layout: {
       hLineWidth: () => 0,
       vLineWidth: () => 0,
-      paddingTop: () => (rows.length > 12 ? 4 : 7),
-      paddingBottom: () => (rows.length > 12 ? 4 : 7),
+      paddingTop: () => padding,
+      paddingBottom: () => padding,
       paddingLeft: () => 6,
       paddingRight: () => 6,
       fillColor: (i) => (i === 0 ? '#085C57' : i % 2 ? wash : '#FFFFFF'),
@@ -213,12 +176,19 @@ function task(entry: PdfEntry) {
 }
 
 type References = ReturnType<typeof urlReferences>;
-async function examples(entry: PdfEntry, refs: References): Promise<Content> {
+async function linkCell(url: string, refs: References, available: number): Promise<Content> {
+  const page = refs.describe(url);
+  if (!page) return { text: url ? 'Invalid address · see raw evidence' : 'Not recorded', fontSize: 9 };
+  return nameBlock(page.label.replace(/(.{19})/gu, '$1\u200b'), 9, false, page.link, available);
+}
+
+async function examples(entry: PdfEntry, refs: References, expanded = false): Promise<Content> {
   const links: Content[] = [];
-  const sources = [...entry.urls];
+  const sources = entry.urls.slice(0, expanded ? 5 : 3);
   if (entry.target && !sources.includes(entry.target)) sources.push(entry.target);
   for (const [i, source] of sources.entries()) {
     const page = refs.describe(source, sources);
+    const measure = entry.measures.get(source);
     const label =
       (source === entry.target
         ? i === 0
@@ -232,7 +202,13 @@ async function examples(entry: PdfEntry, refs: References): Promise<Content> {
         ? ({
             columns: [
               { text: label, width: 86, fontSize: 9, color: muted },
-              { stack: [await nameBlock(page.label, 10, false, page.link, width - 90)], width: '*' },
+              {
+                stack: [await nameBlock(page.label, 10, false, page.link, width - (measure ? 174 : 110))],
+                width: '*',
+              },
+              ...(measure
+                ? [{ text: measure, width: 60, alignment: 'right', fontSize: 9, bold: true, color: ink }]
+                : []),
             ],
             columnGap: 4,
           } as Content)
@@ -240,10 +216,19 @@ async function examples(entry: PdfEntry, refs: References): Promise<Content> {
     );
   }
   return links.length
-    ? block(
-        sub('Representative pages'),
-        ...links.map((item) => ({ stack: [item], margin: [0, 3, 0, 3] }) as Content),
-      )
+    ? block(sub('Representative pages'), {
+        table: {
+          widths: ['*'],
+          body: links.map((item, i) => [
+            {
+              stack: [item],
+              fillColor: i % 2 ? '#FFFFFF' : wash,
+              margin: [4, expanded ? 5 : 1, 4, expanded ? 5 : 1],
+            },
+          ]),
+        },
+        layout: 'noBorders',
+      })
     : note('Page examples were not recorded.');
 }
 
@@ -274,7 +259,12 @@ function sampleEvidence(entry: PdfEntry) {
   return facts;
 }
 
-async function finding(entry: PdfEntry, index: number, refs: References): Promise<Content[]> {
+async function finding(
+  entry: PdfEntry,
+  index: number,
+  refs: References,
+  policy: ReturnType<typeof policyReview>,
+): Promise<Content[]> {
   const r = entry.recommendation;
   const roomy =
     entry.limitations.join(' ').length +
@@ -298,6 +288,8 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
       : []),
     ...(entry.limitations.length ? [note('Evidence limits   /   ' + entry.limitations.join(' '))] : []),
   ];
+  const decision = entry === policy.excluded;
+  const paired = decision && policy.shared.length ? policy.missing : undefined;
   const top: Content[] = [
     kicker(
       (entry.verify ? 'Verification required' : 'Finding ' + id) + '   /   ' + entry.topic,
@@ -312,20 +304,41 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
       margin: [0, -21, 0, 9],
     },
     ...(entry.verify ? [heading('Further investigation required')] : []),
-    { text: entry.verify ? entry.title : entry.priority + '   ' + entry.title, fontSize: 16, bold: true },
-    metrics(
-      entry.verify
-        ? [
-            ['Unverified checks', entry.count],
-            ['Affected URLs', entry.affected || '—'],
-            ['Confirmed for this rule', entry.confirmed],
-          ]
-        : [
-            ['Affected URLs', entry.affected || '—'],
-            ['Confirmed findings', entry.count],
-            ['Priority', labels[entry.priority]],
-          ],
-    ),
+    ...(paired
+      ? [
+          { text: 'Indexing and canonical policy', fontSize: 16, bold: true } as Content,
+          metrics([
+            ['Noindex', policy.noindex.size],
+            ['Missing canonical', policy.canonical.size],
+            ['Both on same URL', policy.shared.length],
+          ]),
+          sub(entry.priority + '   ' + entry.title + '   /   ' + paired.priority + '   ' + paired.title),
+          note(paired.rationale),
+          ...paired.limitations.filter((l) => !entry.limitations.includes(l)).map(note),
+        ]
+      : [
+          {
+            text: entry.verify ? entry.title : entry.priority + '   ' + entry.title,
+            fontSize: 16,
+            bold: true,
+          },
+          metrics(
+            entry.verify
+              ? [
+                  ['Unverified checks', entry.count],
+                  ['Affected URLs', entry.affected || '—'],
+                  ['Confirmed for this rule', entry.confirmed],
+                ]
+              : [
+                  ['Affected URLs', entry.affected || '—'],
+                  ['Confirmed findings', entry.count],
+                  ['Priority', labels[entry.priority]],
+                ],
+          ),
+        ]),
+    ...(decision
+      ? [{ text: policy.question, bold: true, color: teal, margin: [0, 8, 0, 6] } as Content]
+      : []),
   ];
   if (entry.verify)
     return [
@@ -357,7 +370,7 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
     review?.explanation ?? r.explanation,
     ...details,
     block(findingHeading('Why it matters'), impact),
-    await examples(entry, refs),
+    ...(paired && policy.noindex.size > 1 ? [] : [await examples(entry, refs, roomy)]),
     block(findingHeading(entry.kind === 'Fix' ? 'Recommended fix' : 'Decision to review'), {
       text: r.action,
       bold: true,
@@ -372,11 +385,32 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
         ],
       }),
     ),
+    ...(paired
+      ? [
+          block(
+            sub('Canonical decision'),
+            'Keep intentional exclusions. For pages intended for search, remove unintended exclusions and select a preferred URL where duplicates exist. A missing canonical alone does not establish a defect.',
+            sub('How to verify the canonical choice'),
+            ...paired.recommendation.verification,
+          ),
+        ]
+      : []),
     ...(review ? [note('If confirmed in the rendered page, follow this guidance. ' + review.action)] : []),
-    { margin: [0, 16, 0, 0], stack: [rule()] },
+    { margin: [0, 13, 0, 0], stack: [rule()] },
     block(
       findingHeading('How to verify'),
-      ...r.verification,
+      ...r.verification.map(
+        (text) =>
+          ({
+            columns: [
+              {
+                width: 18,
+                canvas: [{ type: 'rect', x: 0, y: 2, w: 9, h: 9, lineWidth: 1, lineColor: teal }],
+              },
+              { text },
+            ],
+          }) as Content,
+      ),
       ...r.caveats.filter((c) => !c.startsWith('Coverage is incomplete.')).map(note),
     ),
   ];
@@ -384,7 +418,20 @@ async function finding(entry: PdfEntry, index: number, refs: References): Promis
 
 export async function pdf(model: Model, { details, report }: AuditExport) {
   const { confirmed, investigations, categories, mapped } = pdfPlan(model, report);
-  const refs = urlReferences();
+  // Bound PDF layout work before building linked evidence tables.
+  const relationships = report.findings.reduce((sum, f) => {
+    if (f.key.rule.includes('HREFLANG'))
+      return sum + (Array.isArray(f.evidence?.hreflang) ? Math.max(1, f.evidence.hreflang.length) : 1);
+    return sum + Number(['INTERNAL_LINK_REDIRECT', 'NOINDEX', 'MISSING_CANONICAL'].includes(f.key.rule));
+  }, 0);
+  if (relationships > 10000)
+    throw Error('Too many relationships for a complete PDF. Export the workbook or reduce crawl scope.');
+  const refs = urlReferences(model.startUrl);
+  const policy = policyReview(confirmed);
+  const { actions } = policy;
+  const redirect = confirmed.find((e) => e.rule === 'INTERNAL_LINK_REDIRECT');
+  const redirects = redirectReview(redirect?.rows ?? [], report);
+  const language = languageSummary(confirmed, investigations);
   const site = pageLabel(model.startUrl) ? new URL(model.startUrl).host : 'Website not recorded';
   const date = new Date(model.finishedAt || model.startedAt || '');
   const stamp = Number.isFinite(date.valueOf())
@@ -430,7 +477,7 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     });
   const total = model.findings - model.unverified;
   const urgent = confirmed.filter((e) => e.priority === 'P1' || e.priority === 'P2').length;
-  const first = confirmed[0];
+
   const measured = mapped && (model.fetched > 0 || total > 0);
   const counts = levels.map((level) => confirmed.filter((e) => e.priority === level).length);
   const h = model.health;
@@ -444,7 +491,11 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       margin: [0, 0, 0, 18],
     },
     await nameBlock(details.website.trim() || site, 19, true),
-    ...(details.website.trim() && details.website.trim().toLowerCase() !== site.toLowerCase()
+    ...(details.website.trim() &&
+    details.website
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, '') !== site.toLowerCase().replace(/^www\./, '')
       ? [note(site)]
       : []),
     ...(details.client.trim()
@@ -466,27 +517,18 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       color: teal,
     },
   ]);
-  const assessment = !measured
-    ? 'Evidence is limited. Check the audit scope and original findings before deciding what to change.'
-    : urgent
-      ? number(urgent) +
-        (urgent === 1
-          ? ' confirmed issue type needs priority review.'
-          : ' confirmed issue types need priority review.')
-      : 'No critical or high-priority issues were confirmed in the inspected sample.';
   section('Executive assessment', [
     kicker('01   /   Executive assessment'),
     heading('Technical SEO overview'),
-    { text: assessment, fontSize: 13, lineHeight: 1.3, bold: true },
-    ...model.insights.map((line) => note(line)),
-    ...(first ? [{ text: first.recommendation.impact, margin: [0, 8, 0, 3] } as Content] : []),
-    ...(model.unverified
-      ? [
-          note(
-            'The checks awaiting verification are excluded from confirmed totals. Investigate them before assigning fixes.',
-          ),
-        ]
-      : []),
+    {
+      text: assessment(confirmed, measured, model.unverified, h.failed),
+      fontSize: 13,
+      lineHeight: 1.3,
+      bold: true,
+    },
+    ...[redirects.summary, language]
+      .filter(Boolean)
+      .map((text) => ({ text, fontSize: 11, margin: [0, 7, 0, 0] }) as Content),
     metrics([
       ['Confirmed findings', measured ? total : '—'],
       ['Confirmed issue types', measured ? confirmed.length : '—'],
@@ -512,6 +554,10 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
         ' discovered URLs were fetched. Conclusions apply only to the observed sample.',
     ),
   ]);
+  const files = Object.entries(model.unknownReasons).filter(([key]) =>
+    key.startsWith('Fetched without HTML'),
+  );
+  const fileCount = files.reduce((sum, [, count]) => sum + count, 0);
   const coverage: Bar[] = [
     ['Eligible', h.eligible],
     ['Noindex', h.noindex, amber],
@@ -550,8 +596,22 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       : []),
     sub('Indexability and fetch results'),
     bars(coverage.filter((row) => row[1] > 0)),
+    ...(h.unknown
+      ? [
+          sub('Why indexability is undetermined'),
+          ...(fileCount
+            ? [
+                note(
+                  fileCount +
+                    (fileCount === 1 ? ' URL returned' : ' URLs returned') +
+                    ' a successful response without HTML evidence. File types below are inferred from paths. These requests succeeded and are separate from failed fetches.',
+                ),
+              ]
+            : []),
+        ]
+      : []),
     ...Object.entries(model.unknownReasons).map(([reason, count]) =>
-      note('Undetermined   /   ' + reason + '   ·   ' + number(count)),
+      note(number(count) + '   /   ' + reason),
     ),
     note(
       'Eligibility reflects the response and directives observed during this crawl. Only a search engine can confirm indexing.',
@@ -571,21 +631,35 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
   section('Prioritized action plan', [
     kicker('03   /   Prioritized action plan'),
     heading('What to do first'),
-    'Work from the top down. Fix clear defects after inspecting the examples. Review items require a decision about intent or implementation.',
+    'Resolve client decisions alongside technical fixes. Priority labels reflect the audit rules. Related observations can share one action.',
     ...(confirmed.length
       ? [
           grid(
             ['Priority', 'Decision', 'Recommended action', 'URLs'],
             [44, 53, '*', 36],
-            confirmed.map((e, i) => [
+            actions.map((e, i) => [
               { text: e.priority, color: colors[e.priority], bold: true },
-              e.kind,
+              e === policy.excluded && i === 0
+                ? { text: 'Client decision first', bold: true, color: teal }
+                : e.kind,
               {
-                text: String(i + 1).padStart(2, '0') + '   ' + task(e),
+                text:
+                  String(i + 1).padStart(2, '0') +
+                  '   ' +
+                  (e === policy.excluded
+                    ? policy.question +
+                      (policy.shared.length ? ' Review missing canonicals in the same decision.' : '')
+                    : e.rule === 'INTERNAL_LINK_REDIRECT'
+                      ? redirects.headline || 'Update links by redirect target'
+                      : task(e)),
                 linkToDestination: 'issue' + i,
                 color: teal,
               },
-              e.affected ? number(e.affected) : '—',
+              e === policy.excluded && policy.shared.length
+                ? number(new Set([...policy.noindex, ...policy.canonical]).size)
+                : e.affected
+                  ? number(e.affected)
+                  : '—',
             ]),
           ),
           note('Select an action to open its instructions. URL counts can overlap between rows.'),
@@ -606,17 +680,93 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
         ]
       : []),
   ]);
-  for (const [i, entry] of [...confirmed, ...investigations].entries()) {
-    const stack = await finding(entry, i, refs);
-    const firstInSection = entry.verify ? i === confirmed.length : i === 0;
+  for (const [i, entry] of [...actions, ...investigations].entries()) {
+    const stack = await finding(entry, i, refs, policy);
+    if (entry === policy.excluded && policy.shared.length) {
+      const urls = new Set([...policy.noindex, ...policy.canonical]);
+      stack.push(
+        grid(
+          ['Page', 'Noindex', 'Missing canonical'],
+          ['*', 54, 92],
+          await Promise.all(
+            [...urls].map(async (url) => [
+              await linkCell(url, refs, 280),
+              policy.noindex.has(url) ? 'Yes' : '—',
+              policy.canonical.has(url) ? 'Yes' : '—',
+            ]),
+          ),
+        ),
+      );
+    }
+    if (entry.rule === 'INTERNAL_LINK_REDIRECT') {
+      const { groups, headline } = entry.verify ? redirectReview(entry.rows, report) : redirects;
+      const rows: TableCell[][] = [];
+      for (const group of groups) {
+        rows.push([
+          await linkCell(group.target, refs, 134),
+          {
+            stack: [
+              ...(group.url ? [await linkCell(group.url, refs, 128)] : []),
+              { text: group.status, fontSize: 9, color: muted, margin: [0, 2, 0, 0] },
+            ],
+          },
+          {
+            stack: [
+              { text: group.reach, bold: true, fontSize: 9, margin: [0, 0, 0, 3] },
+              ...(await Promise.all(group.examples.map((url) => linkCell(url, refs, 174)))),
+            ],
+          },
+        ]);
+      }
+      stack.push(
+        {
+          stack: [
+            sub(headline || 'Redirects by target'),
+            ...(headline
+              ? [
+                  note(
+                    'Check how the shared navigation joins the domain and path. Use one slash at the join, preserve the query and verify the destination before publishing. Recrawl the sample pages to confirm direct responses.',
+                  ),
+                ]
+              : []),
+            note(
+              'Up to three examples per target. Reach covers inspected HTML pages only. For every source and target, filter the workbook’s Findings sheet by INTERNAL_LINK_REDIRECT.',
+            ),
+          ],
+          ...(groups.length > 5 ? { pageBreak: 'before' as const } : {}),
+        },
+        grid(
+          ['Redirect target', 'Final URL / last hop', 'Reach and source examples'],
+          [134, 128, '*'],
+          rows,
+          3,
+        ),
+      );
+    }
+    if (entry.rule.includes('HREFLANG')) {
+      stack.push(
+        grid(
+          ['Source page', 'Language', 'Target'],
+          [176, 70, '*'],
+          await Promise.all(
+            languageLinks(entry.rows).map(async (row) => [
+              await linkCell(row.source, refs, 176),
+              { text: row.language, fontSize: 9 },
+              await linkCell(row.target, refs, 186),
+            ]),
+          ),
+        ),
+      );
+    }
+    const firstInSection = entry.verify ? i === actions.length : i === 0;
     Object.assign(stack[0] as object, {
-      id: entry.verify ? 'verify' + (i - confirmed.length) : 'issue' + i,
+      id: entry.verify ? 'verify' + (i - actions.length) : 'issue' + i,
       outline: firstInSection,
       outlineText: entry.verify ? 'Further investigation required' : 'Detailed findings',
     });
     section(entry.verify ? 'Further investigation' : 'Detailed findings', stack);
   }
-  const startingPage = refs.describe(model.startUrl);
+  const startingPage = pageLabel(model.startUrl);
   const addresses: Content[] = [];
   if (refs.entries.size) {
     addresses.push(
@@ -631,8 +781,14 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
       let chunk = '',
         units = 0;
       for (const token of address.match(/%[0-9a-f]{2}|./gisu) ?? []) {
-        const cost = /^[a-ln-vx-z0-9./_-]$/.test(token) ? 0.56 : token.length;
-        if (units + cost > 52) {
+        const cost = /^[il./]$/.test(token)
+          ? 0.3
+          : token.startsWith('%') && token.length === 3
+            ? 2.25
+            : /^[a-ln-vx-z0-9./_-]$/.test(token)
+              ? 0.56
+              : token.length;
+        if (units + cost > 48) {
           parts.push(chunk);
           chunk = '';
           units = 0;
@@ -641,12 +797,19 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
         units += cost;
       }
       if (chunk) parts.push(chunk);
-      for (let i = 0; i < parts.length; i++) {
-        const part = await nameBlock(parts[i], 9, false, address);
+      // Keep normal addresses together. Bound the unbreakable chunk for very long queries.
+      for (let i = 0; i < parts.length; i += 10) {
+        const lines = await Promise.all(
+          parts.slice(i, i + 10).map((part) => nameBlock(part, 9, false, address, width - 36)),
+        );
         addresses.push(
-          i === 0
-            ? block({ text: id, bold: true, color: teal, fontSize: 10, margin: [0, 7, 0, 2] }, part)
-            : part,
+          block({
+            margin: [0, 7, 0, 0],
+            columns: [
+              { text: id, width: 36, bold: true, color: teal, fontSize: 9 },
+              { stack: lines, width: '*' },
+            ],
+          }),
         );
       }
     }
@@ -655,17 +818,17 @@ export async function pdf(model: Model, { details, report }: AuditExport) {
     kicker('Technical appendix'),
     heading('Audit reference'),
     sub('Starting URL'),
-    await nameBlock(startingPage?.label ?? site, 11, false, startingPage?.link),
+    await nameBlock(startingPage?.link ?? site, 11, false, startingPage?.link),
     sub('Recorded settings and data sources'),
     ...model.boundaries.map((value) => ({ text: value, margin: [0, 3, 0, 3] }) as Content),
     note('Report schema ' + report.schemaVersion + '   /   Audit date ' + stamp),
     sub('How counts are calculated'),
-    'A finding is one observation. An issue type groups observations under one rule. The same page can appear in several groups. Unverified checks are counted separately, even if a rule also has confirmed findings.',
+    'Counts cover observations by rule. Pages can overlap. Unverified checks are separate.',
     sub('How to trace a finding'),
-    'The examples link to original addresses. Labels may be shortened for readability. Export the Excel workbook with all priorities selected for full recorded URLs and matching evidence.',
+    'Select a path for its original URL. The workbook lists all recorded evidence.',
     ...addresses,
     sub('How to interpret priorities'),
-    'P1 and P2 identify critical and high priorities. P3 and P4 identify medium and low priorities. Priorities guide review order. Implementation effort depends on the site templates and publishing process.',
+    'P1 critical   /   P2 high   /   P3 medium   /   P4 low',
   ]);
   const checks = [...new Set(confirmed.map((e) => e.recommendation.verification[0]).filter(Boolean))];
   if (investigations.some((e) => e.rule === 'HREFLANG_RECIPROCITY'))

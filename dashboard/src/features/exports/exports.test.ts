@@ -1,3 +1,11 @@
+import {
+  redirectReview,
+  languageSummary,
+  assessment,
+  policyReview,
+  redirectGroups,
+  languageLinks,
+} from './pdfEvidence';
 import { auditStamp, pdfBasename } from './pdfFilename';
 import { pageLabel, pdfPlan, urlReferences } from './pdfPlan';
 import { expect, it } from 'vitest';
@@ -135,8 +143,25 @@ it('separates mixed evidence within a rule without leaking examples between grou
       evidence: { urls: [urls[i]], outcome: i ? 'CONFIRMED' : 'UNVERIFIED' },
     })),
   };
-  const plan = { ...input.plan, issues: [{ ...input.plan.issues[0], findingCount: 3, unverifiedCount: 1 }] };
+  const plan = {
+    ...input.plan,
+    issues: [
+      {
+        ...input.plan.issues[0],
+        findingCount: 3,
+        unverifiedCount: 1,
+        limitations: ['Coverage is partial.', '1 unverified checks included in the counts.'],
+      },
+    ],
+  };
   const result = pdfPlan(buildProfessionalReport(report, plan), report);
+  expect(result.confirmed[0].limitations).toEqual([
+    'Coverage is partial.',
+    '1 unverified check is reported separately under Further investigation.',
+  ]);
+  expect(result.investigations[0].limitations).toContain(
+    'These checks are excluded from confirmed findings.',
+  );
   expect(result.confirmed[0]).toMatchObject({ count: 2, affected: 1, urls: [urls[1]] });
   expect(result.investigations[0]).toMatchObject({
     count: 1,
@@ -279,4 +304,138 @@ it('keeps exact URL spellings in CSV, JSON and workbook evidence', async () => {
     expect(jsonText).toContain(address);
     expect(xml).toContain(address);
   }
+});
+
+it('separates reference-only URLs from unvisited crawl records', () => {
+  const report = {
+    ...input.report,
+    coverage: {
+      ...input.report.coverage,
+      discoveredUrls: 2,
+      urls: [input.report.coverage.urls[0], { url: urls[1], state: 'UNVISITED' as const }],
+    },
+  };
+  const tables = auditTables({ ...input, report }, buildProfessionalReport(report, input.plan));
+  const rows = tables['URL evidence'].rows;
+  expect(rows.find((r) => r[0] === source)?.slice(-2)).toEqual(['Reference only', 'Yes']);
+  expect(rows.find((r) => r[0] === urls[1])?.slice(-2)).toEqual(['Crawl coverage', '—']);
+  expect(tables.Summary.rows).toContainEqual(['URL evidence · reference only', 1]);
+  expect(tables.Summary.rows).toContainEqual(['Discovered', 2]);
+});
+
+it('distinguishes file-like paths from failed requests and missing HTML evidence', () => {
+  const report = {
+    ...input.report,
+    coverage: {
+      ...input.report.coverage,
+      urls: [
+        { url: source + 'a.XLS?download', state: 'FETCHED' as const, statusCode: 200 },
+        { url: source + 'a.pdf', state: 'FETCH_ERROR' as const },
+        { url: source + 'page', state: 'FETCHED' as const, statusCode: 200 },
+      ],
+    },
+  };
+  const model = buildProfessionalReport(report, input.plan);
+  expect(model.unknownReasons).toEqual({
+    'Fetched without HTML · .xls path': 1,
+    'No HTML evidence recorded': 1,
+  });
+  expect(model.health.failed).toBe(1);
+});
+
+it('joins only overlapping policy decisions and keeps audit counts and P1 precedence', () => {
+  const rules = ['MISSING_CANONICAL', 'NOINDEX', 'CANONICAL_LOOP'];
+  const findings = rules.map((rule) => ({ key: { rule, source: source + 'awards/winner' }, message: rule }));
+  const report = { ...input.report, findings };
+  const issues = rules.map((rule, sampleIndex) => ({
+    ...input.plan.issues[0],
+    rule,
+    sampleIndex,
+    groupedUrls: false,
+    priority: sampleIndex === 2 ? ('P1' as const) : ('P3' as const),
+  }));
+  const { confirmed } = pdfPlan(buildProfessionalReport(report, { issues, limitations: [] }), report);
+  expect(confirmed).toHaveLength(3);
+  expect(policyReview(confirmed).actions.map((e) => e.rule)).toEqual(['CANONICAL_LOOP', 'NOINDEX']);
+  expect(
+    assessment(
+      confirmed.filter((e) => e.priority !== 'P1'),
+      true,
+      0,
+      0,
+    ),
+  ).toContain('Ask the client');
+  findings[0].key.source = source + 'other';
+  expect(policyReview(confirmed).actions).toHaveLength(3);
+});
+
+it('groups every redirect source and distinguishes verified ends, missing hops and loops', () => {
+  const rows = [source, urls[2]].map((u) => ({
+    key: { source: u, target: urls[0], rule: 'INTERNAL_LINK_REDIRECT' },
+    message: '',
+  }));
+  const report = {
+    ...input.report,
+    coverage: {
+      ...input.report.coverage,
+      urls: [
+        { url: urls[0], state: 'FETCHED' as const, statusCode: 301, effectiveRedirectTarget: urls[1] },
+        { url: urls[1], state: 'FETCHED' as const, statusCode: 302, effectiveRedirectTarget: urls[3] },
+      ],
+    },
+  };
+  expect(redirectGroups(rows, report)).toEqual([
+    {
+      sources: new Set([source, urls[2]]),
+      target: urls[0],
+      url: urls[3],
+      status: 'Last known · final unverified',
+    },
+  ]);
+  report.coverage.urls[1].effectiveRedirectTarget = urls[0];
+  expect(redirectGroups(rows, report)[0].status).toContain('Loop');
+  report.coverage.urls[1].statusCode = 200;
+  expect(redirectGroups(rows, report)[0]).toMatchObject({ url: urls[1], status: 'Final · HTTP 200' });
+});
+
+it('keeps paired language evidence and strips only the exact report origin', () => {
+  const refs = urlReferences(source);
+  const target = source + '/fr/?a=%2F';
+  expect(refs.describe(target)).toEqual({ label: '//fr/?a=%2F', link: target });
+  expect(refs.describe('https://fr.example.org/')?.label).toBe('https://fr.example.org/');
+  expect(
+    languageLinks([{ key: { source, rule: 'HREFLANG_RECIPROCITY', qualifier: 'fr', target }, message: '' }]),
+  ).toEqual([{ source, target, language: 'fr' }]);
+});
+
+it('shows three redirect examples and requires repeated observed paths for navigation guidance', () => {
+  const targets = [source + '/news/', source + '/products/'];
+  const pages = urls
+    .slice(0, 10)
+    .map((url) => ({ url, state: 'FETCHED' as const, statusCode: 200, html: { internalLinks: targets } }));
+  const report = { ...input.report, coverage: { ...input.report.coverage, urls: pages } };
+  const rows = pages.slice(0, 9).flatMap((page) =>
+    targets.map((target) => ({
+      key: { source: page.url, target, rule: 'INTERNAL_LINK_REDIRECT' },
+      message: '',
+    })),
+  );
+  const review = redirectReview(rows, report);
+  expect(review.groups[0].examples).toEqual(urls.slice(0, 3));
+  expect(review.groups[0].reach).toContain('9 of 10 pages');
+  expect(review.summary).toContain('18 of 18');
+  expect(review.headline).toContain('navigation template');
+  expect(redirectReview(rows.slice(0, 6), report).headline).toBe('');
+  pages[0].html.internalLinks = [];
+  expect(redirectReview(rows, report).headline).toBe('');
+});
+
+it('separates pending hreflang checks in the PDF overview', () => {
+  const { confirmed } = pdfPlan(buildProfessionalReport(input.report, input.plan), input.report);
+  const entry = { ...confirmed[0], rule: 'HREFLANG_RECIPROCITY', count: 2 };
+  expect(languageSummary([entry], [{ ...entry, count: 1 }])).toContain(
+    '2 confirmed hreflang findings, check return links (1 additional check remains unverified)',
+  );
+  expect(languageSummary([], [entry])).not.toContain('confirmed');
+  expect(languageSummary([], [])).toBe('');
 });

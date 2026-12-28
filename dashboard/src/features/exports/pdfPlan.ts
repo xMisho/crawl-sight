@@ -19,15 +19,42 @@ export function pdfPlan(model: Model, report: AuditReport) {
     const first = rows.includes(sample) ? sample : rows[0];
     const urls = affectedUrls([first, ...rows.filter((row) => row !== first)], issue);
     const recommendation = buildRecommendation(first, report);
+    const samples = urls.slice(0, 5);
+    const measures = new Map<string, string>();
+    if (!issue.groupedUrls) {
+      for (const row of rows) {
+        const value = row.evidence?.length;
+        const count = row.evidence?.count;
+        if (!samples.includes(row.key.source)) continue;
+        if (typeof value === 'number' && /TITLE|META_DESCRIPTION/.test(issue.rule))
+          measures.set(row.key.source, value + ' chars');
+        if (typeof count === 'number' && issue.rule === 'IMAGE_MISSING_ALT')
+          measures.set(row.key.source, count + (count === 1 ? ' image' : ' images'));
+      }
+    }
     return {
+      rows,
       count: rows.length,
       affected: urls.length,
-      urls: urls.slice(0, 3),
+      urls: samples,
+      measures,
       target: first.key.target,
       recommendation,
       evidence: first.evidence ?? {},
       rationale: issue.rationale,
-      limitations: issue.limitations,
+      // Plan counts combine both groups. PDF sections use separate populations.
+      limitations: issue.limitations.flatMap((line) => {
+        if (!/^\d+ unverified checks? included in the counts\.$/.test(line)) return [line];
+        if (verify) return ['These checks are excluded from confirmed findings.'];
+        const count = issue.unverifiedCount;
+        return count
+          ? [
+              count === 1
+                ? '1 unverified check is reported separately under Further investigation.'
+                : count + ' unverified checks are reported separately under Further investigation.',
+            ]
+          : [];
+      }),
       verify,
       topic: topic(issue.rule),
     };
@@ -94,12 +121,21 @@ export function pageLabel(source: string, peers: readonly string[] = []) {
 }
 
 // References are scoped to one export. Long addresses can share both ends.
-export function urlReferences() {
+export function urlReferences(startUrl = '') {
+  const origin = URL.canParse(startUrl) ? new URL(startUrl).origin : '';
+  const path = (value: string) =>
+    origin && URL.canParse(value) && new URL(value).origin === origin
+      ? value.replace(/^https?:\/\/[^/?#]+/i, '').replace(/^(?=[?#]|$)/, '/')
+      : value;
   const entries = new Map<string, string>();
   function describe(source: string, peers: readonly string[] = []) {
     const page = pageLabel(source, peers);
+    if (page && origin) page.label = urlPreview(path(source), 60, peers.map(path));
     // Keep an exact, selectable encoded address when readers reorder RTL path segments.
-    if (!page || (page.label === readableUrl(source) && !(/[ء-ي]/.test(page.label) && source.includes('%'))))
+    if (
+      !page ||
+      (page.label === readableUrl(path(source)) && !(/[ء-ي]/.test(page.label) && source.includes('%')))
+    )
       return page;
     if (!entries.has(source)) entries.set(source, 'U' + String(entries.size + 1).padStart(2, '0'));
     return { ...page, label: entries.get(source) + ' · ' + page.label };

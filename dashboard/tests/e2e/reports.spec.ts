@@ -715,8 +715,10 @@ for (const count of [30, 52])
         }
       }
       expect(tables).toBeGreaterThan(1);
-      expect(destinations.size).toBe(count);
-      expect(details).toBe(count);
+      // The same URL has both signals in this fixture, so one decision covers both rules.
+      const paired = rules.includes('NOINDEX') && rules.includes('MISSING_CANONICAL');
+      expect(destinations.size).toBe(count - Number(paired));
+      expect(details).toBe(count - Number(paired));
     } finally {
       await task.destroy();
     }
@@ -843,9 +845,8 @@ test('long page references preserve distinct paths, query values and exact PDF d
       for (const a of await pdfPage.getAnnotations()) links.add(a.unsafeUrl);
       text += (await pdfPage.getTextContent()).items.map((item) => ('str' in item ? item.str : '')).join('');
     }
-    expect(text).toContain('تقنية السفير لزراعة الشعر في تركيا');
-    expect(text).toContain('أقلام');
-    expect(text).toContain('والتكلفة');
+    expect(text.replace(/\s+/g, ' ')).toContain(title);
+
     expect(text).not.toContain('\u0000');
     for (const url of urls) {
       expect(links.has(url)).toBe(true);
