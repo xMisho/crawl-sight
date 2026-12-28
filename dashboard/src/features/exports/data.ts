@@ -1,7 +1,7 @@
 import type { Comparison } from '../../api/history';
 import { isUnverified, type AuditReport } from '../../api/reports';
 import { affectedUrls, type Issue } from '../reports/actionPlan';
-import { observations } from '../reports/explorer';
+import { observationKey, observations } from '../reports/explorer';
 import { buildProfessionalReport, type ReportDetails } from '../reports/professional';
 
 export type Table = { headers: string[]; rows: unknown[][] };
@@ -144,14 +144,36 @@ export function auditTables(request: AuditExport, model: Model) {
         ]),
     );
   if (wants('URL evidence') || wants('Metadata') || wants('Indexability')) {
+    const references = new Set<string>();
+    if (wants('URL evidence')) {
+      for (const { html } of report.coverage.urls) {
+        if (!Array.isArray(html?.hreflang)) continue;
+        for (const link of html.hreflang)
+          if (typeof link?.target === 'string') references.add(observationKey(link.target));
+      }
+    }
     const cells = observations(report).map(({ cells, observation }) => ({
       ...cells,
+      Population: observation.coverage || observation.conflicts ? 'Crawl coverage' : 'Reference only',
+      'Hreflang destination': references.has(observationKey(cells.URL)) ? 'Yes' : '—',
       H1: observation.coverage?.html?.h1Headings,
       'Fetch error': observation.coverage?.fetchError,
       'Redirect target': observation.coverage?.effectiveRedirectTarget,
       Exclusions: observation.exclusions,
       'Conflicting responses': observation.conflicts,
     }));
+    if (format !== 'csv') {
+      const extra = cells.filter((row) => row.Population === 'Reference only').length;
+      tables.Summary.rows.push(
+        ['URL evidence · distinct URLs', cells.length],
+        ['URL evidence · crawl coverage', cells.length - extra],
+        ['URL evidence · reference only', extra],
+        [
+          'URL evidence scope',
+          'Coverage includes unvisited URLs. Reference-only URLs have no crawl coverage record and do not increase the discovered or fetched totals. Evidence rows merge equivalent URL spellings.',
+        ],
+      );
+    }
     const hasConflicts = cells.some((row) => row['Conflicting responses']);
     const columns = (name: Dataset, names: (keyof (typeof cells)[number])[]) => {
       if (hasConflicts) names.push('Conflicting responses');
@@ -175,6 +197,8 @@ export function auditTables(request: AuditExport, model: Model) {
       'Fetch error',
       'Redirect target',
       'Exclusions',
+      'Population',
+      'Hreflang destination',
     ]);
     columns('Metadata', [
       'URL',

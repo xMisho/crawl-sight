@@ -22,7 +22,10 @@ export function topic(rule: string) {
 function unknownReason(url: AuditReport['coverage']['urls'][number]) {
   if (!url.statusCode) return 'No HTTP status recorded';
   if (url.statusCode < 200 || url.statusCode >= 300) return 'Other HTTP response';
-  if (!url.html) return 'No HTML evidence recorded';
+  if (!url.html) {
+    const ext = url.url.split(/[?#]/)[0].match(/\.(xlsx?|pdf|docx?|pptx?|zip|csv|png|jpe?g|webp|mp4)$/i)?.[1];
+    return ext ? 'Fetched without HTML · .' + ext.toLowerCase() + ' path' : 'No HTML evidence recorded';
+  }
   const complete = (value: unknown) => Array.isArray(value) && value.every((v) => typeof v === 'string');
   const meta = complete(url.html.metaRobots);
   const headers = complete(url.html.xRobotsTags ?? url.xRobotsTags);
