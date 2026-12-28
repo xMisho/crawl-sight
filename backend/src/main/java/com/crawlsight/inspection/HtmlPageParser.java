@@ -13,8 +13,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Component
@@ -25,6 +27,15 @@ public class HtmlPageParser {
     private static final Pattern CANONICAL_REL = Pattern.compile("(?i)(?:^|\\s)canonical(?:$|\\s)");
 
     private static final Pattern ALTERNATE_REL = Pattern.compile("(?i)(?:^|\\s)alternate(?:$|\\s)");
+
+    // HTML shadow hosts from the DOM standard, plus autonomous custom elements.
+    private static final Set<String> SHADOW_HOSTS =
+            Set.of("article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3",
+                    "h4", "h5", "h6", "header", "main", "nav", "p", "section", "span");
+
+    private static final Set<String> RESERVED_CUSTOM_NAMES =
+            Set.of("annotation-xml", "color-profile", "font-face", "font-face-src",
+                    "font-face-uri", "font-face-format", "font-face-name", "missing-glyph");
 
     public PageInspection parse(URI url, int statusCode, String contentType, byte[] body)
             throws IOException {
@@ -61,6 +72,7 @@ public class HtmlPageParser {
 
         Document page =
                 Jsoup.parse(new ByteArrayInputStream(body), charset(contentType), url.toString());
+        prepareTemplates(page, url);
         Element description = page.selectFirst("head meta[name=description]");
         List<PageInspection.UrlDeclaration> canonicals =
                 page.select("head link[rel]").stream()
@@ -255,6 +267,44 @@ public class HtmlPageParser {
                 language,
                 problem,
                 soft404);
+    }
+
+    private static boolean shadowHost(Element host) {
+        if (host == null || !host.tag().namespace().equals("http://www.w3.org/1999/xhtml")) {
+            return false;
+        }
+        String name = host.normalName();
+        return SHADOW_HOSTS.contains(name)
+                || (name.indexOf('-') > 0
+                        && name.charAt(0) >= 'a'
+                        && name.charAt(0) <= 'z'
+                        && !RESERVED_CUSTOM_NAMES.contains(name));
+    }
+
+    private static void prepareTemplates(Document page, URI url) {
+        var templates = page.select("template");
+        if (templates.isEmpty()) return;
+        var hosts = new HashSet<Element>();
+        // jsoup keeps template children in the tree. Only the first valid declarative
+        // root per host contributes content, regardless of whether its API is closed.
+        for (Element template : templates) {
+            String mode = template.attr("shadowrootmode");
+            Element host = template.parent();
+            if (!(mode.equalsIgnoreCase("open") || mode.equalsIgnoreCase("closed"))
+                    || !shadowHost(host)
+                    || !hosts.add(host)) {
+                template.remove();
+            }
+        }
+        // Shadow metadata does not control the containing document.
+        page.select("template meta, template base").remove();
+        // jsoup may have applied an inert base before we discarded it.
+        page.setBaseUri(url.toString());
+        Element base = page.selectFirst("base[href]");
+        if (base != null) {
+            String href = base.absUrl("href");
+            if (!href.isEmpty()) page.setBaseUri(href);
+        }
     }
 
     static URI resolveLink(Element element) {
