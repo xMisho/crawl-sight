@@ -1,6 +1,14 @@
 # Development and testing
 
-Build from the repository root with Java 21 or newer, Maven and Node.js 24.
+Use a JDK (Java 21 or newer), Maven and Node.js 24. From the repository root, run
+
+```sh
+mvn -f backend/pom.xml clean package
+java -jar backend/target/crawl-sight-1.0.0.jar serve
+```
+
+Maven installs the dashboard dependencies and builds the frontend. You do not
+need to start Vite. Open [the packaged dashboard](http://127.0.0.1:8080/dashboard/).
 
 ## Backend layout
 
@@ -39,7 +47,12 @@ For scale measurements, see the [local memory benchmark](memory-benchmark.md).
 Start the loopback-only API from the repo root once the JAR is built.
 
 ```sh
-java -jar backend/target/crawl-sight-0.9.0.jar serve
+java -jar backend/target/crawl-sight-1.0.0.jar serve
+```
+
+Check the running server from another terminal.
+
+```sh
 curl -sS http://127.0.0.1:8080/api/v1/status
 ```
 
@@ -72,3 +85,12 @@ checks. With the packaged JAR built, run `npx playwright install chromium`
 and `npm run test:e2e` to test the dashboard from the same origin as the API.
 Keep Docker running for the browser test that starts a disposable PostgreSQL
 database and verifies audit history across an API restart.
+
+## Release versions
+
+Keep the Maven project version and the dashboard package and lockfile versions
+in sync. The packaged crawler reads its User-Agent version from the JAR manifest.
+The sidebar reads the dashboard package version. Running from loose Java classes
+can show `dev` because there is no packaged manifest.
+
+Check the [third-party notices](third-party.md) when updating dependencies.

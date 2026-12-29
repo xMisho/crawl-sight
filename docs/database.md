@@ -1,7 +1,37 @@
 # Local PostgreSQL setup
 
-The database is opt-in. Run the following from the repository root. Set a
-local password first. The example prompts for one without echoing it.
+The default server keeps reports in memory. Switching to PostgreSQL does not
+import temporary jobs. Save any reports you need before stopping the server.
+
+## Use the downloaded JAR
+
+Create an empty database and a user that can create tables in it. CrawlSight
+applies its migrations on startup. For an existing installation, back up the
+database first. Run one CrawlSight server per database.
+
+In a macOS or Linux terminal, open the folder containing the JAR. Adjust the
+connection details below for your database. The password prompt hides your input.
+
+```sh
+export SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/crawlsight'
+export SPRING_DATASOURCE_USERNAME=crawlsight
+printf 'PostgreSQL password: '
+stty -echo
+IFS= read -r SPRING_DATASOURCE_PASSWORD
+stty echo
+printf '\n'
+export SPRING_DATASOURCE_PASSWORD
+java -jar crawl-sight-1.0.0.jar serve --postgres
+```
+
+Open [the dashboard](http://127.0.0.1:8080/dashboard/) and check that the
+storage indicator says **PostgreSQL**. If it says **Temporary**, check the
+port and the command you used to start the server.
+
+## Use Docker Compose from a source checkout
+
+Start Docker and run these commands from the repository root. This example
+builds the application locally using the [development tools](development.md).
 
 ```sh
 printf 'PostgreSQL password: '
@@ -16,7 +46,7 @@ export SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/crawlsight'
 export SPRING_DATASOURCE_USERNAME=crawlsight
 export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
 mvn -f backend/pom.xml package
-java -jar backend/target/crawl-sight-0.9.0.jar serve --postgres
+java -jar backend/target/crawl-sight-1.0.0.jar serve --postgres
 ```
 
 Compose supports `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PORT` overrides.

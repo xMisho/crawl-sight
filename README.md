@@ -1,50 +1,79 @@
 # CrawlSight
 
-CrawlSight is a local technical SEO crawler for auditing websites, prioritizing
-fixes and checking what changed after deployment. Run the dashboard, CLI and
-report viewer from one executable JAR.
+[![Latest release](https://img.shields.io/github/v/release/xMisho/crawl-sight?label=release&color=2563eb)](https://github.com/xMisho/crawl-sight/releases/latest)
+[![Build status on main](https://img.shields.io/github/actions/workflow/status/xMisho/crawl-sight/backend.yml?branch=main&label=build)](https://github.com/xMisho/crawl-sight/actions/workflows/backend.yml?query=branch%3Amain)
+[![Java 21 or newer](https://img.shields.io/badge/Java-21%2B-ea580c)](#run-your-first-audit)
+[![License](https://img.shields.io/github/license/xMisho/crawl-sight?label=license&color=2563eb)](LICENSE)
 
-[Download the latest release](https://github.com/xMisho/crawl-sight/releases/latest) · [Dashboard guide](docs/dashboard.md) · [Example audits](demo/reports/full)
+CrawlSight is an open-source technical SEO crawler and auditing platform that
+runs locally on your computer. It checks websites against 52 automated SEO rules,
+shows the evidence behind each finding and recommends what to fix first.
+Compare audits over time to see which issues you've resolved and spot regressions.
+
+Built with Java 21, Spring Boot, React and TypeScript, with optional PostgreSQL
+storage.
+
+![CrawlSight Action Plan showing which issues to review first](docs/images/action-plan.png)
+
+## Features
+
+- 52 automated technical SEO rules.
+- Prioritized action plans with URL-level evidence.
+- Interactive dashboard and URL Explorer.
+- Historical audit comparisons and regression detection.
+- Scheduled audits and persistent history with PostgreSQL.
+- PDF, Excel, CSV and JSON exports.
+- Standalone executable JAR with no separate frontend installation.
 
 ## Run your first audit
 
-Install Java 21 or newer. Download the JAR and run it from the download directory.
-The example uses the v0.9.0 filename.
+You need **Java 21 or newer** and a browser. Check your Java version with
+`java -version`. The dashboard is inside the JAR.
 
-```sh
-java -jar crawl-sight-0.9.0.jar serve
-```
+1. Download the `.jar` from [GitHub Releases](https://github.com/xMisho/crawl-sight/releases/latest).
+2. Open a terminal in the download folder. For version 1.0.0, run the command below.
+   If you downloaded a different release, use its filename.
 
-Open the [local dashboard](http://127.0.0.1:8080/dashboard/), select **New crawl**
-and enter a website you have permission to audit. Start with a small sample.
-To explore results without crawling, open **Compare** and load the
-[before](demo/reports/full/before.json) and [after](demo/reports/full/after.json) reports.
+   ```sh
+   java -jar crawl-sight-1.0.0.jar serve
+   ```
 
-## Know the limits
+3. Leave the terminal open and visit [127.0.0.1:8080/dashboard/](http://127.0.0.1:8080/dashboard/).
+4. Choose **New crawl**, enter a URL you have permission to crawl and start with
+   20 pages. When the crawl finishes, open the report and select **Action Plan**.
 
-- **The dashboard and API default to a 50-page ceiling per crawl.** The server
-  can allow up to 1,000 pages. New jobs request 20 pages unless you choose a budget. [Configure page, queue and timeout limits](docs/api.md#crawl-limits)
-  before selecting a larger budget. The default timeout is 120 seconds.
-- **CrawlSight does not execute JavaScript.** It inspects the HTML and headers
-  returned by the server. Content, links and directives added by scripts may be absent.
+If port 8080 is busy, run `java -jar crawl-sight-1.0.0.jar serve 8081` and
+open [the dashboard on port 8081](http://127.0.0.1:8081/dashboard/).
+
+**Before you stop the server**, download any reports you want to keep. By default,
+CrawlSight stores jobs in memory and clears them when you exit with Ctrl+C.
+[Set up PostgreSQL](docs/database.md) for saved history, scheduled audits and
+regression alerts.
+
+## Try a comparison without crawling a site
+
+Save the sample [before](demo/reports/full/before.json) and
+[after](demo/reports/full/after.json) JSON files. Open **Compare** and upload
+both. The contact page now has a title, so CrawlSight marks that issue resolved.
+The second crawl never reached the Turkish alternate page, so its language link
+stays unverified.
+
+## What the report covers
+
+- The crawler reads HTTP headers and the HTML returned by the server. It
+  **doesn't run JavaScript**. Links and content added by scripts can be missing.
 - Crawls stay on the starting origin and respect [robots.txt](docs/cli.md#robotstxt-handling).
-  Unvisited pages and unverified checks need further investigation.
-- Temporary mode keeps recent audits in memory. [Enable PostgreSQL](docs/database.md)
-  to retain history, schedule recurring audits and review regression alerts.
-
-## From evidence to action
-
-![CrawlSight Action Plan with prioritized technical SEO findings](docs/images/action-plan.png)
-
-- **Investigate** findings from 52 rules across metadata, indexability,
-  canonicalization, hreflang, sitemaps and internal linking.
-- **Prioritize** work by impact and observed reach. Open an issue to see affected
-  URLs, recommended steps and verification guidance.
-- **Share** a PDF report, Excel workbook, CSV dataset or enriched JSON export.
-- **Verify** changes with comparable crawls. Missing evidence stays unverified.
+  The dashboard and API default to a **50-page limit** and a **120-second timeout**.
+  [Adjust both limits](docs/api.md#crawl-limits) before starting a larger crawl.
+- Open a finding to see the evidence and recommended checks. Use the PDF for
+  the review meeting and the Excel workbook for the full list of affected URLs.
+  CSV and JSON are also available. [See export options](docs/dashboard.md#exporting-an-audit).
 
 ## Documentation
 
-[Dashboard and exports](docs/dashboard.md) · [CLI and evidence](docs/cli.md) ·
-[HTTP API](docs/api.md) · [PostgreSQL](docs/database.md) ·
-[Build and test](docs/development.md) · [Performance measurements](docs/memory-benchmark.md)
+[Dashboard](docs/dashboard.md) · [Command line](docs/cli.md) ·
+[Local API](docs/api.md) · [Database setup](docs/database.md) ·
+[Build and test](docs/development.md) · [Benchmarks](docs/memory-benchmark.md)
+
+CrawlSight is released under the [MIT license](LICENSE).
+[Third-party notices](docs/third-party.md)
