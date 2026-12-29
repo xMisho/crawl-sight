@@ -91,6 +91,24 @@ while the audit stays open. Inspect the results for private URLs before sharing.
 | CSV | One selected dataset with quoted UTF-8 fields and spreadsheet formula protection. |
 | JSON | Versioned enriched report with structured recommendations, sections and datasets represented by headers and rows. Use **Download JSON report** for the original schema-v1 audit used by Compare. |
 
+### Reading the PDF
+
+The PDF separates confirmed findings from checks that still need evidence.
+If the same pages have noindex directives and lack canonical links, the report
+groups them for review. A **Client decision first** label asks you to confirm
+whether those pages should appear in search. The original priority stays visible.
+
+Redirects are grouped by target. The report shows up to three source pages per
+target. To find every pair, export Excel with all priorities selected and filter
+the **Findings** sheet by `INTERNAL_LINK_REDIRECT`. A last known destination
+is not a verified final response. Repeated double slashes can point to shared
+navigation code. Check the original links before editing a template.
+
+The scope section separates failed requests from responses without HTML evidence.
+File extensions suggest a format but do not establish the response's content type.
+For very large audits, PDF generation stops above 10,000 relationship rows across
+indexing policy, redirect and hreflang evidence. Use the workbook or reduce scope.
+
 PDF filenames use the website name or audited hostname. Select **Include audit
 timestamp in filename** to distinguish recurring audits by their recorded UTC
 time. The preview updates as you type. An audit with no usable timestamp
@@ -114,15 +132,24 @@ choose an individual CSV dataset or narrow issue priorities. Excel uses literal
 text cells for audit strings. CSV prefixes formula-like fields with an apostrophe.
 Use JSON when exact machine-readable values are required.
 
-Screenshots use controlled local catalog audits with different page budgets.
+## Dashboard screenshots
+
+These examples use a local test site. The two audits used different page
+budgets, so the comparison flags a change in coverage.
+
+[Findings and evidence](images/audit-evidence.png) · [Action Plan](images/action-plan.png) ·
+[Professional Report](images/professional-report.png) · [Exports](images/audit-exports.png) ·
+[Trends](images/audit-trends.png) · [Comparison](images/audit-comparison.png)
 
 ![CrawlSight dashboard showing recent crawl activity and the latest audit](images/dashboard-overview.png)
+
+## Running locally
 
 Start the packaged server with Java 21 or newer, then open
 [the local dashboard](http://127.0.0.1:8080/dashboard/).
 
 ```sh
-java -jar crawl-sight-0.9.0.jar serve
+java -jar crawl-sight-1.0.0.jar serve
 ```
 
 Temporary mode supports live crawls, retained reports, and comparisons of
@@ -137,10 +164,6 @@ The dashboard uses React and TypeScript, built by Vite and packaged in the
 Spring Boot JAR. It calls the same-origin `/api/v1` API, which runs bounded
 crawler jobs and the Java audit engine. PostgreSQL stores jobs and reports
 when enabled.
-
-[Audit evidence screenshot](images/audit-evidence.png) ·
-[Comparison screenshot](images/audit-comparison.png) ·
-[v0.6.0 dashboard demonstration video](../demo/dashboard/crawlsight-v0.6.0.webm)
 
 ## Try a comparison
 
